@@ -23,7 +23,8 @@
     "check": "npm run typecheck && npm test",
     "samples": "sh scripts/samples.sh",
     "test:e2e": "node --test \"test/e2e/*.test.ts\"",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "images": "sh scripts/readme-images.sh"
   },
   "dependencies": {
     "@runkids/figlens": "0.14.7"

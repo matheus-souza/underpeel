@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>README images</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=JetBrains+Mono:wght@500;700&display=block">
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:transparent}body{font-family:Figtree,sans-serif;color:#2b112f;width:1280px}
+section{width:1280px;border-radius:28px;overflow:hidden;display:none}
+#banner{height:400px;background:#e3ecae;position:relative}
+#banner h1{position:absolute;left:76px;top:122px;margin:0;font-size:144px;line-height:1;letter-spacing:-.035em;font-weight:800}#banner i{font-style:normal;font-weight:500}
+#banner img{position:absolute;width:560px;right:20px;top:-72px}
+#compare{height:540px;grid-template-columns:1fr 1fr;background:#f3ecf4}
+#compare>div{padding:44px 56px}#compare>div:last-child{background:#4a1f4f;color:#fff}
+h2{font-size:34px;line-height:1.1;margin:0 0 26px;font-weight:800;letter-spacing:-.02em}
+pre{font:500 21px/1.6 "JetBrains Mono",monospace;margin:0 0 28px;height:102px}
+b.n{color:#e3ecae}
+.ui{background:#fff;color:#2b112f;border:3px solid #4a1f4f;border-radius:18px;padding:22px 26px 26px;font-size:26px;height:266px}
+.last .ui{border-color:#e3ecae}
+.ui strong{display:block;line-height:40px}.ui span{display:block;line-height:40px}
+.gap{margin:0 -26px;padding:0 26px;display:flex;align-items:center;font:700 18px "JetBrains Mono",monospace;background:#ffe3a8;height:36px}.pad{background:#e3ecae;height:48px}
+</style></head><body>
+<section id="banner"><h1><i>under</i>peel</h1><img src="../symbol-pith.svg" alt=""></section>
+<section id="compare"><div><h2 data-t="a"></h2><pre>Title  padding-bottom 16
+List   gap 12</pre><div class="ui"><strong data-t="title"></strong><div class="gap">12</div><span data-t="item"></span><span data-t="item2" style="margin-top:14px"></span></div></div>
+<div class="last"><h2 data-t="b"></h2><pre>Title → Item
+<b class="n">28</b> = 16 padding + 12 gap</pre><div class="ui"><strong data-t="title"></strong><div class="gap pad">16</div><div class="gap">12</div><span data-t="item"></span><span data-t="item2" style="margin-top:14px"></span></div></div></section>
+<script>{
+const T={en:{a:'Layer by layer: no 28 anywhere',b:'With underpeel: 28 in plain sight',title:'Use cases',item:'UI design',item2:'UX design'},pt:{a:'Camada a camada: ninguém diz 28',b:'Com o underpeel: 28 à vista',title:'Casos de uso',item:'Design de UI',item2:'Design de UX'}};
+const [id,lang='en']=location.hash.slice(1).split('-');document.getElementById(id).style.display=id==='compare'?'grid':'block';
+for(const e of document.querySelectorAll('[data-t]'))e.textContent=T[lang][e.dataset.t];}</script></body></html>
