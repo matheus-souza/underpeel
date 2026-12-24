@@ -40,11 +40,12 @@ export const measureCommand: Command = {
     const root = await readNode(file, node);
     const chains: Chains = new Map();
     const spacings = measure(root, profile && chains);
-    const result = profile ? applyProfile(spacings, chains, profile) : { spacings, noProfile: undefined };
+    const result = profile && applyProfile(spacings, chains, profile);
     if (values.json) {
-      const listed = values.all ? result.spacings : result.spacings.filter(isShown);
-      return JSON.stringify(result.noProfile ? { spacings: listed, noProfile: result.noProfile } : listed);
+      const all = result?.spacings ?? spacings;
+      const listed = values.all ? all : all.filter(isShown);
+      return JSON.stringify(result ? { ...result, spacings: listed } : listed);
     }
-    return formatText(root, result.spacings, values.all, result.noProfile);
+    return formatText(root, result?.spacings ?? spacings, values.all, result);
   },
 };

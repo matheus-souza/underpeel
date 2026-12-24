@@ -26,7 +26,7 @@ test('--platform shows what to apply in the footer and names the component witho
   const { stdout } = await cli('measure', SAMPLE, FOOTER, '--platform', 'android');
   assert.match(stdout, /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap → apply 24$/m);
   assert.match(stdout, /y Text Link List Item → Text Link List Item: 12 = 12 gap → apply 4 ×6$/m);
-  assert.match(stdout, /^no profile: Text Link List, Text Strong$/m);
+  assert.match(stdout, /^no profile: "Text Link List", "Text Strong"$/m);
 });
 
 test('a discount larger than the space is a conflict', async () => {

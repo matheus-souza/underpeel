@@ -115,6 +115,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `→ apply 24` | The space to write in code: the visual spacing minus the discounts |
 | `→ conflict -4` | The components already take more space than the design |
 | `no profile: ...` | Components without a profile. They get no discount |
+| `unidentified components: ...` | Layers that are components, but the file does not say which |
 
 ## What to apply in code
 
@@ -128,16 +129,19 @@ A component of your design system can have an inset in code already. A profile s
 }
 ```
 
+Part of the output:
+
 ```console
 $ underpeel measure design.fig 175:4454 --platform android
 Text Link List [I175:4454;2162:8659] ×3
   y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
   y Text Link List Item → Text Link List Item: 12 = 12 gap → apply 4 ×6
-no profile: Text Link List, Text Strong
+no profile: "Text Link List", "Text Strong"
 ```
 
 - The component name is the name of its variant set, or else of its main component.
 - On each side, the first component with a profile counts, from the outside in. Insets do not add up.
+- When several layers are equally close, only the smallest discount goes.
 - `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.
 
 ## Limits

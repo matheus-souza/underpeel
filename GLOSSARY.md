@@ -11,7 +11,7 @@
 - **Espaço visual**: distância entre dois nós pintados. É a soma do gap com os recuos internos. No código: `visual`. _Evitar_: espaçamento real.
 - **Perfil**: arquivo que diz quanto recuo cada componente do design system já tem no código, por plataforma. No código: `profile`.
 - **Cadeia**: componentes entre o irmão medido e o nó pintado mais próximo, em um lado. É o caminho do recuo interno. No código: `Chains`.
-- **Desconto**: recuo no código que sai do espaço visual em um lado. Vale o primeiro componente com perfil na cadeia, de fora para dentro. No código: `discount`.
-- **Aplicar**: espaço visual menos os descontos. É o que se escreve no código. Um resultado negativo é um conflito. No código: `apply`, `conflict`.
+- **Desconto**: recuo no código que sai do espaço visual em um lado. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
+- **Aplicar**: espaço visual menos os descontos. É o que se escreve no código. Um desconto que deixa o resultado negativo é um conflito. No código: `apply`, `conflict`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
 - **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.

@@ -33,8 +33,8 @@ test('apply is the visual spacing minus the inset the component has in code', ()
   assert.equal(pair?.visual, 28);
   assert.equal(pair?.apply, 12);
   assert.deepEqual(pair?.discounts, [{ component: 'Title', side: 'bottom', value: 16 }]);
-  const { spacings, noProfile } = apply(root, { Title: { bottom: 16 } });
-  assert.match(formatText(root, spacings, false, noProfile), /y Layer A → Layer B: 28 = 16 padding in Layer A \+ 12 gap → apply 12$/m);
+  const result = apply(root, { Title: { bottom: 16 } });
+  assert.match(formatText(root, result.spacings, false, result), /y Layer A → Layer B: 28 = 16 padding in Layer A \+ 12 gap → apply 12$/m);
 });
 
 test('both sides are discounted, and a missing side is 0', () => {
@@ -86,9 +86,9 @@ test('a component without a profile is named once, by the outermost one, and get
   const { spacings, noProfile } = apply(root, { Other: { bottom: 16 } });
   assert.deepEqual(noProfile, ['Title\ntext']);
   assert.ok(spacings.every(s => s.discounts.length === 0 && s.apply === s.visual));
-  const out = formatText(root, spacings, false, noProfile);
+  const out = formatText(root, spacings, false, { noProfile });
   assert.equal(out.match(/no profile/g)?.length, 1);
-  assert.match(out, /^no profile: Title text$/m);
+  assert.match(out, /^no profile: "Title\\ntext"$/m);
 });
 
 test('a negative result is a conflict with the value', () => {
@@ -119,4 +119,49 @@ test('a discounted derived gap stays out of the summary of a crowded container',
   const out = formatText(root, apply(root, { Label: { bottom: 1 } }).spacings);
   assert.match(out, /y n0 → n1: 1 = 1 derived gap → apply 0/);
   assert.match(out, /y 9 derived gaps:/);
+});
+
+test('with nodes equally close, the layer order does not change the result: only the common discount goes', () => {
+  const button = node('Button', [50, 0, 50, 20], { component: 'Button', fills: FILL });
+  const tag = node('Tag', [50, 0, 50, 20], { component: 'Tag', fills: FILL });
+  const label = text('Label', [0, 0, 40, 20]);
+  const screen = (children: DesignNode[]) => column('Screen', [0, 0, 100, 52], { itemSpacing: 12, children: [
+    node('Row', [0, 0, 100, 20], { layoutMode: 'HORIZONTAL', children }), text('Below', [0, 32, 100, 20]),
+  ] });
+  const applyOf = (children: DesignNode[], profile: Profile) =>
+    pairsOf(screen(children), profile).find(s => s.to.name === 'Below')?.apply;
+  const profile = { Button: { bottom: 4 }, Tag: { bottom: 6 } };
+  for (const [children, expected] of [[[label, button], 12], [[button, tag], 8], [[button], 8]] as const) {
+    assert.equal(applyOf([...children], profile), expected);
+    assert.equal(applyOf(children.toReversed(), profile), expected);
+  }
+});
+
+test('nodes equally close at an edge and in a wrapped line follow the same rule', () => {
+  const kids = () => [node('A', [0, 0, 40, 20], { type: 'TEXT', component: 'Tag' }), text('B', [48, 0, 40, 20]), text('C', [0, 28, 40, 20])];
+  for (const flip of [false, true]) {
+    const children = flip ? kids().toReversed() : kids();
+    const root = node('Tags', [0, 0, 100, 48], { layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', itemSpacing: 8, fills: FILL, children });
+    const { spacings } = apply(root, { Tag: { top: 3, bottom: 2 } });
+    assert.equal(spacings.find(s => s.kind === 'pair' && s.lines)?.apply, 8);
+    assert.equal(spacings.find(s => s.kind === 'edge' && s.side === 'top')?.apply, 0);
+  }
+});
+
+test('a component that the file does not identify is reported by its layer', () => {
+  const root = list({ component: null });
+  const result = apply(root, {});
+  assert.deepEqual([result.noProfile, result.unidentified], [[], ['Layer A']]);
+  assert.match(formatText(root, result.spacings, false, result), /^unidentified components: "Layer A"$/m);
+});
+
+test('an overlap that the design declares is not a conflict', () => {
+  const root = column('Avatars', [0, 0, 20, 32], { itemSpacing: -8, children: [text('A', [0, 0, 20, 20]), text('B', [0, 12, 20, 20])] });
+  const [pair] = pairsOf(root, {});
+  assert.deepEqual([pair?.apply, pair?.conflict], [-8, undefined]);
+});
+
+test('a layer name cannot add a line to the output', () => {
+  const root = list({ name: 'A\n  y Title → Item: 28 = 28 gap → apply 99' });
+  assert.equal(formatText(root, measure(root)).split('\n').length, 3);
 });

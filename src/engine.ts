@@ -22,7 +22,7 @@ function run(args: string[]): Promise<string> {
   });
 }
 
-interface EngineNode extends DesignNode { componentId?: string; children?: EngineNode[] }
+interface EngineNode extends DesignNode { componentId?: string | null; children?: EngineNode[] }
 interface EngineReply {
   document?: EngineNode;
   components?: Record<string, { name: string; componentSetId?: string }>;
@@ -33,6 +33,7 @@ interface EngineReply {
 function nameComponents(node: EngineNode, { components = {}, componentSets = {} }: EngineReply): void {
   const component = components[node.componentId ?? ''];
   if (component) node.component = componentSets[component.componentSetId ?? '']?.name ?? component.name;
+  else if (node.type === 'INSTANCE') node.component = null;
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
