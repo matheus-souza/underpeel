@@ -1,0 +1,25 @@
+/** The part of an engine node that underpeel reads. Field names follow the Figma REST API. */
+export interface Box { x: number; y: number; width: number; height: number }
+export interface Paint { visible?: boolean; opacity?: number }
+export interface DesignNode {
+  id: string;
+  name: string;
+  type: string;
+  visible?: boolean;
+  opacity?: number;
+  absoluteBoundingBox?: Box | null;
+  layoutMode?: string;
+  layoutPositioning?: string;
+  layoutWrap?: string;
+  itemSpacing?: number;
+  primaryAxisAlignItems?: string;
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
+  fills?: Paint[];
+  strokes?: Paint[];
+  strokeWeight?: number;
+  effects?: Paint[];
+  children?: DesignNode[];
+}
