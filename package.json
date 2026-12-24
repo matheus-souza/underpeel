@@ -32,9 +32,11 @@
     "test:install": "sh scripts/test-install.sh"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
     "@runkids/figlens": "0.14.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "24.19.5",
     "oxlint": "1.99.0",
     "typescript": "7.1.2"
