@@ -84,10 +84,9 @@ async function search(file: string, query: string, limit: number, types?: string
 export async function findNodes(file: string, query: string, limit: number, type?: 'component'): Promise<Found> {
   if (!type) return search(file, query, limit);
   // The engine ranks instances among the definitions, and hundreds of them can come first. Two searches
-  // put every definition ahead.
-  const [definitions, instances] = await Promise.all(
-    ['COMPONENT,COMPONENT_SET', 'INSTANCE'].map(types => search(file, query, limit, types)),
-  ) as [Found, Found];
+  // put every definition ahead. They run one after the other: each one holds the whole file in memory.
+  const definitions = await search(file, query, limit, 'COMPONENT,COMPONENT_SET');
+  const instances = await search(file, query, limit, 'INSTANCE');
   const results = [...definitions.results, ...instances.results];
   return {
     results: results.slice(0, limit),

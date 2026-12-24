@@ -50,7 +50,7 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 underpeel measure design.fig "<frame link>"
 ```
 
-A primeira execução baixa o motor de leitura e confere o SHA-256. Depois disso, o underpeel funciona sem internet.
+A primeira execução baixa o motor de leitura e confere o SHA-256. Depois disso, o underpeel funciona sem internet. Um arquivo grande pede memória: cerca de 0,5 GB para um de 8 MB e 4 GB para um de 57 MB.
 
 **Avise o seu agente**
 

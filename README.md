@@ -50,7 +50,7 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 underpeel measure design.fig "<frame link>"
 ```
 
-The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline.
+The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB.
 
 **Tell your agent**
 

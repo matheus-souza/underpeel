@@ -38,7 +38,7 @@ y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
 
 - `no profile: "A", "B"`: these components got no discount. Check their code for padding of their own, and tell the user. Do not guess a value.
 - `unidentified components: "A"`: these layers are components, but the file does not say which. Treat them like `no profile`.
-- `same name, different components: "A"`: the profile matches by name, so its discount for A reached both. Check which one the line is about before you use `apply`.
+- `same name, different components: "A"`: the profile matches by name, so its discount for A reached both. Check which one the line is about before you use `apply`. The other one can be a deleted copy that old instances still use.
 - `conflict -8`: the components already take more space than the design has. Do not write a negative value. Show the line to the user.
 - `free`: a size or an alignment leaves this space. Reproduce the size or the alignment, and take `free` out of the number that you write. In `12 = 8 gap + 4 free in Icon`, the icon box is larger than its drawing: keep the box and write 8. If the profile has that component, `apply` can include this part already: check its code.
 - `auto gap`: a size or an alignment, such as space between, sets the gap. Use the layout for it, not a fixed number.
