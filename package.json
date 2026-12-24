@@ -23,6 +23,8 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm test",
     "samples": "sh scripts/samples.sh",
+    "samples:large": "sh scripts/samples-large.sh",
+    "validate": "node scripts/validate.ts",
     "test:e2e": "node --test \"test/e2e/*.test.ts\"",
     "prepack": "npm run build",
     "images": "sh scripts/readme-images.sh",

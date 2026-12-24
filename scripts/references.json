@@ -1,0 +1,432 @@
+{
+ "designSystems": [
+  {
+   "name": "Simple Design System",
+   "file": "samples/simple-design-system.fig",
+   "sha256": "baf0a1b1154a8e4ad98b2143482fddbcbeee13415f7fd672af71d973a67e1c2b",
+   "license": "Figma Community file kept as a fixture by gridaco/grida. The file states no license that we found. The code (figma/sds) is MIT.",
+   "note": "1rem = 16px",
+   "references": [
+    {
+     "component": "Button",
+     "variant": {"Size": "Small"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Button/button.css",
+     "values": {"padding-top": 8, "padding-right": 8, "padding-bottom": 8, "padding-left": 8}
+    },
+    {
+     "component": "Button",
+     "variant": {"Size": "Medium"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Button/button.css",
+     "values": {"padding-top": 12, "padding-right": 12, "padding-bottom": 12, "padding-left": 12, "gap": 8}
+    },
+    {
+     "component": "Button Group",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Button/button.css",
+     "values": {"gap": 12},
+     "known": {
+      "gap": {"design": 16, "cause": "assumption: the file and the code use different spacing tokens"}
+     }
+    },
+    {
+     "component": "Tag",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Tag/tag.css",
+     "values": {"padding-top": 8, "padding-right": 8, "padding-bottom": 8, "padding-left": 8, "gap": 12},
+     "known": {
+      "gap": {"design": 8, "cause": "assumption: the file and the code use different spacing tokens"}
+     }
+    },
+    {
+     "component": "Tag Toggle",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Tag/tag.css",
+     "values": {"padding-top": 8, "padding-right": 8, "padding-bottom": 8, "padding-left": 8, "gap": 8}
+    },
+    {
+     "component": "Tag Toggle Group",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Tag/tag.css",
+     "values": {"gap": 8}
+    },
+    {
+     "component": "Tab",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Tab/tab.css",
+     "values": {"padding-top": 4, "padding-right": 12, "padding-bottom": 4, "padding-left": 12}
+    },
+    {
+     "component": "Menu",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Menu/menu.css",
+     "values": {
+      "padding-top": 8,
+      "padding-right": 8,
+      "padding-bottom": 8,
+      "padding-left": 8,
+      "visual-top": 16,
+      "visual-left": 24,
+      "visual-bottom": 20
+     },
+     "math": "from the menu edge: top = menu 8 + header 8, left = menu 8 + header 16, bottom = menu 8 + item 12"
+    },
+    {
+     "component": "Menu Item",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Menu/menu.css",
+     "values": {"padding-top": 12, "padding-right": 16, "padding-bottom": 12, "padding-left": 16, "gap": 16},
+     "known": {
+      "gap": {"design": 12, "cause": "assumption: the file and the code use different spacing tokens"}
+     }
+    },
+    {
+     "component": "Menu Item",
+     "layer": "Body",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Menu/menu.css",
+     "values": {"gap": 4}
+    },
+    {
+     "component": "Navigation Pill",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
+     "values": {"padding-top": 8, "padding-right": 8, "padding-bottom": 8, "padding-left": 8}
+    },
+    {
+     "component": "Navigation Pill List",
+     "variant": {"Direction": "Row"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
+     "values": {"gap": 8, "visual-gap": 24},
+     "math": "visual-gap = pill 8 + list gap 8 + pill 8"
+    },
+    {
+     "component": "Navigation Pill List",
+     "variant": {"Direction": "Column"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
+     "values": {"gap": 8, "visual-gap": 24},
+     "math": "visual-gap = pill 8 + list gap 8 + pill 8"
+    },
+    {
+     "component": "Navigation Button",
+     "variant": {"Direction": "Column"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
+     "values": {"padding-top": 8, "padding-right": 8, "padding-bottom": 8, "padding-left": 8, "gap": 8},
+     "known": {
+      "padding-bottom": {
+       "design": 14,
+       "cause": "assumption: every instance fills the height of its row, so this is free space"
+      }
+     }
+    },
+    {
+     "component": "Navigation Button",
+     "variant": {"Direction": "Row"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
+     "values": {"gap": 8},
+     "known": {
+      "gap": {"design": 6, "cause": "assumption: the file and the code use different spacing tokens"}
+     }
+    },
+    {
+     "component": "Pagination List",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Pagination/pagination.css",
+     "values": {"gap": 8}
+    },
+    {
+     "component": "Accordion",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Accordion/accordion.css",
+     "values": {"gap": 16}
+    },
+    {
+     "component": "Accordion Item",
+     "variant": {"State": "Closed"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Accordion/accordion.css",
+     "values": {"padding-top": 16, "padding-right": 16, "padding-bottom": 16, "padding-left": 16}
+    },
+    {
+     "component": "Accordion Item",
+     "variant": {"State": "Open"},
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Accordion/accordion.css",
+     "values": {"padding-top": 16, "padding-right": 16, "padding-left": 16, "gap": 8, "padding-bottom": 16},
+     "note": "the gap 8 is the padding-bottom of the title"
+    },
+    {
+     "component": "Notification",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Notification/notification.css",
+     "values": {"padding-top": 16, "padding-right": 12, "padding-bottom": 16, "padding-left": 16},
+     "known": {
+      "padding-right": {
+       "design": 16,
+       "cause": "assumption: the code has less padding on the right, near the close button"
+      }
+     }
+    },
+    {
+     "component": "Input Field",
+     "layer": "Input",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Input/input.css",
+     "values": {"padding-top": 10, "padding-right": 16, "padding-bottom": 10, "padding-left": 16},
+     "known": {
+      "padding-top": {
+       "design": 12,
+       "cause": "assumption: the CSS takes the stroke width out of the padding, and the design draws the stroke over it"
+      },
+      "padding-bottom": {
+       "design": 12,
+       "cause": "assumption: the CSS takes the stroke width out of the padding, and the design draws the stroke over it"
+      }
+     }
+    },
+    {
+     "component": "Textarea Field",
+     "layer": "Textarea",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Textarea/textarea.css",
+     "values": {"padding-top": 12, "padding-right": 16, "padding-bottom": 12, "padding-left": 16},
+     "known": {
+      "padding-bottom": {
+       "design": 46,
+       "cause": "assumption: the layer has a fixed height, so the space under a short text is free space"
+      }
+     }
+    },
+    {
+     "component": "Select Field",
+     "layer": "Select",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Select/select.css",
+     "values": {"padding-top": 10, "padding-right": 12, "padding-bottom": 10, "padding-left": 16},
+     "known": {
+      "padding-top": {
+       "design": 12,
+       "cause": "assumption: the CSS takes the stroke width out of the padding, and the design draws the stroke over it"
+      },
+      "padding-bottom": {
+       "design": 12,
+       "cause": "assumption: the CSS takes the stroke width out of the padding, and the design draws the stroke over it"
+      }
+     }
+    },
+    {
+     "component": "Checkbox Group",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Checkbox/checkbox.css",
+     "values": {"gap": 8},
+     "known": {
+      "gap": {"design": 12, "cause": "assumption: the file and the code use different spacing tokens"}
+     }
+    },
+    {
+     "component": "Checkbox Field",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Checkbox/checkbox.css",
+     "values": {"gap": 4},
+     "known": {
+      "gap": {"design": 0, "cause": "assumption: the design separates the rows by line height only"}
+     }
+    },
+    {
+     "component": "Checkbox Field",
+     "layer": "Checkbox and Label",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Checkbox/checkbox.css",
+     "values": {"gap": 16},
+     "known": {
+      "gap": {
+       "design": 12,
+       "cause": "assumption: the CSS grid column is 12 px and the control is 16 px, so the browser shows 12 px"
+      }
+     }
+    },
+    {
+     "component": "Radio Field",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Radio/radio.css",
+     "values": {"gap": 4},
+     "known": {
+      "gap": {"design": 0, "cause": "assumption: the design separates the rows by line height only"}
+     }
+    },
+    {
+     "component": "Radio Field",
+     "layer": "Checkbox and Label",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Radio/radio.css",
+     "values": {"gap": 16},
+     "known": {
+      "gap": {
+       "design": 12,
+       "cause": "assumption: the CSS grid column is 12 px and the control is 16 px, so the browser shows 12 px"
+      }
+     }
+    },
+    {
+     "component": "Avatar Block",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Avatar/avatar.css",
+     "values": {"gap": 8},
+     "known": {
+      "gap": {"design": 12, "cause": "assumption: the file and the code use different spacing tokens"}
+     }
+    },
+    {
+     "component": "Avatar Block",
+     "layer": "Info",
+     "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Avatar/avatar.css",
+     "values": {"gap": 2}
+    }
+   ]
+  },
+  {
+   "name": "Material 3",
+   "file": "samples/material3.fig",
+   "optional": true,
+   "sha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+   "license": "Fixture of open-pencil (repository under MIT). No license for this file found; it looks like Google's Material 3 Design Kit (assumption). The code (material-components-android, material-web) is Apache-2.0.",
+   "note": "1dp = 1px",
+   "references": [
+    {
+     "component": "Button",
+     "variant": {"Size": "Small"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "Button",
+     "variant": {"Size": "Large"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 48, "padding-right": 48}
+    },
+    {
+     "component": "Button - outline",
+     "variant": {"Size": "Small"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "Button - outline",
+     "variant": {"Size": "Medium"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 24, "padding-right": 24},
+     "known": {
+      "padding-left": {
+       "design": 112.5,
+       "cause": "assumption: the only instance has a fixed width, so the space beside the label is free space"
+      },
+      "padding-right": {
+       "design": 112.5,
+       "cause": "assumption: the only instance has a fixed width, so the space beside the label is free space"
+      }
+     }
+    },
+    {
+     "component": "Button - tonal",
+     "variant": {"Size": "Small"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "Button - text",
+     "variant": {"Size": "Small"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "Toggle button",
+     "variant": {"Size": "XSmall"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 12, "padding-right": 12, "gap": 8},
+     "known": {"gap": {"design": 4, "cause": "assumption: the design kit is newer than the Android token"}}
+    },
+    {
+     "component": "Toggle button",
+     "variant": {"Size": "Small"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 16, "padding-right": 16, "gap": 8}
+    },
+    {
+     "component": "Toggle button",
+     "variant": {"Size": "Medium"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 24, "padding-right": 24, "gap": 8}
+    },
+    {
+     "component": "Toggle button",
+     "variant": {"Size": "Large"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 48, "padding-right": 48, "gap": 12}
+    },
+    {
+     "component": "Toggle button",
+     "variant": {"Size": "XLarge"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/button/res/values/tokens.xml",
+     "values": {"padding-left": 64, "padding-right": 64, "gap": 16}
+    },
+    {
+     "component": "Extended FAB",
+     "variant": {"Size": "Small"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/floatingactionbutton/res/values/efab_tokens.xml",
+     "values": {"padding-left": 16, "padding-right": 16, "gap": 8}
+    },
+    {
+     "component": "Assistive chip",
+     "variant": {"Configuration": "Label only"},
+     "layer": "state-layer",
+     "url": "https://github.com/material-components/material-web/blob/86a9ab8b346eb38c333f1fa81d870ef52587fc12/tokens/_md-comp-assist-chip.scss",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "Filter chip",
+     "variant": {"Configuration": "Label only", "Selected": "False"},
+     "layer": "state-layer",
+     "url": "https://github.com/material-components/material-web/blob/86a9ab8b346eb38c333f1fa81d870ef52587fc12/tokens/_md-comp-filter-chip.scss",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "Input chip",
+     "variant": {"Configuration": "Label only"},
+     "layer": "state-layer",
+     "url": "https://github.com/material-components/material-web/blob/86a9ab8b346eb38c333f1fa81d870ef52587fc12/tokens/_md-comp-input-chip.scss",
+     "values": {"padding-left": 16, "padding-right": 16},
+     "known": {
+      "padding-left": {"design": 12, "cause": "assumption: the design kit is newer than the material-web token"},
+      "padding-right": {"design": 12, "cause": "assumption: the design kit is newer than the material-web token"}
+     }
+    },
+    {
+     "component": "Suggestion chip",
+     "variant": {"Show icon": "False"},
+     "layer": "state-layer",
+     "url": "https://github.com/material-components/material-web/blob/86a9ab8b346eb38c333f1fa81d870ef52587fc12/tokens/_md-comp-suggestion-chip.scss",
+     "values": {"padding-left": 16, "padding-right": 16}
+    },
+    {
+     "component": "List item",
+     "layer": "State layer",
+     "url": "https://github.com/material-components/material-components-android/blob/3271f491bca411ef2945b1187f0dba2bb32e89d0/lib/java/com/google/android/material/listitem/res/values/tokens.xml",
+     "values": {"padding-top": 10, "padding-right": 16, "padding-bottom": 10, "padding-left": 16}
+    },
+    {
+     "component": "Text field",
+     "variant": {"Style": "Outlined", "Leading icon": "False", "Trailing icon": "False"},
+     "layer": "State-layer",
+     "url": "https://github.com/material-components/material-web/blob/86a9ab8b346eb38c333f1fa81d870ef52587fc12/tokens/_md-comp-outlined-text-field.scss",
+     "values": {"visual-top": 16, "visual-bottom": 16, "visual-left": 16}
+    }
+   ]
+  }
+ ],
+ "notValidated": [
+  {
+   "name": "Nuxt UI",
+   "file": "nuxtui.fig",
+   "sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+   "url": "https://github.com/open-pencil/open-pencil/raw/master/tests/fixtures/nuxtui.fig",
+   "license": "Fixture of open-pencil (repository under MIT). No license for this file found. The code (nuxt/ui) is MIT.",
+   "reason": "the engine cannot read the file: parse budget exceeded (16777216 decoded items)"
+  },
+  {
+   "name": "Simple Design System Button (Size=Small) gap",
+   "reason": "no instance shows two children"
+  },
+  {
+   "name": "Material 3 Text field (Style=Outlined) padding-right",
+   "reason": "the 3 instances measure 23, 0 and 169, so there is no stable value"
+  }
+ ]
+}
