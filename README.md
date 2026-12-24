@@ -165,7 +165,7 @@ npm run samples
 npm run test:e2e
 ```
 
-`check` runs the types and unit tests. `samples` downloads the public `.fig` files that `test:e2e` reads.
+`check` runs the lint, the types and the unit tests. Every change reaches `main` through a pull request that passes CI. `samples` downloads the public `.fig` files that `test:e2e` reads.
 
 The project documents are in Portuguese: [glossary](GLOSSARY.md), [architecture decisions](docs/adr/) and [visual identity](docs/brand/index.html).
 

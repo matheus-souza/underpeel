@@ -14,8 +14,11 @@ CLI que mede o espaço visual real em arquivos `.fig` locais, para agentes de IA
 
 ## Verificação
 
-- `npm run check` antes de cada commit.
+- `npm run check` antes de cada commit. Ele roda lint, tipos e testes de unidade com cobertura mínima de 90%.
+- Toda mudança entra na `main` por PR com título em Conventional Commits. Faça o merge (squash) só com o CI verde: `gh pr checks --watch && gh pr merge --squash`.
+- Não desligue uma regra nem baixe a cobertura para o CI passar. Explique o motivo no PR.
 - `npm run samples && npm run test:e2e` quando a mudança toca motor, medida ou CLI.
+- `npm run test:install` quando a mudança toca `install.sh` ou os scripts do `package.json`.
 
 ## Limites
 

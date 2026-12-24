@@ -69,7 +69,7 @@ export function formatText(root: DesignNode, spacings: Line[], all = false, noPr
     const plain = list.filter(isPlainDerived);
     const crowded = !all && new Set(plain.map(line)).size > CROWDED;
     const lines = new Map<string, number>();
-    for (const s of crowded ? list.filter(s => !isPlainDerived(s)) : list) {
+    for (const s of crowded ? list.filter(item => !isPlainDerived(item)) : list) {
       const text = line(s);
       lines.set(text, (lines.get(text) ?? 0) + 1);
     }

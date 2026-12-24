@@ -18,7 +18,7 @@ async function read(path: string): Promise<string | null> {
     return await readFile(path, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new Error(`cannot read ${path}: ${(error as Error).message}`);
+    throw new Error(`cannot read ${path}: ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -80,11 +80,11 @@ export async function loadConfig(explicit?: string, cwd = process.cwd()): Promis
   try {
     value = JSON.parse(found.text);
   } catch (error) {
-    throw new Error(`${found.path}: invalid JSON: ${(error as Error).message}`);
+    throw new Error(`${found.path}: invalid JSON: ${(error as Error).message}`, { cause: error });
   }
   try {
     return { path: found.path, config: validate(value) };
   } catch (error) {
-    throw new Error(`${found.path}: ${(error as Error).message}`);
+    throw new Error(`${found.path}: ${(error as Error).message}`, { cause: error });
   }
 }
