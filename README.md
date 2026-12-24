@@ -43,7 +43,7 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 **Measure your first screen**
 
 1. In Figma, select **File > Save local copy**.
-2. Copy the link of a frame.
+2. Copy the link of a frame, or find its id: `underpeel find design.fig "Login"`.
 3. Run:
 
 ```bash
@@ -83,6 +83,8 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 
 | Command | What it does |
 |---|---|
+| `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
+| `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel measure <file.fig> <node>` | Shows spaces that include space from inside a child |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |

@@ -43,7 +43,7 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 **Meça a primeira tela**
 
 1. No Figma, selecione **File > Save local copy**.
-2. Copie o link de um frame.
+2. Copie o link de um frame ou ache o id dele: `underpeel find design.fig "Login"`.
 3. Execute:
 
 ```bash
@@ -83,6 +83,8 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 
 | Comando | O que faz |
 |---|---|
+| `underpeel find <file.fig> <text>` | Acha nós pelo nome ou texto. Mostra 10 resultados; `--limit N` mostra mais |
+| `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que incluem espaço de dentro de um filho |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
