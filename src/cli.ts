@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+import { UsageError, type Command } from './command.ts';
+import { measureCommand } from './commands/measure.ts';
+
+const COMMANDS: Record<string, Command> = {
+  measure: measureCommand,
+};
+
+const usage = (): string => [
+  'underpeel: the real visual spacing in local .fig files',
+  '',
+  ...Object.values(COMMANDS).flatMap(c => c.usage.map(line => `  underpeel ${line}`)),
+  '',
+  '  <node> is a node id (12:34) or a Figma link with node-id',
+].join('\n');
+
+const isUsageError = (e: unknown): boolean =>
+  e instanceof UsageError || String((e as { code?: unknown } | null)?.code).startsWith('ERR_PARSE_ARGS');
+
+async function main([name, ...args]: string[]): Promise<void> {
+  if (name === '--help' || name === '-h') return console.log(usage());
+  const command = name && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!command) throw new UsageError(name ? `unknown command: ${name}` : 'a command is needed');
+  console.log(await command.run(args));
+}
+
+main(process.argv.slice(2)).catch((e: unknown) => {
+  console.error(`underpeel: ${e instanceof Error ? e.message : String(e)}`);
+  if (isUsageError(e)) console.error(`\n${usage()}`);
+  process.exitCode = isUsageError(e) ? 2 : 1;
+});
