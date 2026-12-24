@@ -54,7 +54,15 @@ The first run downloads the reading engine and checks its SHA-256. After that, u
 
 **Tell your agent**
 
-Add this to the `AGENTS.md`, `CLAUDE.md` or Copilot instructions of your project:
+Install the skill for Claude Code, GitHub Copilot and Kiro:
+
+```bash
+underpeel init -g
+```
+
+It installs for each agent that has a folder in your home. `--agent claude`, `copilot` or `kiro` chooses the agent, and you can repeat it. Without `-g`, the skill goes into the current project. `--dry-run` only shows the changes. A skill file that you changed stays as it is.
+
+For another agent, add this to the instructions of your project:
 
 ```markdown
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
@@ -90,6 +98,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
+| `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
 
@@ -153,7 +162,7 @@ no profile: "Text Link List", "Text Strong"
 
 ## Update and uninstall
 
-The install command also updates.
+The install command also updates. Then run `underpeel init` again, to update the skill. Uninstall does not remove the skill: delete its `underpeel` folder.
 
 ```bash
 gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
