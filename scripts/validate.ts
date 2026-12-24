@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readNode } from '../src/engine.ts';
-import { compare, instances, report, type Reference } from './compare.ts';
+import { compare, fails, instances, report, type Reference } from './compare.ts';
 
 interface References {
   designSystems: { name: string; file: string; optional?: boolean; references: Reference[] }[];
@@ -21,7 +21,7 @@ async function validate({ name, file, optional, references }: References['design
   }
   const results = compare(instances(await readNode(join(root, file), '0:0')), references);
   console.log(report(name, results).join('\n'));
-  return results.every(r => r.status === 'match' || r.status === 'known');
+  return !fails(results);
 }
 
 const only = process.argv[2];

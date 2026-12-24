@@ -53,7 +53,16 @@
     {
      "component": "Menu",
      "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Menu/menu.css",
-     "values": {"padding-top": 8, "padding-right": 8, "padding-bottom": 8, "padding-left": 8}
+     "values": {
+      "padding-top": 8,
+      "padding-right": 8,
+      "padding-bottom": 8,
+      "padding-left": 8,
+      "visual-top": 16,
+      "visual-left": 24,
+      "visual-bottom": 20
+     },
+     "math": "from the menu edge: top = menu 8 + header 8, left = menu 8 + header 16, bottom = menu 8 + item 12"
     },
     {
      "component": "Menu Item",
@@ -78,13 +87,15 @@
      "component": "Navigation Pill List",
      "variant": {"Direction": "Row"},
      "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
-     "values": {"gap": 8}
+     "values": {"gap": 8, "visual-gap": 24},
+     "math": "visual-gap = pill 8 + list gap 8 + pill 8"
     },
     {
      "component": "Navigation Pill List",
      "variant": {"Direction": "Column"},
      "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Navigation/navigation.css",
-     "values": {"gap": 8}
+     "values": {"gap": 8, "visual-gap": 24},
+     "math": "visual-gap = pill 8 + list gap 8 + pill 8"
     },
     {
      "component": "Navigation Button",
@@ -127,7 +138,8 @@
      "component": "Accordion Item",
      "variant": {"State": "Open"},
      "url": "https://github.com/figma/sds/blob/05525f75192a3aa5d5690c5e41277ebd19d2efe1/src/ui/primitives/Accordion/accordion.css",
-     "values": {"padding-top": 16, "padding-right": 16, "padding-left": 16, "gap": 8, "padding-bottom": 16}
+     "values": {"padding-top": 16, "padding-right": 16, "padding-left": 16, "gap": 8, "padding-bottom": 16},
+     "note": "the gap 8 is the padding-bottom of the title"
     },
     {
      "component": "Notification",
@@ -394,14 +406,7 @@
      "variant": {"Style": "Outlined", "Leading icon": "False", "Trailing icon": "False"},
      "layer": "State-layer",
      "url": "https://github.com/material-components/material-web/blob/86a9ab8b346eb38c333f1fa81d870ef52587fc12/tokens/_md-comp-outlined-text-field.scss",
-     "values": {"padding-top": 16, "padding-right": 16, "padding-bottom": 16, "padding-left": 16},
-     "inset": "visual",
-     "known": {
-      "padding-right": {
-       "design": 0,
-       "cause": "assumption: the state layer declares no right padding, and the space after the text is free space"
-      }
-     }
+     "values": {"visual-top": 16, "visual-bottom": 16, "visual-left": 16}
     }
    ]
   }
@@ -414,6 +419,14 @@
    "url": "https://github.com/open-pencil/open-pencil/raw/master/tests/fixtures/nuxtui.fig",
    "license": "Fixture of open-pencil (repository under MIT). No license for this file found. The code (nuxt/ui) is MIT.",
    "reason": "the engine cannot read the file: parse budget exceeded (16777216 decoded items)"
+  },
+  {
+   "name": "Simple Design System Button (Size=Small) gap",
+   "reason": "no instance shows two children"
+  },
+  {
+   "name": "Material 3 Text field (Style=Outlined) padding-right",
+   "reason": "the 3 instances measure 23, 0 and 169, so there is no stable value"
   }
  ]
 }
