@@ -31,7 +31,7 @@ x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 - Write the `apply` value in code. A line without `apply`: write the first number.
 - Reproduce the sizes and the alignment of the design. They make the `free` space again, so it is never in the value.
 - Write the value once, as spacing of the container. Do not repeat a part of it on a child.
-- `8 position` is the offset of a layer that is placed by position, such as a close button. Place it with that offset. It is part of `apply`, and it does not move the content of the container.
+- `8 position` is the offset of a layer that is placed by position, such as a close button. Write `apply` as its offset from that edge. It does not move the content of the container.
 - `x` and `y` are spaces between neighbours. `top`, `right`, `bottom` and `left` go from the edge of a container to its content.
 - `×3` means the same result in three places.
 
