@@ -22,12 +22,27 @@ function run(args: string[]): Promise<string> {
   });
 }
 
+interface EngineNode extends DesignNode { componentId?: string | null; children?: EngineNode[] }
+interface EngineReply {
+  document?: EngineNode;
+  components?: Record<string, { name: string; componentSetId?: string }>;
+  componentSets?: Record<string, { name: string }>;
+}
+
+/** Puts on each instance the name its component has in the design system. */
+function nameComponents(node: EngineNode, { components = {}, componentSets = {} }: EngineReply): void {
+  const component = components[node.componentId ?? ''];
+  if (component) node.component = componentSets[component.componentSetId ?? '']?.name ?? component.name;
+  else if (node.type === 'INSTANCE') node.component = null;
+  for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
+}
+
 /** Reads one node with its instances expanded and its final geometry. */
 export async function readNode(file: string, node: string): Promise<DesignNode> {
-  const reply: unknown = JSON.parse(await run(['nodes', file, node]));
-  const document = (reply as { document?: DesignNode }).document;
-  if (!document?.id) throw new Error('the engine returned no document for this node');
-  return document;
+  const reply = JSON.parse(await run(['nodes', file, node])) as EngineReply;
+  if (!reply.document?.id) throw new Error('the engine returned no document for this node');
+  nameComponents(reply.document, reply);
+  return reply.document;
 }
 
 export interface FoundNode { id: string; type: string; name: string; /** Names from the page to the parent. */ path: string[] }

@@ -5,6 +5,8 @@ export interface DesignNode {
   id: string;
   name: string;
   type: string;
+  /** Set on an instance: the name of its variant set, or else of its main component. Null when the file does not say. */
+  component?: string | null;
   visible?: boolean;
   opacity?: number;
   absoluteBoundingBox?: Box | null;

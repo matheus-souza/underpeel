@@ -88,6 +88,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
+| `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
@@ -111,6 +112,37 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `derived gap` | Não há Auto Layout, então o design não declara o gap |
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
+| `→ apply 24` | O espaço a escrever no código: o espaço visual menos os descontos |
+| `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
+| `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
+| `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
+
+## O que aplicar no código
+
+Um componente do seu design system pode já ter um recuo no código. O perfil diz quanto, por plataforma, componente e lado. Ele fica no `underpeel.json`, e um lado ausente vale 0:
+
+```json
+{
+  "profiles": {
+    "android": { "Text Link List Item": { "top": 4, "bottom": 4 } }
+  }
+}
+```
+
+Parte da saída:
+
+```console
+$ underpeel measure design.fig 175:4454 --platform android
+Text Link List [I175:4454;2162:8659] ×3
+  y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
+  y Text Link List Item → Text Link List Item: 12 = 12 gap → apply 4 ×6
+no profile: "Text Link List", "Text Strong"
+```
+
+- O nome do componente é o nome do conjunto de variantes. Sem conjunto, é o nome do componente principal.
+- Em cada lado, vale o primeiro componente com perfil, de fora para dentro. Os recuos não se somam.
+- Se várias camadas estão à mesma distância, sai só o menor desconto.
+- `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
 
 ## Limites
 

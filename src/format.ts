@@ -1,17 +1,30 @@
 import { hasInset, isComposed, type Inset, type Spacing } from './measure.ts';
 import type { DesignNode } from './node.ts';
+import type { Applied, Result } from './profile.ts';
+import { oneLine, quote } from './text.ts';
 
 const num = (n: number): string => String(Math.round(n * 10) / 10 + 0);
 
 function inset(i: Inset, owner: string): string[] {
   const free = i.total - i.padding;
   return [
-    ...(Math.abs(i.padding) >= 0.05 ? [`${num(i.padding)} padding in ${owner}`] : []),
-    ...(Math.abs(free) >= 0.05 ? [`${num(free)} free in ${owner}`] : []),
+    ...(Math.abs(i.padding) >= 0.05 ? [`${num(i.padding)} padding in ${oneLine(owner)}`] : []),
+    ...(Math.abs(free) >= 0.05 ? [`${num(free)} free in ${oneLine(owner)}`] : []),
   ];
 }
 
-function line(s: Spacing): string {
+/** A spacing, with what to apply in code when a platform was asked. */
+type Line = Spacing | Applied;
+
+/** True when a discount makes the spacing differ from what the design says. */
+const isAdjusted = (s: Line): boolean => 'apply' in s && s.discounts.length > 0;
+
+/** True when the spacing is worth a line without `--all`. */
+export const isShown = (s: Line): boolean => isComposed(s) || isAdjusted(s);
+
+const applied = (s: Line): string => 'apply' in s ? ` → ${s.conflict ? 'conflict' : 'apply'} ${num(s.apply)}` : '';
+
+function line(s: Line): string {
   if (s.kind === 'edge') {
     const free = s.outer - s.outerPadding;
     const parts = [
@@ -19,11 +32,11 @@ function line(s: Spacing): string {
       ...(Math.abs(free) >= 0.05 ? [`${num(free)} free`] : []),
       ...inset(s.toInset, s.to.name),
     ];
-    return `${s.side} → ${s.to.name}: ${num(s.visual)} = ${parts.join(' + ') || '0'}`;
+    return `${s.side} → ${oneLine(s.to.name)}: ${num(s.visual)} = ${parts.join(' + ') || '0'}${applied(s)}`;
   }
   const gap = `${num(s.gap)} ${s.gapSource === 'declared' ? '' : `${s.gapSource} `}gap`;
   const parts = [...inset(s.fromInset, s.from.name), gap, ...inset(s.toInset, s.to.name)];
-  return `${s.axis} ${s.lines ? 'lines ' : ''}${s.from.name} → ${s.to.name}: ${num(s.visual)} = ${parts.join(' + ')}`;
+  return `${s.axis} ${s.lines ? 'lines ' : ''}${oneLine(s.from.name)} → ${oneLine(s.to.name)}: ${num(s.visual)} = ${parts.join(' + ')}${applied(s)}`;
 }
 
 /** A container without auto layout with more distinct derived lines than this gets a summary. */
@@ -31,10 +44,10 @@ const CROWDED = 8;
 const VALUES = 6;
 
 /** A derived gap with nothing from inside the children: only its value is news. */
-const isPlainDerived = (s: Spacing): boolean => s.kind === 'pair' && s.gapSource === 'derived' && !hasInset(s);
+const isPlainDerived = (s: Line): boolean => s.kind === 'pair' && s.gapSource === 'derived' && !hasInset(s) && !isAdjusted(s);
 
 /** One line per axis that counts the values, the most frequent first. */
-function summary(spacings: Spacing[]): string[] {
+function summary(spacings: Line[]): string[] {
   return (['x', 'y'] as const).flatMap(axis => {
     const counts = new Map<string, number>();
     const pairs = spacings.filter(s => s.kind === 'pair' && s.axis === axis);
@@ -48,11 +61,11 @@ function summary(spacings: Spacing[]): string[] {
 }
 
 /** One line per spacing, grouped by container. Containers with the same lines are listed once. */
-export function formatText(root: DesignNode, spacings: Spacing[], all = false): string {
-  const shown = all ? spacings : spacings.filter(isComposed);
-  const containers = new Map<string, Spacing[]>();
+export function formatText(root: DesignNode, spacings: Line[], all = false, names: Partial<Pick<Result, 'noProfile' | 'unidentified'>> = {}): string {
+  const shown = all ? spacings : spacings.filter(isShown);
+  const containers = new Map<string, Line[]>();
   for (const s of shown) containers.set(s.container.id, [...containers.get(s.container.id) ?? [], s]);
-  const bodyOf = (list: Spacing[]): string => {
+  const bodyOf = (list: Line[]): string => {
     const plain = list.filter(isPlainDerived);
     const crowded = !all && new Set(plain.map(line)).size > CROWDED;
     const lines = new Map<string, number>();
@@ -75,7 +88,9 @@ export function formatText(root: DesignNode, spacings: Spacing[], all = false): 
   }
   const composed = spacings.filter(hasInset).length;
   return [
-    `${root.name} [${root.id}]: ${composed} of ${spacings.length} spacings include space from inside a child`,
-    ...[...groups.values()].map(g => `${g.name} [${g.ids[0]}]${g.ids.length > 1 ? ` ×${g.ids.length}` : ''}\n${g.body}`),
+    `${oneLine(root.name)} [${root.id}]: ${composed} of ${spacings.length} spacings include space from inside a child`,
+    ...[...groups.values()].map(g => `${oneLine(g.name)} [${g.ids[0]}]${g.ids.length > 1 ? ` ×${g.ids.length}` : ''}\n${g.body}`),
+    ...(names.noProfile?.length ? [`no profile: ${names.noProfile.map(quote).join(', ')}`] : []),
+    ...(names.unidentified?.length ? [`unidentified components: ${names.unidentified.map(quote).join(', ')}`] : []),
   ].join('\n');
 }

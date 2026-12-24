@@ -88,6 +88,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
+| `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -111,6 +112,37 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `derived gap` | There is no auto layout, so the design declares no gap |
 | `lines` | Space between two lines of a container that wraps |
 | `×3` | The same result in three places, listed once |
+| `→ apply 24` | The space to write in code: the visual spacing minus the discounts |
+| `→ conflict -4` | The components already take more space than the design |
+| `no profile: ...` | Components without a profile. They get no discount |
+| `unidentified components: ...` | Layers that are components, but the file does not say which |
+
+## What to apply in code
+
+A component of your design system can have an inset in code already. A profile says how much, by platform, component and side. It goes in `underpeel.json`, and a missing side is 0:
+
+```json
+{
+  "profiles": {
+    "android": { "Text Link List Item": { "top": 4, "bottom": 4 } }
+  }
+}
+```
+
+Part of the output:
+
+```console
+$ underpeel measure design.fig 175:4454 --platform android
+Text Link List [I175:4454;2162:8659] ×3
+  y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
+  y Text Link List Item → Text Link List Item: 12 = 12 gap → apply 4 ×6
+no profile: "Text Link List", "Text Strong"
+```
+
+- The component name is the name of its variant set, or else of its main component.
+- On each side, the first component with a profile counts, from the outside in. Insets do not add up.
+- When several layers are equally close, only the smallest discount goes.
+- `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.
 
 ## Limits
 
