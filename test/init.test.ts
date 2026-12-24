@@ -167,3 +167,10 @@ test('the CLI installs, and exits with 1 on a skipped file and 2 on wrong argume
     await assert.rejects(cli(...args), (e: { code?: number; stderr?: string }) => e.code === 2 && /underpeel init/.test(e.stderr ?? ''));
   }
 });
+
+test('a write leaves no partial file behind, and an unknown home is an error', async () => {
+  const at = setup('claude');
+  await install(at);
+  assert.deepEqual(readdirSync(join(at.cwd, '.claude/skills/underpeel')), ['SKILL.md']);
+  for (const home of ['', 'relative']) await assert.rejects(init({ global: true, agents: ['claude'] }, home, at.cwd), /set HOME/);
+});

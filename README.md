@@ -117,7 +117,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `28 = ...` | The space a person sees, then its parts |
 | `padding`, `padding in Title` | Padding that the design declares, in the container or inside that layer |
 | `free`, `free in Title` | Space left by a size or an alignment. The design does not declare it |
-| `auto gap` | A size or an alignment, such as space between, sets this gap |
+| `auto gap` | A size or an alignment, such as space between, sets this gap. With `lines`, the file may not say the declared value |
 | `derived gap` | There is no auto layout, so the design declares no gap |
 | `lines` | Space between two lines of a container that wraps |
 | `×3` | The same result in three places, listed once |

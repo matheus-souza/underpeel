@@ -117,7 +117,7 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
 | `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
 | `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
-| `auto gap` | Um tamanho ou alinhamento, como space between, define este gap |
+| `auto gap` | Um tamanho ou alinhamento, como space between, define este gap. Com `lines`, o arquivo pode não dizer o valor declarado |
 | `derived gap` | Não há Auto Layout, então o design não declara o gap |
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |

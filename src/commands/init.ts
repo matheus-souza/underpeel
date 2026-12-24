@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 
@@ -46,6 +46,18 @@ async function inspect(file: string, guarded: string[], wanted: string): Promise
   return { status: 'skipped', reason: 'changed by you. Move or delete the file, then run init again' };
 }
 
+/** Writes the whole file or nothing: a cut file would look like one that a person changed. */
+async function replace(file: string, content: string): Promise<void> {
+  const part = `${file}.${process.pid}.part`;
+  try {
+    await writeFile(part, content, { flag: 'wx' });
+    await rename(part, file);
+  } catch (error) {
+    await rm(part, { force: true });
+    throw error;
+  }
+}
+
 async function detect(home: string): Promise<Agent[]> {
   const found: Agent[] = [];
   for (const agent of NAMES) if (await exists(join(home, AGENTS[agent].global))) found.push(agent);
@@ -60,6 +72,7 @@ async function detect(home: string): Promise<Agent[]> {
 export async function init(options: InitOptions, home: string, cwd: string): Promise<{ text: string; failed: boolean }> {
   const unknown = options.agents?.find(agent => !Object.hasOwn(AGENTS, agent));
   if (unknown !== undefined) throw new UsageError(`--agent takes ${NAMES.join(', ')}, not "${unknown}"`);
+  if (!isAbsolute(home)) throw new Error('the home folder is not known: set HOME');
   const asked = options.agents?.length ? options.agents as Agent[] : await detect(home);
   const agents = NAMES.filter(agent => asked.includes(agent));
   const scope = options.global ? 'global' : 'project';
@@ -89,7 +102,7 @@ export async function init(options: InitOptions, home: string, cwd: string): Pro
       state = await inspect(file, guarded, wanted);
       if (!options.dryRun && (state.status === 'installed' || state.status === 'updated')) {
         await mkdir(dirname(file), { recursive: true });
-        await writeFile(file, wanted);
+        await replace(file, wanted);
       }
     } catch (error) {
       state = { status: 'skipped', reason: (error as Error).message };
