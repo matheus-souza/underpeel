@@ -2,12 +2,12 @@
 
 - **Motor**: programa que lê o `.fig`, resolve instâncias e devolve nós. Hoje é o figlens. No código: `engine`. _Evitar_: parser, backend.
 - **Nó**: camada do Figma com id, nome e caixa. No código: `node`. _Evitar_: elemento, layer.
-- **Contêiner**: nó com Auto Layout. No código: `container`. _Evitar_: wrapper.
+- **Contêiner**: nó que tem filhos, com ou sem Auto Layout. No código: `container`. _Evitar_: wrapper.
 - **Nó pintado**: nó que mostra algo na própria caixa: texto, forma, preenchimento, borda ou efeito. No código: `painted`.
-- **Gap**: distância entre as caixas de dois irmãos.
+- **Gap**: distância entre as caixas de dois irmãos. É `declared` quando o design a declara, `auto` quando vem de tamanho ou alinhamento e `derived` quando não há Auto Layout.
 - **Recuo interno**: distância entre a caixa de um nó e o primeiro nó pintado dentro dela, em um lado. No código: `inset`. _Evitar_: margem.
 - **Padding**: parte do recuo interno que o design declara como padding.
-- **Espaço livre**: parte do recuo interno que vem de tamanho ou alinhamento. No código: `free`.
+- **Espaço livre**: parte do espaço que vem de tamanho ou alinhamento. É negativo quando o conteúdo passa da caixa. No código: `free`.
 - **Espaço visual**: distância entre dois nós pintados. É a soma do gap com os recuos internos. No código: `visual`. _Evitar_: espaçamento real.
 - **Perfil**: arquivo que diz quanto recuo cada componente do design system já tem no código, por plataforma. No código: `profile`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.

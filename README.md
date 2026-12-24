@@ -85,7 +85,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 |---|---|
 | `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
-| `underpeel measure <file.fig> <node>` | Shows spaces that include space from inside a child |
+| `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 
@@ -98,9 +98,11 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `y`, `x` | Space between neighbours, vertical or horizontal |
 | `top`, `right`, `bottom`, `left` | Space from the edge of a container to its content |
 | `28 = ...` | The space a person sees, then its parts |
-| `padding in Title` | Padding that the design declares inside that layer |
-| `free in Title` | Space left by a size or an alignment. The design does not declare it |
-| `outer` | Space from the container edge to the box of the child |
+| `padding`, `padding in Title` | Padding that the design declares, in the container or inside that layer |
+| `free`, `free in Title` | Space left by a size or an alignment. The design does not declare it |
+| `auto gap` | A size or an alignment, such as space between, sets this gap |
+| `derived gap` | There is no auto layout, so the design declares no gap |
+| `lines` | Space between two lines of a container that wraps |
 | `×3` | The same result in three places, listed once |
 
 ## Limits

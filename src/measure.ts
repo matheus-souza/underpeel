@@ -5,7 +5,7 @@ export type Side = 'top' | 'right' | 'bottom' | 'left';
 /** Space between a node's box and the first thing a person sees inside it, on one side. */
 export interface Inset {
   total: number;
-  /** The part of `total` declared as padding. The rest is free space from sizes or alignment. */
+  /** What the design declares as padding. The rest of `total` is free space: negative when content overflows. */
   padding: number;
 }
 
@@ -19,6 +19,13 @@ export interface PairSpacing {
   gap: number;
   fromInset: Inset;
   toInset: Inset;
+  /**
+   * `declared`: the boxes are apart by the spacing the container declares. `auto`: size or alignment sets the
+   * distance. `derived`: there is no auto layout, so the design declares nothing.
+   */
+  gapSource: 'declared' | 'auto' | 'derived';
+  /** Set when `gap` separates two lines of a wrapped container. `from` and `to` are the nodes that reach closest. */
+  lines?: true;
 }
 
 export interface EdgeSpacing {
@@ -29,6 +36,8 @@ export interface EdgeSpacing {
   visual: number;
   /** Space between the container's box and the child's box. */
   outer: number;
+  /** Padding the container declares on this side. The rest of `outer` is free space: negative on overflow. */
+  outerPadding: number;
   toInset: Inset;
 }
 
@@ -37,6 +46,10 @@ export type Spacing = PairSpacing | EdgeSpacing;
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 const PADDING = { top: 'paddingTop', right: 'paddingRight', bottom: 'paddingBottom', left: 'paddingLeft' } as const;
 const SHAPES = new Set(['TEXT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'STAR', 'REGULAR_POLYGON', 'BOOLEAN_OPERATION']);
+/** Shapes that only draw. A rectangle is not here: it also works as a tile, a card or a placeholder. */
+const ARTWORK = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'ELLIPSE', 'LINE', 'STAR', 'REGULAR_POLYGON']);
+/** Nodes without auto layout whose children are interface. Boards of the editor and shape operands are not. */
+const FREE_CONTAINERS = new Set(['FRAME', 'GROUP', 'INSTANCE', 'COMPONENT']);
 const TOLERANCE = 0.5;
 
 const round = (n: number): number => Math.round(n * 100) / 100 + 0;
@@ -59,14 +72,84 @@ function distance(outer: Box, inner: Box, side: Side): number {
   }
 }
 
-/** Two children of a wrapped container are on one line when they overlap on the cross axis. */
-function sameLine(a: Box, b: Box, vertical: boolean): boolean {
-  return vertical
-    ? a.x < b.x + b.width && b.x < a.x + a.width
-    : a.y < b.y + b.height && b.y < a.y + a.height;
+type Axis = 'x' | 'y';
+const across = (axis: Axis): Axis => axis === 'x' ? 'y' : 'x';
+const sidesOf = (axis: Axis): [end: Side, start: Side] => axis === 'y' ? ['bottom', 'top'] : ['right', 'left'];
+const boxOf = (n: DesignNode): Box => n.absoluteBoundingBox!;
+const startOf = (b: Box, axis: Axis): number => b[axis];
+const endOf = (b: Box, axis: Axis): number => b[axis] + (axis === 'x' ? b.width : b.height);
+const overlap = (a: Box, b: Box, axis: Axis): number =>
+  Math.min(endOf(a, axis), endOf(b, axis)) - Math.max(startOf(a, axis), startOf(b, axis));
+const byStart = (axis: Axis) => (a: DesignNode, b: DesignNode): number => startOf(boxOf(a), axis) - startOf(boxOf(b), axis);
+
+function union(boxes: Box[]): Box {
+  const x = Math.min(...boxes.map(b => b.x)), y = Math.min(...boxes.map(b => b.y));
+  return { x, y, width: Math.max(...boxes.map(b => endOf(b, 'x'))) - x, height: Math.max(...boxes.map(b => endOf(b, 'y'))) - y };
+}
+
+/** The lines of a wrapped container: children that overlap across the main axis. Found by position, not by stored order. */
+function linesOf(children: DesignNode[], main: Axis): { box: Box; nodes: DesignNode[] }[] {
+  const cross = across(main);
+  const lines: { box: Box; nodes: DesignNode[] }[] = [];
+  for (const child of [...children].sort(byStart(cross))) {
+    const line = lines.at(-1);
+    if (line && startOf(boxOf(child), cross) < endOf(line.box, cross) - TOLERANCE) {
+      line.nodes.push(child);
+      line.box = union([line.box, boxOf(child)]);
+    } else lines.push({ box: boxOf(child), nodes: [child] });
+  }
+  for (const line of lines) line.nodes.sort(byStart(main));
+  return lines;
+}
+
+const contains = (outer: Box, inner: Box): boolean => SIDES.every(s => distance(outer, inner, s) >= -TOLERANCE);
+
+/**
+ * Neighbors along one axis: they overlap on the other axis, not on this one, and no sibling is in the space
+ * between them. A sibling that covers both is a background, not something in between.
+ */
+function neighbors(children: DesignNode[], axis: Axis): [DesignNode, DesignNode][] {
+  const cross = across(axis);
+  const sorted = [...children].sort(byStart(axis));
+  const out: [DesignNode, DesignNode][] = [];
+  sorted.forEach((from, i) => {
+    for (const to of sorted.slice(i + 1)) {
+      const a = boxOf(from), b = boxOf(to);
+      if (overlap(a, b, cross) <= TOLERANCE || startOf(b, axis) - endOf(a, axis) < -TOLERANCE) continue;
+      const blocked = sorted.some(other => {
+        if (other === from || other === to) return false;
+        const c = boxOf(other);
+        return Math.min(endOf(c, axis), startOf(b, axis)) - Math.max(startOf(c, axis), endOf(a, axis)) > TOLERANCE
+          && Math.min(endOf(c, cross), endOf(a, cross), endOf(b, cross))
+            - Math.max(startOf(c, cross), startOf(a, cross), startOf(b, cross)) > TOLERANCE
+          && !(contains(c, a) && contains(c, b));
+      });
+      if (!blocked) out.push([from, to]);
+    }
+  });
+  return out;
+}
+
+/** A drawing (icon, logo, illustration) is made of shapes only. The distances inside it are artwork, not spacing. */
+function isDrawing(n: DesignNode): boolean {
+  let artwork = false;
+  const onlyShapes = (node: DesignNode): boolean => {
+    if (isHidden(node)) return true;
+    if (ARTWORK.has(node.type)) return artwork = true;
+    if (node.type === 'RECTANGLE') return true;
+    // Only a group belongs to the drawing. A frame or an instance inside is an item with its own spacing.
+    return node.type === 'GROUP' && !!node.children?.length && node.children.every(onlyShapes);
+  };
+  return !!n.children?.length && n.children.every(onlyShapes) && artwork;
 }
 
 type Insets = Record<Side, Inset>;
+
+/** The padding a node declares on one side of a child. Larger than the real space when the content overflows. */
+function paddingOf(n: DesignNode, side: Side, child: DesignNode): number {
+  const inFlow = child.layoutPositioning !== 'ABSOLUTE';
+  return inFlow && n.layoutMode && n.layoutMode !== 'NONE' ? n[PADDING[side]] ?? 0 : 0;
+}
 
 class Measurer {
   private readonly cache = new Map<DesignNode, Insets | null>();
@@ -89,9 +172,7 @@ class Measurer {
       const first = this.nearest(n, side);
       if (!first) return null;
       const total = first.outer + first.inset.total;
-      const inFlow = first.child.layoutPositioning !== 'ABSOLUTE';
-      const own = inFlow && n.layoutMode && n.layoutMode !== 'NONE' ? n[PADDING[side]] ?? 0 : 0;
-      result[side] = { total, padding: Math.max(0, Math.min(total, own + first.inset.padding)) };
+      result[side] = { total, padding: paddingOf(n, side, first.child) + first.inset.padding };
     }
     return result as Insets;
   }
@@ -114,33 +195,68 @@ class Measurer {
 
 const tidy = (i: Inset): Inset => ({ total: round(i.total), padding: round(i.padding) });
 
-/** Measures the visual spacing in every auto-layout container under `root`. */
+/** Measures the visual spacing in every container under `root`, with or without auto layout. */
 export function measure(root: DesignNode): Spacing[] {
   const measurer = new Measurer();
   const out: Spacing[] = [];
 
+  const pair = (
+    container: DesignNode, axis: Axis, from: DesignNode, to: DesignNode, gap: number,
+    fromInset: Inset, toInset: Inset, gapSource: PairSpacing['gapSource'],
+  ): PairSpacing => ({
+    kind: 'pair', container: ref(container), axis, from: ref(from), to: ref(to),
+    visual: round(gap + fromInset.total + toInset.total), gap: round(gap),
+    fromInset: tidy(fromInset), toInset: tidy(toInset), gapSource,
+  });
+
+  const between = (n: DesignNode, axis: Axis, from: DesignNode, to: DesignNode, source: PairSpacing['gapSource']) => {
+    const [end, start] = sidesOf(axis);
+    const gap = startOf(boxOf(to), axis) - endOf(boxOf(from), axis);
+    return pair(n, axis, from, to, gap, measurer.insets(from)![end], measurer.insets(to)![start], source);
+  };
+
+  const visible = (n: DesignNode): DesignNode[] => (n.children ?? []).filter(c => measurer.insets(c));
+
   const pairs = (n: DesignNode): void => {
-    const vertical = n.layoutMode === 'VERTICAL';
-    const [end, start]: [Side, Side] = vertical ? ['bottom', 'top'] : ['right', 'left'];
-    const flow = (n.children ?? []).filter(c => c.layoutPositioning !== 'ABSOLUTE' && measurer.insets(c));
-    // The engine lists children in stacking order, which auto layout can reverse. A wrapped container keeps
-    // its stored order, because its lines share the same coordinates.
-    if (n.layoutWrap !== 'WRAP') {
-      flow.sort((a, b) => vertical
-        ? a.absoluteBoundingBox!.y - b.absoluteBoundingBox!.y
-        : a.absoluteBoundingBox!.x - b.absoluteBoundingBox!.x);
+    const main: Axis = n.layoutMode === 'VERTICAL' ? 'y' : 'x';
+    const flow = visible(n).filter(c => c.layoutPositioning !== 'ABSOLUTE');
+    const drawing = isDrawing(n);
+    const spread = n.primaryAxisAlignItems === 'SPACE_BETWEEN';
+    // The engine leaves a spacing of zero out.
+    const sourceOf = (gap: number, declared = 0): PairSpacing['gapSource'] =>
+      Math.abs(gap - declared) <= TOLERANCE ? 'declared' : 'auto';
+    // The engine lists children in stacking order, which auto layout can reverse.
+    const lines = n.layoutWrap === 'WRAP' ? linesOf(flow, main) : [{ box: boxOf(n), nodes: flow.sort(byStart(main)) }];
+    for (const { nodes } of lines) {
+      for (let i = 0; i + 1 < nodes.length; i++) {
+        const from = nodes[i]!, to = nodes[i + 1]!;
+        // The engine gives the final boxes, but not the rotation: these two run along the other axis.
+        if (overlap(boxOf(from), boxOf(to), main) > TOLERANCE && overlap(boxOf(from), boxOf(to), across(main)) <= TOLERANCE) continue;
+        const spacing = between(n, main, from, to, 'auto');
+        if (!spread) spacing.gapSource = sourceOf(spacing.gap, n.itemSpacing);
+        if (!drawing || spacing.gapSource === 'declared') out.push(spacing);
+      }
     }
-    for (let i = 0; i + 1 < flow.length; i++) {
-      const from = flow[i]!, to = flow[i + 1]!;
-      const a = from.absoluteBoundingBox!, b = to.absoluteBoundingBox!;
-      if (n.layoutWrap === 'WRAP' && !sameLine(a, b, vertical)) continue;
-      const gap = vertical ? b.y - a.y - a.height : b.x - a.x - a.width;
-      const fromInset = measurer.insets(from)![end], toInset = measurer.insets(to)![start];
-      out.push({
-        kind: 'pair', container: ref(n), axis: vertical ? 'y' : 'x', from: ref(from), to: ref(to),
-        visual: round(gap + fromInset.total + toInset.total), gap: round(gap),
-        fromInset: tidy(fromInset), toInset: tidy(toInset),
-      });
+    const cross = across(main);
+    const [end, start] = sidesOf(cross);
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const a = lines[i]!, b = lines[i + 1]!;
+      // A line acts as one box: the offset of a child inside it is free space of that side.
+      const from = measurer.nearest({ ...n, absoluteBoundingBox: a.box, children: a.nodes }, end)!;
+      const to = measurer.nearest({ ...n, absoluteBoundingBox: b.box, children: b.nodes }, start)!;
+      const inset = (side: typeof from): Inset => ({ total: side.outer + side.inset.total, padding: side.inset.padding });
+      const gap = startOf(b.box, cross) - endOf(a.box, cross);
+      // Without a counter axis spacing, lines are apart by the item spacing.
+      const source = n.counterAxisAlignContent === 'SPACE_BETWEEN' ? 'auto' : sourceOf(gap, n.counterAxisSpacing ?? n.itemSpacing);
+      out.push({ ...pair(n, cross, from.child, to.child, gap, inset(from), inset(to), source), lines: true });
+    }
+  };
+
+  const freePairs = (n: DesignNode): void => {
+    if (isDrawing(n)) return;
+    const children = visible(n);
+    for (const axis of ['x', 'y'] as const) {
+      for (const [from, to] of neighbors(children, axis)) out.push(between(n, axis, from, to, 'derived'));
     }
   };
 
@@ -150,7 +266,8 @@ export function measure(root: DesignNode): Spacing[] {
       if (!first) continue;
       out.push({
         kind: 'edge', container: ref(n), side, to: ref(first.child),
-        visual: round(first.outer + first.inset.total), outer: round(first.outer), toInset: tidy(first.inset),
+        visual: round(first.outer + first.inset.total), outer: round(first.outer),
+        outerPadding: round(paddingOf(n, side, first.child)), toInset: tidy(first.inset),
       });
     }
   };
@@ -161,6 +278,8 @@ export function measure(root: DesignNode): Spacing[] {
       // An unpainted container has no visible edge: its insets count in the container that shows one.
       if (n === root || isPainted(n)) edges(n);
       pairs(n);
+    } else if ((!n.layoutMode || n.layoutMode === 'NONE') && FREE_CONTAINERS.has(n.type)) {
+      freePairs(n);
     }
     n.children?.forEach(walk);
   };
@@ -168,8 +287,22 @@ export function measure(root: DesignNode): Spacing[] {
   return out;
 }
 
-/** True when the visual spacing is not what the container alone declares. */
-export function isComposed(s: Spacing): boolean {
+/** True when padding and gap declared by the design make all of the visual spacing: the part a scale can judge. */
+export function isDeclared(s: Spacing): boolean {
+  const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
+  if (insets.some(i => Math.abs(i.total - i.padding) > TOLERANCE)) return false;
+  return s.kind === 'pair'
+    ? s.gapSource === 'declared' && s.gap >= -TOLERANCE
+    : Math.abs(s.outer - s.outerPadding) <= TOLERANCE;
+}
+
+/** True when a child adds space of its own to the visual spacing. */
+export function hasInset(s: Spacing): boolean {
   const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
   return insets.some(i => Math.abs(i.total) > TOLERANCE);
+}
+
+/** True when the visual spacing is not what the container alone declares. */
+export function isComposed(s: Spacing): boolean {
+  return hasInset(s) || (s.kind === 'pair' && s.gapSource !== 'declared');
 }

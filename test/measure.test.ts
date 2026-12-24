@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatText } from '../src/format.ts';
-import { isComposed, measure, type EdgeSpacing, type PairSpacing } from '../src/measure.ts';
+import { isComposed, isDeclared, measure, type EdgeSpacing, type PairSpacing } from '../src/measure.ts';
 import type { DesignNode } from '../src/node.ts';
 
 const FILL = [{ opacity: 1 }];
@@ -35,7 +35,7 @@ test('adds the padding of both siblings to the gap', () => {
 });
 
 test('a painted child ends the measurement at its own box', () => {
-  const root = node('List', [0, 0, 100, 100], { layoutMode: 'VERTICAL', children: [
+  const root = node('List', [0, 0, 100, 100], { layoutMode: 'VERTICAL', itemSpacing: 8, children: [
     node('Card', [0, 0, 100, 40], { layoutMode: 'VERTICAL', paddingBottom: 16, fills: FILL, children: [text('T', [0, 0, 100, 24])] }),
     text('I', [0, 48, 100, 20]),
   ] });
@@ -72,7 +72,7 @@ test('overlapping children give a negative gap', () => {
 });
 
 test('prints equal containers once', () => {
-  const list = (x: number) => node('List', [x, 0, 100, 100], { layoutMode: 'VERTICAL', children: [
+  const list = (x: number) => node('List', [x, 0, 100, 100], { layoutMode: 'VERTICAL', itemSpacing: 5, children: [
     node('Title', [x, 0, 100, 30], { layoutMode: 'VERTICAL', paddingBottom: 10, children: [text('t', [x, 0, 100, 20])] }),
     text('Item', [x, 35, 100, 20]),
   ] });
@@ -85,5 +85,250 @@ test('a wrapped row pairs only the children on the same line', () => {
   const root = node('Tags', [0, 0, 100, 50], { layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', children: [
     text('A', [0, 0, 40, 20]), text('B', [48, 0, 40, 20]), text('C', [0, 28, 40, 20]),
   ] });
-  assert.deepEqual(pairs(root).map(p => [p.from.name, p.to.name, p.visual]), [['A', 'B', 8]]);
+  assert.deepEqual(pairs(root).filter(p => !p.lines).map(p => [p.from.name, p.to.name, p.visual]), [['A', 'B', 8]]);
+});
+
+const summary = (root: DesignNode) => pairs(root).map(p => [p.axis, p.from.name, p.to.name, p.visual, p.gapSource]);
+const wrapped = (children: DesignNode[], extra: Partial<DesignNode> = {}) =>
+  node('Tags', [0, 0, 100, 60], { layoutMode: 'HORIZONTAL', layoutWrap: 'WRAP', itemSpacing: 8, children, ...extra });
+const linePairs = (root: DesignNode) => pairs(root).filter(p => p.lines);
+
+test('a wrapped row measures the distance between lines with the insets of each line', () => {
+  const root = wrapped([
+    text('A', [0, 0, 40, 14]),
+    node('B', [48, 0, 40, 24], { layoutMode: 'VERTICAL', paddingBottom: 4, children: [text('b', [48, 0, 40, 20])] }),
+    node('C', [0, 32, 40, 24], { layoutMode: 'VERTICAL', paddingTop: 6, children: [text('c', [0, 38, 40, 18])] }),
+  ]);
+  const [between, ...others] = linePairs(root);
+  assert.equal(others.length, 0);
+  assert.deepEqual([between?.axis, between?.from.name, between?.to.name], ['y', 'B', 'C']);
+  assert.equal(between?.gap, 8);
+  assert.deepEqual(between?.fromInset, { total: 4, padding: 4 });
+  assert.deepEqual(between?.toInset, { total: 6, padding: 6 });
+  assert.equal(between?.visual, 18);
+});
+
+test('the offset of a short child inside its line is free space', () => {
+  const root = wrapped([text('A', [0, 2, 40, 16]), text('C', [0, 28, 40, 20])]);
+  const tall = wrapped([text('A', [0, 2, 40, 16]), text('Tall', [48, 0, 40, 20]), text('C', [0, 28, 40, 20])]);
+  assert.equal(linePairs(root)[0]?.visual, 10);
+  assert.equal(linePairs(tall)[0]?.from.name, 'Tall');
+  assert.equal(linePairs(tall)[0]?.visual, 8);
+});
+
+test('wrapped lines do not depend on the stored order of the children', () => {
+  const root = wrapped([text('C', [0, 28, 40, 20]), text('B', [48, 0, 40, 20]), text('A', [0, 0, 40, 20])]);
+  assert.deepEqual(summary(root), [['x', 'A', 'B', 8, 'declared'], ['y', 'A', 'C', 8, 'declared']]);
+});
+
+test('a container without auto layout measures neighbors on the axis where they do not overlap', () => {
+  const root = node('Free', [0, 0, 100, 100], { children: [
+    text('B', [52, 0, 40, 20]), text('A', [0, 0, 40, 20]), text('C', [0, 30, 40, 20]),
+  ] });
+  assert.deepEqual(summary(root), [['x', 'A', 'B', 12, 'derived'], ['y', 'A', 'C', 10, 'derived']]);
+});
+
+test('a derived gap adds the insets of both neighbors', () => {
+  const root = node('Free', [0, 0, 100, 100], { type: 'GROUP', children: [
+    node('Title', [0, 0, 100, 30], { layoutMode: 'VERTICAL', paddingBottom: 10, children: [text('t', [0, 0, 100, 20])] }),
+    text('Item', [0, 35, 100, 20]),
+  ] });
+  const [pair] = pairs(root);
+  assert.deepEqual([pair?.visual, pair?.gap, pair?.fromInset.padding], [15, 5, 10]);
+});
+
+test('only neighbors that overlap on the other axis make a pair', () => {
+  const root = node('Free', [0, 0, 100, 100], { children: [
+    text('A', [0, 0, 20, 20]), text('Diagonal', [30, 30, 20, 20]),
+    node('Back', [60, 60, 30, 30], { fills: FILL }), text('On top', [65, 65, 10, 10]),
+  ] });
+  assert.equal(pairs(root).length, 0);
+});
+
+test('a third sibling between two nodes ends the pair, a background behind them does not', () => {
+  const row = [text('A', [0, 0, 20, 20]), text('B', [30, 0, 20, 20]), text('C', [60, 0, 20, 20])];
+  const expected = [['x', 'A', 'B', 10, 'derived'], ['x', 'B', 'C', 10, 'derived']];
+  assert.deepEqual(summary(node('Free', [0, 0, 80, 20], { children: row })), expected);
+  const back = node('Back', [0, 0, 80, 20], { type: 'RECTANGLE' });
+  assert.deepEqual(summary(node('Free', [0, 0, 80, 20], { children: [back, ...row] })), expected);
+});
+
+test('the shapes of a drawing are not measured', () => {
+  const shape = (name: string, x: number, type: string) => node(name, [x, 0, 10, 10], { type });
+  const icon = node('Icon', [0, 0, 40, 10], { children: [
+    shape('Vector', 0, 'VECTOR'), node('Parts', [15, 0, 25, 10], { type: 'GROUP', children: [
+      shape('Dot', 15, 'ELLIPSE'), shape('Bar', 30, 'RECTANGLE'),
+    ] }),
+  ] });
+  assert.equal(pairs(icon).length, 0);
+  const tiles = node('Grid', [0, 0, 30, 10], { children: [shape('One', 0, 'RECTANGLE'), shape('Two', 20, 'RECTANGLE')] });
+  assert.equal(pairs(tiles).length, 1);
+});
+
+test('boards of the editor and the operands of a shape are not containers', () => {
+  const children = () => [text('A', [0, 0, 20, 20]), text('B', [30, 0, 20, 20])];
+  for (const type of ['SECTION', 'CANVAS', 'COMPONENT_SET', 'BOOLEAN_OPERATION']) {
+    assert.equal(pairs(node('Board', [0, 0, 50, 20], { type, children: children() })).length, 0, type);
+  }
+});
+
+test('space between gives an auto gap', () => {
+  const root = node('Bar', [0, 0, 100, 20], { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_BETWEEN', children: [
+    text('A', [0, 0, 20, 20]), text('B', [80, 0, 20, 20]),
+  ] });
+  assert.deepEqual(summary(root), [['x', 'A', 'B', 60, 'auto']]);
+});
+
+test('the distance between lines is auto only when the lines are spread', () => {
+  const children = () => [text('A', [0, 0, 40, 20]), text('C', [0, 28, 40, 20])];
+  assert.equal(linePairs(wrapped(children(), { primaryAxisAlignItems: 'SPACE_BETWEEN' }))[0]?.gapSource, 'declared');
+  assert.equal(linePairs(wrapped(children(), { counterAxisAlignContent: 'SPACE_BETWEEN' }))[0]?.gapSource, 'auto');
+});
+
+test('the output marks auto and derived gaps and lines, and lists them without --all', () => {
+  const free = node('Free', [0, 0, 50, 20], { children: [text('A', [0, 0, 20, 20]), text('B', [30, 0, 20, 20])] });
+  assert.match(formatText(free, measure(free)), /0 of 1 spacings .*\n.*\n  x A → B: 10 = 10 derived gap/);
+  const bar = node('Bar', [0, 0, 100, 20], { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_BETWEEN', children: [
+    text('A', [0, 0, 20, 20]), text('B', [80, 0, 20, 20]),
+  ] });
+  assert.match(formatText(bar, measure(bar)), /x A → B: 60 = 60 auto gap/);
+  const tags = wrapped([
+    text('A', [0, 0, 40, 20]),
+    node('C', [0, 28, 40, 24], { layoutMode: 'VERTICAL', paddingTop: 4, children: [text('c', [0, 32, 40, 20])] }),
+  ]);
+  assert.match(formatText(tags, measure(tags)), /y lines A → C: 12 = 8 gap \+ 4 padding in C/);
+});
+
+test('content that overflows its parent gives a negative inset', () => {
+  const root = node('List', [0, 0, 100, 50], { layoutMode: 'VERTICAL', itemSpacing: 10, children: [
+    node('Box', [0, 0, 100, 20], { layoutMode: 'VERTICAL', paddingBottom: 8, children: [text('t', [0, 0, 100, 26])] }),
+    text('Item', [0, 30, 100, 20]),
+  ] });
+  const [pair] = pairs(root);
+  assert.deepEqual(pair?.fromInset, { total: -6, padding: 8 });
+  assert.equal(pair?.visual, 4);
+  assert.match(formatText(root, measure(root)), /y Box → Item: 4 = 8 padding in Box \+ -14 free in Box \+ 10 gap/);
+});
+
+test('a gap is declared only when the boxes are apart by the declared spacing', () => {
+  const list = (itemSpacing?: number) => node('List', [0, 0, 100, 60], { layoutMode: 'VERTICAL', ...(itemSpacing === undefined ? {} : { itemSpacing }), children: [
+    text('A', [0, 0, 100, 20]), text('B', [0, 32, 100, 20]),
+  ] });
+  assert.equal(pairs(list(12))[0]?.gapSource, 'declared');
+  assert.equal(pairs(list(12.4))[0]?.gapSource, 'declared');
+  assert.equal(pairs(list(16))[0]?.gapSource, 'auto');
+  // The engine leaves the field out when the spacing is zero.
+  assert.equal(pairs(list())[0]?.gapSource, 'auto');
+});
+
+test('lines are declared by the counter axis spacing, or by the item spacing when it is absent', () => {
+  const children = () => [text('A', [0, 0, 40, 20]), text('C', [0, 44, 40, 20])];
+  assert.equal(linePairs(wrapped(children(), { counterAxisSpacing: 24 }))[0]?.gapSource, 'declared');
+  assert.equal(linePairs(wrapped(children(), { itemSpacing: 24 }))[0]?.gapSource, 'declared');
+  assert.equal(linePairs(wrapped(children(), { itemSpacing: 24, counterAxisSpacing: 8 }))[0]?.gapSource, 'auto');
+});
+
+test('an edge separates the declared padding from the free space', () => {
+  const centered = node('Cell', [0, 0, 100, 100], { layoutMode: 'VERTICAL', paddingTop: 16, children: [text('T', [0, 40, 100, 20])] });
+  assert.equal(edge(centered, 'top')?.outer, 40);
+  assert.equal(edge(centered, 'top')?.outerPadding, 16);
+  assert.equal(edge(centered, 'bottom')?.outerPadding, 0);
+  assert.match(formatText(centered, measure(centered), true), /top → T: 40 = 16 padding \+ 24 free\n/);
+  assert.match(formatText(centered, measure(centered), true), /bottom → T: 40 = 40 free\n/);
+  assert.match(formatText(centered, measure(centered), true), /left → T: 0 = 0$/);
+});
+
+test('content that overflows the padding shows negative free space and is not declared', () => {
+  const overflow = node('Box', [0, 0, 100, 20], { layoutMode: 'VERTICAL', paddingTop: 16, paddingBottom: 8, children: [text('T', [0, 4, 100, 30])] });
+  assert.equal(edge(overflow, 'top')?.outerPadding, 16);
+  assert.equal(edge(overflow, 'bottom')?.outerPadding, 8);
+  assert.equal(isDeclared(edge(overflow, 'top')!), false);
+  assert.match(formatText(overflow, measure(overflow), true), /top → T: 4 = 16 padding \+ -12 free\n/);
+  const floating = node('Box', [0, 0, 100, 40], { layoutMode: 'VERTICAL', paddingTop: 8, children: [
+    text('Badge', [0, 8, 10, 10], { layoutPositioning: 'ABSOLUTE' }),
+  ] });
+  assert.equal(edge(floating, 'top')?.outerPadding, 0);
+});
+
+test('free space inside a child stays free when the outer space already uses the padding', () => {
+  const root = node('Screen', [0, 0, 100, 40], { layoutMode: 'VERTICAL', paddingTop: 16, children: [
+    node('Wrapper', [0, 0, 100, 40], { children: [text('T', [0, 10, 100, 20])] }),
+  ] });
+  assert.deepEqual(edge(root, 'top')?.toInset, { total: 10, padding: 0 });
+  assert.equal(edge(root, 'top')?.outerPadding, 16);
+});
+
+test('only declared padding and gap make a spacing declared', () => {
+  const base: PairSpacing = {
+    kind: 'pair', container: { id: '1', name: 'c' }, axis: 'y', from: { id: '2', name: 'a' }, to: { id: '3', name: 'b' },
+    visual: 16, gap: 8, fromInset: { total: 4, padding: 4 }, toInset: { total: 4, padding: 4 }, gapSource: 'declared',
+  };
+  const side: EdgeSpacing = {
+    kind: 'edge', container: { id: '1', name: 'c' }, side: 'top', to: { id: '2', name: 'a' },
+    visual: 20, outer: 16, outerPadding: 16, toInset: { total: 4, padding: 4 },
+  };
+  assert.equal(isDeclared(base), true);
+  assert.equal(isDeclared(side), true);
+  const free = { total: 6, padding: 4 };
+  assert.equal(isDeclared({ ...base, fromInset: free }), false, 'free space in from');
+  assert.equal(isDeclared({ ...base, toInset: free }), false, 'free space in to');
+  assert.equal(isDeclared({ ...base, gapSource: 'auto' }), false, 'auto gap');
+  assert.equal(isDeclared({ ...base, gapSource: 'derived' }), false, 'derived gap');
+  assert.equal(isDeclared({ ...base, gap: -8 }), false, 'negative gap');
+  assert.equal(isDeclared({ ...base, fromInset: { total: -4, padding: 0 } }), false, 'negative inset');
+  assert.equal(isDeclared({ ...side, toInset: free }), false, 'free space in the child');
+  assert.equal(isDeclared({ ...side, outer: 40 }), false, 'free outer space');
+  assert.equal(isDeclared({ ...side, visual: 0, outer: -4, outerPadding: 0 }), false, 'negative edge');
+});
+
+test('a crowded container without auto layout gets one summary line per axis', () => {
+  const row = (count: number) => node('Row', [0, 0, 1000, 20], {
+    children: Array.from({ length: count }, (_, i) => text(`T${i}`, [i * 30 + (i > 9 ? 2 : 0), 0, 20, 20])),
+  });
+  const few = row(9), many = row(12);
+  assert.equal(formatText(few, measure(few)).split('\n').length, 10);
+  assert.match(formatText(many, measure(many)), /\n  x 11 derived gaps: 10 ×10, 12 \(--all lists them\)$/);
+  assert.equal(formatText(many, measure(many), true).split('\n').length, 13);
+});
+
+test('a grandchild that overflows does not hide the declared padding', () => {
+  const root = node('List', [0, 0, 100, 100], { layoutMode: 'VERTICAL', itemSpacing: 8, children: [
+    node('Box', [0, 0, 100, 36], { layoutMode: 'VERTICAL', paddingBottom: 16, children: [
+      node('Row', [0, 0, 100, 20], { children: [text('Tall', [0, 0, 100, 26])] }),
+    ] }),
+    text('Next', [0, 44, 100, 20]),
+  ] });
+  const [pair] = pairs(root);
+  assert.equal(pair?.visual, 18);
+  assert.deepEqual(pair?.fromInset, { total: 10, padding: 16 });
+  assert.equal(isDeclared(pair!), false);
+});
+
+test('a line with no thickness inside a sibling is not a neighbor of it', () => {
+  const root = node('Free', [0, 0, 100, 100], { children: [
+    node('Card', [0, 0, 100, 100], { fills: FILL }), node('Divider', [0, 50, 100, 0], { type: 'LINE' }),
+  ] });
+  assert.deepEqual(pairs(root), []);
+});
+
+test('icons in a frame are measured, but the shapes of one icon are not', () => {
+  const icon = (x: number) => node('Icon', [x, 0, 24, 24], { type: 'INSTANCE', children: [
+    node('a', [x, 0, 10, 24], { type: 'VECTOR' }), node('b', [x + 14, 0, 10, 24], { type: 'VECTOR' }),
+  ] });
+  const root = node('Icons', [0, 0, 104, 24], { children: [icon(0), icon(40), icon(80)] });
+  assert.deepEqual(pairs(root).map(p => p.visual), [16, 16]);
+});
+
+test('a sibling that covers only one of the two is in between', () => {
+  const root = node('Free', [0, 0, 100, 100], { children: [
+    text('A', [0, 0, 100, 20]), node('Card', [0, 30, 100, 60], { fills: FILL }), text('Label', [10, 46, 80, 20]),
+  ] });
+  assert.deepEqual(pairs(root).map(p => [p.from.name, p.to.name, p.visual]), [['A', 'Card', 10]]);
+});
+
+test('children of a rotated group, laid out along the other axis, are not paired', () => {
+  const root = node('Rotated', [0, 0, 500, 100], { layoutMode: 'VERTICAL', children: [
+    text('A', [0, 0, 100, 100]), text('B', [120, 0, 100, 100]),
+  ] });
+  assert.deepEqual(pairs(root), []);
 });
