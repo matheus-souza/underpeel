@@ -1,0 +1,137 @@
+<p align="center">
+  <img src="docs/brand/readme/banner.png" alt="underpeel, com um figo cortado e a casca se abrindo">
+</p>
+
+<p align="center">
+  <strong>O espaço real dos seus arquivos do Figma, para agentes de IA.</strong>
+  <br>
+  Entra um <code>.fig</code> local, saem poucas linhas exatas. Sem API do Figma, sem token e sem Dev Mode.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-4a1f4f" alt="Node.js 22.18+">
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
+  <img src="https://img.shields.io/badge/leitura-100%25%20local-e63e5c" alt="Leitura local">
+  <img src="https://img.shields.io/badge/status-protótipo-6a4b6e" alt="Protótipo">
+</p>
+
+<p align="center">
+  <a href="#instalação">Instalação</a> &bull;
+  <a href="#por-que-usar">Por que usar</a> &bull;
+  <a href="#comandos">Comandos</a> &bull;
+  <a href="#como-ler-a-saída">Saída</a> &bull;
+  <a href="#limites">Limites</a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> &bull;
+  <strong>Português</strong>
+</p>
+
+<br>
+
+## Instalação
+
+No macOS, Linux ou WSL:
+
+```bash
+gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+```
+
+> O repositório é privado por enquanto. Você precisa do Node.js 22.18 ou mais novo e do [GitHub CLI](https://cli.github.com) com acesso a ele (`gh auth login`). O script baixa o código, compila e instala o comando `underpeel`. Até agora, a instalação só foi testada no Linux.
+
+**Meça a primeira tela**
+
+1. No Figma, selecione **File > Save local copy**.
+2. Copie o link de um frame.
+3. Execute:
+
+```bash
+underpeel measure design.fig "<frame link>"
+```
+
+A primeira execução baixa o motor de leitura e confere o SHA-256. Depois disso, o underpeel funciona sem internet.
+
+**Avise o seu agente**
+
+Coloque isto no `AGENTS.md`, no `CLAUDE.md` ou nas instruções do Copilot do seu projeto:
+
+```markdown
+Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
+Use the first number of each line: it is the space a person sees.
+```
+
+## Por que usar
+
+Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
+
+<p align="center">
+  <img src="docs/brand/readme/compare-pt.png" alt="À esquerda, camada a camada: padding 16 e gap 12, e a tela sai com 12. À direita, com o underpeel: 28 = 16 padding + 12 gap, e a tela sai com 28.">
+</p>
+
+O underpeel mede de conteúdo a conteúdo e mostra de que o espaço é feito:
+
+```console
+$ underpeel measure design.fig 175:4454
+Text Link List [I175:4454;2162:8659] ×3
+  y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap
+```
+
+Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Nesse arquivo, o espaço visível difere do gap em cerca de 1 a cada 5 pares de vizinhos.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `underpeel measure <file.fig> <node>` | Mostra os espaços que incluem espaço de dentro de um filho |
+| `underpeel measure ... --all` | Mostra todos os espaços |
+| `underpeel measure ... --json` | Mostra as medidas em JSON |
+
+`<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
+
+## Como ler a saída
+
+| Parte | Significado |
+|---|---|
+| `y`, `x` | Espaço entre vizinhos, vertical ou horizontal |
+| `top`, `right`, `bottom`, `left` | Espaço da borda de um contêiner até o conteúdo |
+| `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
+| `padding in Title` | Padding que o design declara dentro daquela camada |
+| `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
+| `outer` | Espaço da borda do contêiner até a caixa do filho |
+| `×3` | O mesmo resultado em três lugares, mostrado uma vez |
+
+## Limites
+
+- O underpeel lê uma cópia salva. Salve outra quando o design mudar.
+- O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
+- A medida de um texto usa a caixa da linha, e não o contorno das letras.
+- Confirme se a sua empresa e os termos do Figma permitem ler arquivos `.fig` fora do Figma.
+
+## Atualizar e desinstalar
+
+O comando de instalação também atualiza.
+
+```bash
+gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+npm uninstall -g underpeel
+```
+
+## Desenvolvimento
+
+```bash
+npm ci
+npm run check
+npm run samples
+npm run test:e2e
+```
+
+`check` confere os tipos e roda os testes de unidade. `samples` baixa os `.fig` públicos que o `test:e2e` lê.
+
+Leia também o [glossário](GLOSSARY.md), as [decisões de arquitetura](docs/adr/) e a [identidade visual](docs/brand/index.html).
+
+## Agradecimentos
+
+O underpeel lê os arquivos com o [figlens](https://github.com/runkids/figlens) e aprende com muitos outros projetos. Veja [todos eles](ACKNOWLEDGMENTS.md). A estrutura deste README segue o [rtk](https://github.com/rtk-ai/rtk).
+
+O underpeel é um projeto independente, sem vínculo com a Figma nem endosso dela.

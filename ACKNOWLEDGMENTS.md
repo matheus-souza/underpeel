@@ -16,6 +16,7 @@ Este projeto aprende com o trabalho das pessoas e comunidades abaixo.
 | [Grida](https://github.com/gridaco/grida) | Grida | Apache-2.0 | Documentação do formato e arquivos usados nos nossos testes. |
 | [figma-archives](https://github.com/gridaco/figma-archives) | Grida | MIT | Referência de acervo de arquivos da comunidade. |
 | [Kiwi](https://github.com/evanw/kiwi) | Evan Wallace | MIT | Formato binário que torna possível ler o .fig. |
+| [rtk](https://github.com/rtk-ai/rtk) | rtk-ai | Apache-2.0 | Referência para a estrutura do README e da instalação. |
 
 Se o projeto reutilizar código, o aviso de licença original acompanha o código.
 
