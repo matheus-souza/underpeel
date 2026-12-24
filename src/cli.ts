@@ -3,6 +3,7 @@ import { UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
 import { findCommand } from './commands/find.ts';
 import { initCommand } from './commands/init.ts';
+import { mcpCommand } from './commands/mcp.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 
@@ -11,6 +12,7 @@ const COMMANDS: Record<string, Command> = {
   audit: auditCommand,
   find: findCommand,
   render: renderCommand,
+  mcp: mcpCommand,
   init: initCommand,
 };
 
@@ -29,7 +31,9 @@ async function main([name, ...args]: string[]): Promise<void> {
   if (name === '--help' || name === '-h') return console.log(usage());
   const command = name && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command) throw new UsageError(name ? `unknown command: ${name}` : 'a command is needed');
-  console.log(await command.run(args));
+  // A command that serves a protocol returns no text.
+  const text = await command.run(args);
+  if (text) console.log(text);
 }
 
 main(process.argv.slice(2)).catch((e: unknown) => {

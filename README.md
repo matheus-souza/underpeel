@@ -69,6 +69,44 @@ Before you implement spacing from a .fig file, run `underpeel measure <file.fig>
 Write the `apply` value of a line in code. Without one, write the first number.
 ```
 
+## MCP
+
+Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For another agent, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port.
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio --scope user underpeel -- underpeel mcp
+```
+
+GitHub Copilot CLI:
+
+```bash
+copilot mcp add underpeel -- underpeel mcp
+```
+
+VS Code, with the Copilot harness, reads `~/.copilot/mcp-config.json`. The command for Copilot CLI writes the same file. To edit it by hand:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "type": "stdio", "command": "underpeel", "args": ["mcp"], "tools": ["*"] }
+  }
+}
+```
+
+Kiro, in `~/.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "underpeel", "args": ["mcp"] }
+  }
+}
+```
+
+A relative path starts at the folder where the client starts the server. Use absolute paths when you are not sure.
+
 ## Why
 
 A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
@@ -101,6 +139,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
+| `underpeel mcp` | Serves `find`, `measure`, `audit` and `render` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
