@@ -12,7 +12,14 @@ function command(): [string, string[]] {
   return [process.execPath, [join(dirname(manifest), 'bin', 'figlens.js')]];
 }
 
-function run(args: string[]): Promise<string> {
+/** The engine reads and writes cloud addresses too, with the account of the user. underpeel is local only. */
+function assertLocal(path = ''): void {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) throw new Error(`underpeel reads and writes only local files: ${path}`);
+}
+
+/** The second argument is always the .fig file. */
+async function run(args: string[]): Promise<string> {
+  assertLocal(args[1]);
   const [bin, prefix] = command();
   return new Promise((resolve, reject) => {
     execFile(bin, [...prefix, ...args], { maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
@@ -100,6 +107,7 @@ export interface RenderedImage { path: string; width: number; height: number; wa
 
 /** Writes the image of one node. The extension of `out` sets the format. */
 export async function renderNode(file: string, node: string, out: string, scale?: number): Promise<RenderedImage> {
+  assertLocal(out);
   const args = ['export', file, node, out, ...(scale === undefined ? [] : ['--scale', String(scale)])];
   const { path, width, height, warnings = [] } = JSON.parse(await run(args)) as Partial<RenderedImage>;
   if (!path || !width || !height) throw new Error('the engine returned no image');

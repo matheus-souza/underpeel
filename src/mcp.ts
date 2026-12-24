@@ -96,8 +96,12 @@ export function createServer(): McpServer {
     const { description, properties, required } = tool;
     const inputSchema = fromJsonSchema<Input>({ type: 'object', properties, required, additionalProperties: false });
     // The server turns an error into an error of the tool, and stays up.
-    server.registerTool(name, { description, inputSchema }, async input => ({
-      content: [{ type: 'text', text: await inTurn(async () => tool.command.run(toArgs(tool, input))) }],
+    server.registerTool(name, { description, inputSchema }, async (input, { mcpReq: { signal } }) => ({
+      content: [{ type: 'text', text: await inTurn(async () => {
+        // The client can cancel, or leave, while the call waits.
+        signal.throwIfAborted();
+        return tool.command.run(toArgs(tool, input));
+      }) }],
     }));
   }
   return server;

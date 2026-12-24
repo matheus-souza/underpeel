@@ -88,6 +88,32 @@ test('calls that arrive together run one after the other, and an error does not 
   assert.equal(readFileSync(log, 'utf8'), 'start\nend\n'.repeat(3));
 });
 
+test('a call that the client cancels in the queue never starts the engine', async () => {
+  const log = join(dir, 'cancel-log');
+  const slow = join(dir, 'slow-cancel');
+  writeFileSync(slow, `#!/bin/sh\necho "$3" >> '${log}'\nsleep 0.3\nexit 1\n`);
+  chmodSync(slow, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = slow;
+  const first = call('measure', { file: 'a.fig', node: '1:1' });
+  const controller = new AbortController();
+  const cancelled = client.callTool({ name: 'measure', arguments: { file: 'a.fig', node: '1:2' } }, { signal: controller.signal });
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(cancelled);
+  await first;
+  await call('measure', { file: 'a.fig', node: '1:3' });
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.equal(readFileSync(log, 'utf8'), '1:1\n1:3\n');
+});
+
+test('a remote address is refused before the engine starts', async () => {
+  for (const file of ['gs://bucket/a.fig', 'https://example.com/a.fig']) {
+    assert.deepEqual(await call('measure', { file, node: '1:2' }), { text: `underpeel reads and writes only local files: ${file}`, isError: true });
+  }
+  const out = await call('render', { file: 'a.fig', node: '1:2', out: 'gs://bucket/a.png' });
+  assert.match(out.text, /only local files/);
+  assert.match((await call('measure', { file: 'a.fig', node: 'https://www.figma.com/design/k/n?node-id=1-2' })).text, /^engine/);
+});
+
 test('mcp takes no argument', async () => {
   await assert.rejects(mcpCommand.run(['--port', '80']), /mcp takes no arguments/);
 });
