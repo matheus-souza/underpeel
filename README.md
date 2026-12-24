@@ -65,7 +65,7 @@ It installs for each agent that has a folder in your home. `--agent claude`, `co
 For another agent, add this to the instructions of your project:
 
 ```markdown
-Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
+Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
 Write the `apply` value of a line in code. Without one, write the first number.
 ```
 
@@ -120,6 +120,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `28 = ...` | The space a person sees, then its parts |
 | `padding`, `padding in Title` | Padding that the design declares, in the container or inside that layer |
 | `free`, `free in Title` | Space left by a size or an alignment. The design does not declare it |
+| `8 position` | Distance from the edge to a layer that is placed by position. The design declares it. That layer has its own line |
 | `auto gap` | A size or an alignment, such as space between, sets this gap. With `lines`, the file may not say the declared value |
 | `derived gap` | There is no auto layout, so the design declares no gap |
 | `lines` | Space between two lines of a container that wraps |
@@ -132,7 +133,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 
 ## What to apply in code
 
-`apply` is the padding and the gap, without the `free` space. Reproduce the size or the alignment that the design has: it makes that space again. Without `--platform`, `apply` shows only when it differs from the visible space.
+`apply` is the padding, the gap and the position, without the `free` space. Reproduce the size or the alignment that the design has: it makes that space again. Without `--platform`, `apply` shows only when it differs from the visible space.
 
 A component of your design system can have an inset in code already. A profile says how much, by platform, component and side. It goes in `underpeel.json`, and a missing side is 0:
 

@@ -61,3 +61,14 @@ test('wrong arguments print the usage and exit with code 2', async () => {
       e.code === 2 && /underpeel measure <file\.fig>/.test(e.stderr ?? ''));
   }
 });
+
+test('--json without --all and without a platform prints a list when no spacing is shown', async () => {
+  const { stdout } = await cli('measure', SAMPLE, '197:28233', '--json');
+  assert.deepEqual(JSON.parse(stdout), []);
+});
+
+test('a button placed by position does not hide the padding of the content', async () => {
+  const { stdout } = await cli('measure', SAMPLE, '192:31517', '--all');
+  assert.match(stdout, /top → .+: 32 = 32 padding$/m);
+  assert.match(stdout, /top → Icon Button: 21 = 8 position \+ 8 padding in Icon Button \+ 5 free in Icon Button → apply 16$/m);
+});

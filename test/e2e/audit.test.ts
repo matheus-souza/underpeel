@@ -20,7 +20,7 @@ assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
 test('audits the footer of the Simple Design System with underpeel.json from the current folder', async () => {
   const { stdout } = await cli(dir, 'audit', SAMPLE, FOOTER);
   assert.equal(stdout, [
-    'Footer [175:4454]: 4 of 28 spacings off scale, 4 skipped (size or alignment sets them)',
+    'Footer [175:4454]: 4 of 28 spacings off scale, 4 skipped (size, alignment or position sets them)',
     'Footer [175:4454] bottom → Text Link List: 160, scale 32',
     'Text Link List [I175:4454;2162:8659] y Title → Text Link List Item: 28, scale 24 or 32 ×3',
     '',

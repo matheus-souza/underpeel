@@ -1,4 +1,4 @@
-import { hasInset, isComposed, withApply, type Inset, type Spacing } from './measure.ts';
+import { hasInset, isComposed, outerFree, withApply, type Inset, type Unprofiled } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import type { Applied, Result } from './profile.ts';
 import { oneLine, quote } from './text.ts';
@@ -14,24 +14,25 @@ function inset(i: Inset, owner: string): string[] {
 }
 
 /** A spacing, with the discounts when a platform was asked. */
-type Line = Spacing | Applied;
+type Line = Unprofiled | Applied;
 
 /** True when a discount makes the spacing differ from what the design says. */
-const isAdjusted = (s: Line): boolean => 'apply' in s && s.discounts.length > 0;
+const isAdjusted = (s: Line): boolean => !!s.discounts?.length;
 
 /** True when the spacing is worth a line without `--all`. */
 export const isShown = (s: Line): boolean => isComposed(s) || isAdjusted(s);
 
 function applied(s: Line): string {
-  if ('apply' in s) return ` → ${s.conflict ? 'conflict' : 'apply'} ${num(s.apply)}`;
+  if (s.discounts) return ` → ${s.conflict ? 'conflict' : 'apply'} ${num(s.apply)}`;
   const { apply } = withApply(s);
   return apply === undefined ? '' : ` → apply ${num(apply)}`;
 }
 
 function line(s: Line): string {
   if (s.kind === 'edge') {
-    const free = s.outer - s.outerPadding;
+    const free = outerFree(s), position = s.position ?? 0;
     const parts = [
+      ...(Math.abs(position) >= 0.05 ? [`${num(position)} position`] : []),
       ...(Math.abs(s.outerPadding) >= 0.05 ? [`${num(s.outerPadding)} padding`] : []),
       ...(Math.abs(free) >= 0.05 ? [`${num(free)} free`] : []),
       ...inset(s.toInset, s.to.name),

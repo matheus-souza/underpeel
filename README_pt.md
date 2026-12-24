@@ -65,7 +65,7 @@ O comando instala em cada agente que tem uma pasta na sua home. `--agent claude`
 Em outro agente, coloque isto nas instruções do seu projeto:
 
 ```markdown
-Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
+Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
 Write the `apply` value of a line in code. Without one, write the first number.
 ```
 
@@ -120,6 +120,7 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
 | `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
 | `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
+| `8 position` | Distância da borda até uma camada de posição absoluta. O design a declara. Essa camada tem uma linha própria |
 | `auto gap` | Um tamanho ou alinhamento, como space between, define este gap. Com `lines`, o arquivo pode não dizer o valor declarado |
 | `derived gap` | Não há Auto Layout, então o design não declara o gap |
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
@@ -132,7 +133,7 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 
 ## O que aplicar no código
 
-`apply` é o padding e o gap, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível.
+`apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível.
 
 Um componente do seu design system pode já ter um recuo no código. O perfil diz quanto, por plataforma, componente e lado. Ele fica no `underpeel.json`, e um lado ausente vale 0:
 

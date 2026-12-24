@@ -38,10 +38,21 @@ export interface EdgeSpacing {
   outer: number;
   /** Padding the container declares on this side. The rest of `outer` is free space: negative on overflow. */
   outerPadding: number;
+  /**
+   * Set when the child is placed by position (`layoutPositioning: ABSOLUTE`): the distance between the two boxes,
+   * which the design declares. It is all of `outer`, so `outerPadding` is 0.
+   */
+  position?: number;
   toInset: Inset;
 }
 
 export type Spacing = PairSpacing | EdgeSpacing;
+
+/** A spacing without a profile. It can have `apply`, but never the fields that only a profile gives. */
+export type Unprofiled = Spacing & { apply?: number; discounts?: never; conflict?: never };
+
+/** The part of `outer` that the design does not declare. */
+export const outerFree = (s: EdgeSpacing): number => s.outer - s.outerPadding - (s.position ?? 0);
 
 /** A component on the way to a painted node. `name` is null when the file does not identify it. */
 export interface Step { name: string | null; layer: string }
@@ -188,17 +199,26 @@ class Measurer {
     return result as Insets;
   }
 
-  /** The child whose visible content is closest to one side of the node. */
+  /**
+   * The child whose visible content is closest to one side of the node. Between equally close children, the layer
+   * order does not count: the one with more declared padding wins, then the one with the larger inset.
+   */
   nearest(n: DesignNode, side: Side): { child: DesignNode; outer: number; inset: Inset } | null {
     const box = n.absoluteBoundingBox;
     let best: { child: DesignNode; outer: number; inset: Inset } | null = null;
+    let bestRank: number[] = [];
     if (!box) return null;
     for (const child of n.children ?? []) {
       const insets = this.insets(child);
       if (!insets || !child.absoluteBoundingBox) continue;
       const outer = distance(box, child.absoluteBoundingBox, side);
       const inset = insets[side];
-      if (!best || outer + inset.total < best.outer + best.inset.total) best = { child, outer, inset };
+      // Higher is better, from the first value to the last.
+      const distanceTo = outer + inset.total;
+      // The last value only keeps the measure stable between layers that the others do not tell apart.
+      const rank = [-round(distanceTo), round(paddingOf(n, side, child) + inset.padding), round(inset.total), -distanceTo];
+      const first = rank.findIndex((value, i) => value !== bestRank[i]);
+      if (!best || (first >= 0 && rank[first]! > bestRank[first]!)) [best, bestRank] = [{ child, outer, inset }, rank];
     }
     return best;
   }
@@ -316,15 +336,25 @@ export function measure(root: DesignNode, chains?: Chains): Spacing[] {
     }
   };
 
+  /**
+   * On each side, one line for the closest child of the flow. A child placed by position gets its own line when it is
+   * closer than that one: it does not take the padding of the container away.
+   */
   const edges = (n: DesignNode): void => {
+    const only = (absolute: boolean): DesignNode =>
+      ({ ...n, children: (n.children ?? []).filter(c => (c.layoutPositioning === 'ABSOLUTE') === absolute) });
+    const flow = only(false), placed = only(true);
+    const distanceOf = (c: { outer: number; inset: Inset }): number => c.outer + c.inset.total;
     for (const side of SIDES) {
-      const first = measurer.nearest(n, side);
-      if (!first) continue;
-      add({
+      const inFlow = measurer.nearest(flow, side), absolute = measurer.nearest(placed, side);
+      const edge = (group: DesignNode, first: NonNullable<typeof inFlow>): void => add({
         kind: 'edge', container: ref(n), side, to: ref(first.child),
-        visual: round(first.outer + first.inset.total), outer: round(first.outer),
-        outerPadding: round(paddingOf(n, side, first.child)), toInset: tidy(first.inset),
-      }, () => [{ side, paths: measurer.pathsInside(n, side) }]);
+        visual: round(distanceOf(first)), outer: round(first.outer),
+        outerPadding: round(paddingOf(n, side, first.child)),
+        ...(group === placed ? { position: round(first.outer) } : {}), toInset: tidy(first.inset),
+      }, () => [{ side, paths: measurer.pathsInside(group, side) }]);
+      if (inFlow) edge(flow, inFlow);
+      if (absolute && (!inFlow || distanceOf(absolute) < distanceOf(inFlow) - TOLERANCE)) edge(placed, absolute);
     }
   };
 
@@ -352,25 +382,27 @@ function insetOn(s: Spacing, side: Side): Inset {
 const freeOf = (i: Inset): number => i.total - i.padding;
 
 /**
- * The number to write in code: the padding and the gap, without the free space. The code keeps the sizes and the
+ * The number to write in code: the padding, the gap and the position, without the free space. The code keeps the sizes and the
  * alignment of the design, so they make that space again. A discount is what the component of one side already has in
  * code. Its free space absorbs the discount first. The free space of the container is outside the component.
  */
 export function codeValue(s: Spacing, discounts: { side: Side; value: number }[] = []): number {
   const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
-  const free = insets.reduce((sum, i) => sum + freeOf(i), s.kind === 'edge' ? s.outer - s.outerPadding : 0);
+  const free = insets.reduce((sum, i) => sum + freeOf(i), s.kind === 'edge' ? outerFree(s) : 0);
   const taken = discounts.reduce((sum, d) => sum + Math.max(0, d.value - Math.max(0, freeOf(insetOn(s, d.side)))), 0);
   return round(s.visual - free - taken);
 }
 
 /** Without a platform, `apply` is news only when it prints as a number other than the visual spacing. */
-export function withApply<T extends Spacing>(s: T): T & { apply?: number } {
+export function withApply(s: Spacing): Unprofiled {
   const apply = codeValue(s);
   return Math.round(apply * 10) === Math.round(s.visual * 10) ? s : { ...s, apply };
 }
 
 /** True when padding and gap declared by the design make all of the visual spacing: the part a scale can judge. */
 export function isDeclared(s: Spacing): boolean {
+  // A position is neither padding nor gap, so a scale of spacings does not judge it.
+  if (s.kind === 'edge' && s.position !== undefined) return false;
   const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
   if (insets.some(i => Math.abs(i.total - i.padding) > TOLERANCE)) return false;
   return s.kind === 'pair'
