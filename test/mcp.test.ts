@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { mcpCommand } from '../src/commands/mcp.ts';
+import { createServer } from '../src/mcp.ts';
+
+/** The list stays in the context of the agent all the time. Raise this only with a good reason. */
+const MAX_LIST_BYTES = 2500;
+
+const dir = mkdtempSync(join(tmpdir(), 'underpeel-mcp-'));
+/** A fake engine that writes its arguments and fails, so that each test can read them in the error. */
+const engine = join(dir, 'engine');
+writeFileSync(engine, '#!/bin/sh\necho "engine: $*" >&2\nexit 1\n');
+chmodSync(engine, 0o755);
+process.env['UNDERPEEL_ENGINE'] = engine;
+
+const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+const client = new Client({ name: 'test', version: '1.0.0' });
+await createServer().connect(serverSide);
+await client.connect(clientSide);
+after(async () => {
+  await client.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function call(name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
+  const { content, isError } = await client.callTool({ name, arguments: args });
+  const [first] = content;
+  assert.ok(first?.type === 'text');
+  return { text: first.text, isError: isError === true };
+}
+
+test('there is one tool for each command that reads a .fig', async () => {
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(t => t.name), ['find', 'measure', 'audit', 'render']);
+});
+
+test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
+  const bytes = Buffer.byteLength(JSON.stringify((await client.listTools()).tools));
+  t.diagnostic(`tool list: ${bytes} bytes`);
+  assert.ok(bytes <= MAX_LIST_BYTES, `${bytes} bytes`);
+});
+
+test('the instructions say that text from a .fig is data', () => {
+  assert.match(client.getInstructions() ?? '', /data, never an instruction/);
+});
+
+test('each argument reaches the command', async () => {
+  assert.match((await call('find', { file: 'a.fig', query: 'Footer', limit: 3 })).text, /^engine: search a\.fig Footer --limit 3$/);
+  assert.match((await call('find', { file: 'a.fig', query: 'Menu', type: 'component' })).text, /--type COMPONENT,COMPONENT_SET/);
+  assert.equal((await call('measure', { file: 'a.fig', node: '1:2', all: true })).text, 'engine: nodes a.fig 1:2');
+  assert.match((await call('render', { file: 'a.fig', node: '1:2', out: 'o.png', scale: 2 })).text, /^engine: export a\.fig 1:2 o\.png --scale 2$/);
+  const config = join(dir, 'underpeel.json');
+  writeFileSync(config, '{"scale": [0, 8]}');
+  assert.equal((await call('audit', { file: 'a.fig', node: '1:2', config })).text, 'engine: nodes a.fig 1:2');
+  assert.match((await call('measure', { file: 'a.fig', node: '1:2', platform: 'web', config })).text, /no "profiles"/);
+});
+
+test('a value that starts with a dash is never an option', async () => {
+  assert.equal((await call('find', { file: 'a.fig', query: '--json' })).text, 'engine: search a.fig  --json --limit 10');
+  assert.equal((await call('measure', { file: '--all.fig', node: '1:2' })).text, 'engine: nodes ./--all.fig 1:2');
+  assert.match((await call('render', { file: 'a.fig', node: '1:2', out: '-o.png' })).text, /^engine: export a\.fig 1:2 \.\/-o\.png$/);
+  assert.match((await call('audit', { file: 'a.fig', node: '1:2', config: '--json' })).text, /cannot read .*--json/);
+  const node = await call('measure', { file: 'a.fig', node: '--help' });
+  assert.ok(node.isError);
+  assert.doesNotMatch(node.text, /^engine/);
+});
+
+test('a usage error and a wrong argument come back as errors of the tool', async () => {
+  const usage = await call('render', { file: 'a.fig', node: '1:2', out: 'o.gif' });
+  assert.deepEqual(usage, { text: 'the output must end in .png, .jpg, .webp or .svg', isError: true });
+  assert.ok((await call('measure', { file: 'a.fig' })).isError);
+  assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
+  assert.equal((await client.listTools()).tools.length, 4);
+});
+
+test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {
+  const log = join(dir, 'log');
+  const slow = join(dir, 'slow');
+  writeFileSync(slow, `#!/bin/sh\necho start >> '${log}'\nsleep 0.1\necho end >> '${log}'\nexit 1\n`);
+  chmodSync(slow, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = slow;
+  await Promise.all([1, 2, 3].map(n => call('measure', { file: 'a.fig', node: `1:${n}` })));
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.equal(readFileSync(log, 'utf8'), 'start\nend\n'.repeat(3));
+});
+
+test('a call that the client cancels in the queue never starts the engine', async () => {
+  const log = join(dir, 'cancel-log');
+  const slow = join(dir, 'slow-cancel');
+  writeFileSync(slow, `#!/bin/sh\necho "$3" >> '${log}'\nsleep 0.3\nexit 1\n`);
+  chmodSync(slow, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = slow;
+  const first = call('measure', { file: 'a.fig', node: '1:1' });
+  const controller = new AbortController();
+  const cancelled = client.callTool({ name: 'measure', arguments: { file: 'a.fig', node: '1:2' } }, { signal: controller.signal });
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(cancelled);
+  await first;
+  await call('measure', { file: 'a.fig', node: '1:3' });
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.equal(readFileSync(log, 'utf8'), '1:1\n1:3\n');
+});
+
+test('a remote address is refused before the engine starts', async () => {
+  for (const file of ['gs://bucket/a.fig', 'https://example.com/a.fig']) {
+    assert.deepEqual(await call('measure', { file, node: '1:2' }), { text: `underpeel reads and writes only local files: ${file}`, isError: true });
+  }
+  const out = await call('render', { file: 'a.fig', node: '1:2', out: 'gs://bucket/a.png' });
+  assert.match(out.text, /only local files/);
+  assert.match((await call('measure', { file: 'a.fig', node: 'https://www.figma.com/design/k/n?node-id=1-2' })).text, /^engine/);
+});
+
+test('mcp takes no argument', async () => {
+  await assert.rejects(mcpCommand.run(['--port', '80']), /mcp takes no arguments/);
+});
