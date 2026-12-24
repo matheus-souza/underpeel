@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "ignorePatterns": ["dist", "docs", "samples"],
+  "rules": {
+    "typescript/no-explicit-any": "error", "import/no-cycle": "error",
+    "unicorn/consistent-function-scoping": "off", "unicorn/no-array-sort": "off", "unicorn/prefer-string-starts-ends-with": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "paths": [
+          { "name": "node:child_process", "message": "Only src/engine.ts runs the engine (ADR 0001)." },
+          { "name": "child_process", "message": "Only src/engine.ts runs the engine (ADR 0001)." }
+        ] }]
+      }
+    },
+    { "files": ["src/engine.ts"], "rules": { "no-restricted-imports": "off" } },
+    {
+      "files": ["src/node.ts", "src/measure.ts", "src/format.ts", "src/audit.ts", "src/text.ts"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["node:*", "fs", "fs/*", "child_process", "http", "https", "net", "**/engine.ts"], "message": "This module is pure: no file, process or network." }] }]
+      }
+    }
+  ]
+}
