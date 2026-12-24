@@ -54,13 +54,13 @@ function validate(value: unknown): Config {
         for (const [component, sides] of object(components, `profiles.${platform}`)) {
           const path = `profiles.${platform}.${component}`;
           for (const [side, n] of object(sides, path)) {
-            if (!SIDES.includes(side)) throw new Error(`${oneLine(`${path}.${side}`)}: unknown field`);
+            if (!SIDES.includes(side)) throw new Error(`${path}.${side}: unknown field`);
             amount(n, `${path}.${side}`);
           }
         }
       }
     } else {
-      throw new Error(`${oneLine(key)}: unknown field`);
+      throw new Error(`${key}: unknown field`);
     }
   }
   return value as Config;
@@ -77,15 +77,11 @@ export async function loadConfig(explicit?: string, cwd = process.cwd()): Promis
     if (text === null) throw new Error(`cannot read ${path}: no such file`);
     found = { path, text };
   }
-  let value: unknown;
   try {
-    value = JSON.parse(found.text);
+    return { path: found.path, config: validate(JSON.parse(found.text)) };
   } catch (error) {
-    throw new Error(`${found.path}: invalid JSON: ${(error as Error).message}`, { cause: error });
-  }
-  try {
-    return { path: found.path, config: validate(value) };
-  } catch (error) {
-    throw new Error(`${found.path}: ${(error as Error).message}`, { cause: error });
+    const kind = error instanceof SyntaxError ? 'invalid JSON: ' : '';
+    // Names and snippets from the file can have line breaks.
+    throw new Error(oneLine(`${found.path}: ${kind}${(error as Error).message}`), { cause: error });
   }
 }

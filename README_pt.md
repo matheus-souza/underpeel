@@ -50,11 +50,19 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 underpeel measure design.fig "<frame link>"
 ```
 
-A primeira execução baixa o motor de leitura e confere o SHA-256. Depois disso, o underpeel funciona sem internet.
+A primeira execução baixa o motor de leitura e confere o SHA-256. Depois disso, o underpeel funciona sem internet. Um arquivo grande pede memória: cerca de 0,5 GB para um de 8 MB e 4 GB para um de 57 MB.
 
 **Avise o seu agente**
 
-Coloque isto no `AGENTS.md`, no `CLAUDE.md` ou nas instruções do Copilot do seu projeto:
+Instale a skill no Claude Code, no GitHub Copilot e no Kiro:
+
+```bash
+underpeel init -g
+```
+
+O comando instala em cada agente que tem uma pasta na sua home. `--agent claude`, `copilot` ou `kiro` escolhe o agente, e você pode repetir a opção. Sem `-g`, a skill vai para o projeto atual. `--dry-run` só mostra as mudanças. Um arquivo de skill que você alterou fica como está.
+
+Em outro agente, coloque isto nas instruções do seu projeto:
 
 ```markdown
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
@@ -84,12 +92,14 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | Comando | O que faz |
 |---|---|
 | `underpeel find <file.fig> <text>` | Acha nós pelo nome ou texto. Mostra 10 resultados; `--limit N` mostra mais |
+| `underpeel find ... --type component` | Acha só componentes, conjuntos de variantes e instâncias. Componentes e conjuntos vêm primeiro |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
 | `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
+| `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
 
@@ -108,7 +118,7 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
 | `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
 | `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
-| `auto gap` | Um tamanho ou alinhamento, como space between, define este gap |
+| `auto gap` | Um tamanho ou alinhamento, como space between, define este gap. Com `lines`, o arquivo pode não dizer o valor declarado |
 | `derived gap` | Não há Auto Layout, então o design não declara o gap |
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
@@ -116,6 +126,7 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
 | `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
 | `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
+| `same name, different components: ...` | Nomes do perfil que valem para dois ou mais componentes do nó. O desconto vale para todos |
 
 ## O que aplicar no código
 
@@ -140,6 +151,7 @@ no profile: "Text Link List", "Text Strong"
 ```
 
 - O nome do componente é o nome do conjunto de variantes. Sem conjunto, é o nome do componente principal.
+- O perfil casa por nome. Se componentes diferentes têm esse nome, a linha `same name, different components` avisa.
 - Em cada lado, vale o primeiro componente com perfil, de fora para dentro. Os recuos não se somam.
 - Se várias camadas estão à mesma distância, sai só o menor desconto.
 - `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
@@ -153,7 +165,7 @@ no profile: "Text Link List", "Text Strong"
 
 ## Atualizar e desinstalar
 
-O comando de instalação também atualiza.
+O comando de instalação também atualiza. Depois, execute `underpeel init` de novo para atualizar a skill. A desinstalação não remove a skill: apague a pasta `underpeel` dela.
 
 ```bash
 gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh

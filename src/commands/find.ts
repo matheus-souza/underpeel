@@ -20,16 +20,18 @@ export function formatFound(query: string, { results, more, excluded, complete }
 }
 
 export const findCommand: Command = {
-  usage: ['find <file.fig> <query> [--limit N] [--json]   nodes by name or text'],
+  usage: ['find <file.fig> <query> [--type component] [--limit N] [--json]   nodes by name or text'],
   async run(args) {
     const { values, positionals } = parseArgs({
-      args, allowPositionals: true, options: { limit: { type: 'string' }, json: { type: 'boolean' } },
+      args, allowPositionals: true, options: { type: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' } },
     });
     const [file, query, extra] = positionals;
     if (!file || !query?.trim() || extra !== undefined) throw new UsageError('find needs a file and a query');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RESULTS) throw new UsageError(`--limit takes 1 to ${MAX_RESULTS}`);
-    const found = await findNodes(file, query, limit);
+    const { type } = values;
+    if (type !== undefined && type !== 'component') throw new UsageError('--type takes component');
+    const found = await findNodes(file, query, limit, type);
     return values.json ? JSON.stringify(found) : formatFound(query, found, limit);
   },
 };

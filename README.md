@@ -50,11 +50,19 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 underpeel measure design.fig "<frame link>"
 ```
 
-The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline.
+The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB.
 
 **Tell your agent**
 
-Add this to the `AGENTS.md`, `CLAUDE.md` or Copilot instructions of your project:
+Install the skill for Claude Code, GitHub Copilot and Kiro:
+
+```bash
+underpeel init -g
+```
+
+It installs for each agent that has a folder in your home. `--agent claude`, `copilot` or `kiro` chooses the agent, and you can repeat it. Without `-g`, the skill goes into the current project. `--dry-run` only shows the changes. A skill file that you changed stays as it is.
+
+For another agent, add this to the instructions of your project:
 
 ```markdown
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
@@ -84,12 +92,14 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | Command | What it does |
 |---|---|
 | `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
+| `underpeel find ... --type component` | Finds only components, variant sets and instances. Lists components and variant sets first |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
+| `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
 
@@ -108,7 +118,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `28 = ...` | The space a person sees, then its parts |
 | `padding`, `padding in Title` | Padding that the design declares, in the container or inside that layer |
 | `free`, `free in Title` | Space left by a size or an alignment. The design does not declare it |
-| `auto gap` | A size or an alignment, such as space between, sets this gap |
+| `auto gap` | A size or an alignment, such as space between, sets this gap. With `lines`, the file may not say the declared value |
 | `derived gap` | There is no auto layout, so the design declares no gap |
 | `lines` | Space between two lines of a container that wraps |
 | `×3` | The same result in three places, listed once |
@@ -116,6 +126,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `→ conflict -4` | The components already take more space than the design |
 | `no profile: ...` | Components without a profile. They get no discount |
 | `unidentified components: ...` | Layers that are components, but the file does not say which |
+| `same name, different components: ...` | Names of the profile that two or more components here have. Their discounts apply to all of them |
 
 ## What to apply in code
 
@@ -140,6 +151,7 @@ no profile: "Text Link List", "Text Strong"
 ```
 
 - The component name is the name of its variant set, or else of its main component.
+- The profile matches by name. When different components have that name, `same name, different components` says so.
 - On each side, the first component with a profile counts, from the outside in. Insets do not add up.
 - When several layers are equally close, only the smallest discount goes.
 - `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.
@@ -153,7 +165,7 @@ no profile: "Text Link List", "Text Strong"
 
 ## Update and uninstall
 
-The install command also updates.
+The install command also updates. Then run `underpeel init` again, to update the skill. Uninstall does not remove the skill: delete its `underpeel` folder.
 
 ```bash
 gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
