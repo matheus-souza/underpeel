@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { UsageError, type Command } from './command.ts';
+import { auditCommand } from './commands/audit.ts';
 import { findCommand } from './commands/find.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 
 const COMMANDS: Record<string, Command> = {
   measure: measureCommand,
+  audit: auditCommand,
   find: findCommand,
   render: renderCommand,
 };
