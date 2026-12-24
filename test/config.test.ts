@@ -59,3 +59,16 @@ test('an unknown field or an invalid value fails with the path of the field', as
     await assert.rejects(loadConfig(undefined, folder(content)), message);
   }
 });
+
+test('every error of underpeel.json is one line', async () => {
+  const cases = [
+    '{\n  "scale": [\n    x\n  ]\n}',
+    { 'sca\nle': 1 },
+    { profiles: { 'and\nroid': 1 } },
+    { profiles: { android: { 'But\nton': { top: -1 } } } },
+    { profiles: { android: { Button: { 'to\np': 1 } } } },
+  ];
+  for (const content of cases) {
+    await assert.rejects(loadConfig(undefined, folder(content)), (e: Error) => !/[\n\u2028]/.test(e.message));
+  }
+});

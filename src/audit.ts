@@ -1,4 +1,5 @@
 import { isDeclared, type Spacing } from './measure.ts';
+import { oneLine } from './text.ts';
 
 /** Kept here so that the audit does not depend on how measure.ts rounds. */
 const TOLERANCE = 0.5;
@@ -33,7 +34,7 @@ export function audit(spacings: Spacing[], scale: number[]): Audit {
 const num = (n: number): string => String(Math.round(n * 10) / 10 + 0);
 
 function line({ spacing: s, nearest }: Deviation): string {
-  const where = s.kind === 'pair' ? `${s.axis} ${s.from.name} → ${s.to.name}` : `${s.side} → ${s.to.name}`;
+  const where = s.kind === 'pair' ? `${s.axis} ${oneLine(s.from.name)} → ${oneLine(s.to.name)}` : `${s.side} → ${oneLine(s.to.name)}`;
   return `${where}: ${num(s.visual)}, scale ${nearest.join(' or ')}`;
 }
 
@@ -49,8 +50,8 @@ export function formatAudit(root: { id: string; name: string }, { deviations, ch
     lines.set(key, entry);
   }
   return [
-    `${root.name} [${root.id}]: ${deviations.length} of ${checked} spacings off scale`
+    `${oneLine(root.name)} [${root.id}]: ${deviations.length} of ${checked} spacings off scale`
       + (skipped ? `, ${skipped} skipped (size or alignment sets them)` : ''),
-    ...[...lines.values()].map(l => `${l.name} [${l.id}] ${l.text}${l.count > 1 ? ` ×${l.count}` : ''}`),
+    ...[...lines.values()].map(l => `${oneLine(l.name)} [${l.id}] ${l.text}${l.count > 1 ? ` ×${l.count}` : ''}`),
   ].join('\n');
 }

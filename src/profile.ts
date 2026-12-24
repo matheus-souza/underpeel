@@ -1,5 +1,6 @@
 import type { Config } from './config.ts';
 import type { Chains, Side, Spacing, Step } from './measure.ts';
+import type { DesignNode } from './node.ts';
 
 /** The inset that each component already has in code, on one platform. */
 export type Profile = NonNullable<Config['profiles']>[string];
@@ -20,6 +21,20 @@ export interface Result {
   noProfile: string[];
   /** Layers that are components, but the file does not say which. */
   unidentified: string[];
+}
+
+/** Names of the profile that two or more different components have under `root`. Hidden layers do not count. */
+export function sharedNames(root: DesignNode, profile: Profile): string[] {
+  const components = new Map<string, Set<string>>();
+  const walk = ({ visible, opacity, component, componentKey, children }: DesignNode): void => {
+    if (visible === false || opacity === 0) return;
+    if (component && componentKey && Object.hasOwn(profile, component)) {
+      components.set(component, (components.get(component) ?? new Set()).add(componentKey));
+    }
+    children?.forEach(walk);
+  };
+  walk(root);
+  return [...components].filter(([, keys]) => keys.size > 1).map(([name]) => name);
 }
 
 /** Takes from each spacing what the components next to it already add in code. */

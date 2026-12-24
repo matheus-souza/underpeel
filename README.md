@@ -50,7 +50,7 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 underpeel measure design.fig "<frame link>"
 ```
 
-The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline.
+The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB.
 
 **Tell your agent**
 
@@ -92,6 +92,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | Command | What it does |
 |---|---|
 | `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
+| `underpeel find ... --type component` | Finds only components, variant sets and instances. Lists components and variant sets first |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
@@ -125,6 +126,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `→ conflict -4` | The components already take more space than the design |
 | `no profile: ...` | Components without a profile. They get no discount |
 | `unidentified components: ...` | Layers that are components, but the file does not say which |
+| `same name, different components: ...` | Names of the profile that two or more components here have. Their discounts apply to all of them |
 
 ## What to apply in code
 
@@ -149,6 +151,7 @@ no profile: "Text Link List", "Text Strong"
 ```
 
 - The component name is the name of its variant set, or else of its main component.
+- The profile matches by name. When different components have that name, `same name, different components` says so.
 - On each side, the first component with a profile counts, from the outside in. Insets do not add up.
 - When several layers are equally close, only the smallest discount goes.
 - `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.

@@ -29,6 +29,15 @@ test('--platform shows what to apply in the footer and names the component witho
   assert.match(stdout, /^no profile: "Text Link List", "Text Strong"$/m);
 });
 
+test('--platform warns about a name that two components have', async () => {
+  // Invented value. In this field, Search is the name of the field and of its icon.
+  writeFileSync(join(dir, 'menu.json'), JSON.stringify({ profiles: { android: { Search: { top: 4 } } } }));
+  const { stdout } = await cli('measure', SAMPLE, 'I321:9978;348:13771', '--platform', 'android', '--config', 'menu.json');
+  assert.equal(stdout.match(/^same name, different components: "Search"$/gm)?.length, 1);
+  const json = await cli('measure', SAMPLE, 'I321:9978;348:13771', '--platform', 'android', '--config', 'menu.json', '--json');
+  assert.deepEqual((JSON.parse(json.stdout) as { sameName: string[] }).sameName, ['Search']);
+});
+
 test('a discount larger than the space is a conflict', async () => {
   const { stdout } = await cli('measure', SAMPLE, FOOTER, '--platform', 'ios');
   assert.match(stdout, /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap → conflict -4$/m);
