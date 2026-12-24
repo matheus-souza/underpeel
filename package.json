@@ -18,19 +18,22 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "node src/cli.ts",
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test",
+    "check": "npm run lint && npm run typecheck && npm test",
     "samples": "sh scripts/samples.sh",
     "test:e2e": "node --test \"test/e2e/*.test.ts\"",
     "prepack": "npm run build",
-    "images": "sh scripts/readme-images.sh"
+    "images": "sh scripts/readme-images.sh",
+    "lint": "oxlint --deny-warnings",
+    "test:install": "sh scripts/test-install.sh"
   },
   "dependencies": {
     "@runkids/figlens": "0.14.7"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "oxlint": "1.99.0",
     "typescript": "7.1.2"
   }
 }
