@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -75,6 +75,17 @@ test('a usage error and a wrong argument come back as errors of the tool', async
   assert.ok((await call('measure', { file: 'a.fig' })).isError);
   assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
   assert.equal((await client.listTools()).tools.length, 4);
+});
+
+test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {
+  const log = join(dir, 'log');
+  const slow = join(dir, 'slow');
+  writeFileSync(slow, `#!/bin/sh\necho start >> '${log}'\nsleep 0.1\necho end >> '${log}'\nexit 1\n`);
+  chmodSync(slow, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = slow;
+  await Promise.all([1, 2, 3].map(n => call('measure', { file: 'a.fig', node: `1:${n}` })));
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.equal(readFileSync(log, 'utf8'), 'start\nend\n'.repeat(3));
 });
 
 test('mcp takes no argument', async () => {
