@@ -13,6 +13,8 @@ export interface DesignNode {
   layoutWrap?: string;
   itemSpacing?: number;
   primaryAxisAlignItems?: string;
+  counterAxisAlignContent?: string;
+  counterAxisSpacing?: number;
   paddingTop?: number;
   paddingRight?: number;
   paddingBottom?: number;

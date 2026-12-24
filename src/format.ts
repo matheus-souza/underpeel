@@ -1,4 +1,4 @@
-import { isComposed, type Inset, type Spacing } from './measure.ts';
+import { hasInset, isComposed, type Inset, type Spacing } from './measure.ts';
 import type { DesignNode } from './node.ts';
 
 const num = (n: number): string => String(Math.round(n * 10) / 10 + 0);
@@ -13,31 +13,67 @@ function inset(i: Inset, owner: string): string[] {
 
 function line(s: Spacing): string {
   if (s.kind === 'edge') {
-    return `${s.side} → ${s.to.name}: ${num(s.visual)} = ${[`${num(s.outer)} outer`, ...inset(s.toInset, s.to.name)].join(' + ')}`;
+    const free = s.outer - s.outerPadding;
+    const parts = [
+      ...(Math.abs(s.outerPadding) >= 0.05 ? [`${num(s.outerPadding)} padding`] : []),
+      ...(Math.abs(free) >= 0.05 ? [`${num(free)} free`] : []),
+      ...inset(s.toInset, s.to.name),
+    ];
+    return `${s.side} → ${s.to.name}: ${num(s.visual)} = ${parts.join(' + ') || '0'}`;
   }
-  const parts = [...inset(s.fromInset, s.from.name), `${num(s.gap)} gap`, ...inset(s.toInset, s.to.name)];
-  return `${s.axis} ${s.from.name} → ${s.to.name}: ${num(s.visual)} = ${parts.join(' + ')}`;
+  const gap = `${num(s.gap)} ${s.gapSource === 'declared' ? '' : `${s.gapSource} `}gap`;
+  const parts = [...inset(s.fromInset, s.from.name), gap, ...inset(s.toInset, s.to.name)];
+  return `${s.axis} ${s.lines ? 'lines ' : ''}${s.from.name} → ${s.to.name}: ${num(s.visual)} = ${parts.join(' + ')}`;
+}
+
+/** A container without auto layout with more distinct derived lines than this gets a summary. */
+const CROWDED = 8;
+const VALUES = 6;
+
+/** A derived gap with nothing from inside the children: only its value is news. */
+const isPlainDerived = (s: Spacing): boolean => s.kind === 'pair' && s.gapSource === 'derived' && !hasInset(s);
+
+/** One line per axis that counts the values, the most frequent first. */
+function summary(spacings: Spacing[]): string[] {
+  return (['x', 'y'] as const).flatMap(axis => {
+    const counts = new Map<string, number>();
+    const pairs = spacings.filter(s => s.kind === 'pair' && s.axis === axis);
+    for (const s of pairs) counts.set(num(s.visual), (counts.get(num(s.visual)) ?? 0) + 1);
+    if (!pairs.length) return [];
+    const sorted = [...counts].sort((a, b) => b[1] - a[1]);
+    const rest = sorted.length - VALUES;
+    const values = sorted.slice(0, VALUES).map(([value, count]) => `${value}${count > 1 ? ` ×${count}` : ''}`);
+    return [`${axis} ${pairs.length} derived gaps: ${values.join(', ')}${rest > 0 ? `, ${rest} more values` : ''} (--all lists them)`];
+  });
 }
 
 /** One line per spacing, grouped by container. Containers with the same lines are listed once. */
 export function formatText(root: DesignNode, spacings: Spacing[], all = false): string {
   const shown = all ? spacings : spacings.filter(isComposed);
-  const containers = new Map<string, { name: string; lines: Map<string, number> }>();
-  for (const s of shown) {
-    const c = containers.get(s.container.id) ?? { name: s.container.name, lines: new Map<string, number>() };
-    const text = line(s);
-    c.lines.set(text, (c.lines.get(text) ?? 0) + 1);
-    containers.set(s.container.id, c);
-  }
+  const containers = new Map<string, Spacing[]>();
+  for (const s of shown) containers.set(s.container.id, [...containers.get(s.container.id) ?? [], s]);
+  const bodyOf = (list: Spacing[]): string => {
+    const plain = list.filter(isPlainDerived);
+    const crowded = !all && new Set(plain.map(line)).size > CROWDED;
+    const lines = new Map<string, number>();
+    for (const s of crowded ? list.filter(s => !isPlainDerived(s)) : list) {
+      const text = line(s);
+      lines.set(text, (lines.get(text) ?? 0) + 1);
+    }
+    return [
+      ...[...lines].map(([text, count]) => `${text}${count > 1 ? ` ×${count}` : ''}`),
+      ...(crowded ? summary(plain) : []),
+    ].map(text => `  ${text}`).join('\n');
+  };
   const groups = new Map<string, { name: string; ids: string[]; body: string }>();
-  for (const [id, c] of containers) {
-    const body = [...c.lines].map(([text, count]) => `  ${text}${count > 1 ? ` ×${count}` : ''}`).join('\n');
-    const key = `${c.name}\n${body}`;
-    const group = groups.get(key) ?? { name: c.name, ids: [], body };
+  for (const [id, list] of containers) {
+    const name = list[0]!.container.name, body = bodyOf(list);
+    const key = `${name}\n${body}`;
+    const group = groups.get(key) ?? { name, ids: [], body };
     group.ids.push(id);
     groups.set(key, group);
   }
-  const composed = spacings.filter(isComposed).length;
+  const composed = spacings.filter(hasInset).length;
   return [
     `${root.name} [${root.id}]: ${composed} of ${spacings.length} spacings include space from inside a child`,
     ...[...groups.values()].map(g => `${g.name} [${g.ids[0]}]${g.ids.length > 1 ? ` ×${g.ids.length}` : ''}\n${g.body}`),

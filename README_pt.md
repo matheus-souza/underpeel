@@ -85,7 +85,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 |---|---|
 | `underpeel find <file.fig> <text>` | Acha nós pelo nome ou texto. Mostra 10 resultados; `--limit N` mostra mais |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
-| `underpeel measure <file.fig> <node>` | Mostra os espaços que incluem espaço de dentro de um filho |
+| `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
 
@@ -98,9 +98,11 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `y`, `x` | Espaço entre vizinhos, vertical ou horizontal |
 | `top`, `right`, `bottom`, `left` | Espaço da borda de um contêiner até o conteúdo |
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
-| `padding in Title` | Padding que o design declara dentro daquela camada |
-| `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
-| `outer` | Espaço da borda do contêiner até a caixa do filho |
+| `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
+| `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
+| `auto gap` | Um tamanho ou alinhamento, como space between, define este gap |
+| `derived gap` | Não há Auto Layout, então o design não declara o gap |
+| `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
 
 ## Limites
