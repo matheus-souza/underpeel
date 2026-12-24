@@ -88,8 +88,15 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
+| `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
+
+`audit` reads the scale from `underpeel.json`, in the current folder or above. `--config` selects another file:
+
+```json
+{ "scale": [0, 4, 8, 12, 16, 24, 32] }
+```
 
 ## How to read the output
 

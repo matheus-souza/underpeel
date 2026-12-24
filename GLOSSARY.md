@@ -11,3 +11,4 @@
 - **Espaço visual**: distância entre dois nós pintados. É a soma do gap com os recuos internos. No código: `visual`. _Evitar_: espaçamento real.
 - **Perfil**: arquivo que diz quanto recuo cada componente do design system já tem no código, por plataforma. No código: `profile`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
+- **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.

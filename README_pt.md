@@ -88,8 +88,15 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
+| `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
+
+O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` indica outro arquivo:
+
+```json
+{ "scale": [0, 4, 8, 12, 16, 24, 32] }
+```
 
 ## Como ler a saída
 
