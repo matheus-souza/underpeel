@@ -70,7 +70,9 @@ export function moveDown(image: Image, x: number, y: number, width: number, heig
   return { ...image, data };
 }
 
-/** Another height: rows of one color go above, or rows leave from the bottom. */
+/** Another height: rows of one color go above, then rows leave or come at the bottom. */
 export function resize({ width, data }: Image, above: number, height: number): Image {
-  return { width, height, data: Buffer.concat([Buffer.alloc(width * above * 4, 40), data]).subarray(0, width * height * 4) };
+  const bars = (rows: number) => Buffer.alloc(width * Math.max(rows, 0) * 4, 40);
+  const all = Buffer.concat([bars(above), data, bars(height - above - data.length / (width * 4))]);
+  return { width, height, data: all.subarray(0, width * height * 4) };
 }

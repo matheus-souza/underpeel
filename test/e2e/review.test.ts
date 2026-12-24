@@ -36,8 +36,21 @@ test('a capture equal to the design is one line, at any density', async () => {
   for (const scale of ['2', '3']) {
     const dense = join(dir, `dense${scale}.png`);
     await cli('render', SAMPLE, FOOTER, dense, '--scale', scale);
-    assert.deepEqual(await review(dense), ['no differences']);
+    assert.deepEqual(await review(dense), [`no differences, scale ${scale}`]);
   }
+});
+
+test('--crop-top and --crop-bottom take the system bars out of a 2x capture', async () => {
+  const dense = join(dir, 'crop2.png');
+  await cli('render', SAMPLE, FOOTER, dense, '--scale', '2');
+  const image = decode(await readFile(dense));
+  const framed = await save('framed.png', resize(image, 48, image.height + 48 + 96));
+  const original = await readFile(framed);
+  const before = await review(framed);
+  assert.match(before[0]!, /^\d+ regions differ, [\d.]+% of pixels, scale 2$/);
+  assert.match(before.join('\n'), /run again with --crop-top 144; /);
+  assert.deepEqual(await review(framed, '--crop-top', '48', '--crop-bottom', '96'), ['no differences, scale 2']);
+  assert.deepEqual(await readFile(framed), original);
 });
 
 test('a moved block shows its region and layers', async () => {
@@ -69,7 +82,7 @@ test('--json returns the regions and the sizes', async () => {
 test('a status bar on top shows differences and a warning about the rows below', async () => {
   const lines = await review(await save('bar.png', resize(screen, 24, screen.height + 24)));
   assert.match(lines[0]!, /^\d+ regions differ/);
-  assert.match(lines.join('\n'), /^warning: 24 px of the capture below the node were not compared; if it has a status bar/m);
+  assert.match(lines.join('\n'), /^warning: 24 px of the capture below the node were not compared; if they are a status bar at the top/m);
   assert.match(lines.at(-1)!, /^\d+ more regions: use --limit 20$/);
   // A region where every layer is a text has a mark: the capture can use another font.
   assert.ok((await review(join(dir, 'bar.png'), '--limit', '50')).some(line => / \(text\): /.test(line)));
@@ -84,7 +97,14 @@ test('a shorter or narrower capture is an error that says what to do', async () 
       e.code === 1 && advice.test(e.stderr ?? '') && !/figlens|MCP/.test(e.stderr ?? ''));
   }
   assert.equal((await review(short, '--full-page')).at(-1), 'warning: the capture ends 100 px before the node does');
-  assert.deepEqual(await review(half, '--scale', '0.5'), ['no differences']);
+  assert.deepEqual(await review(half, '--scale', '0.5'), ['no differences, scale 0.5']);
+});
+
+test('measure and render do not name engine commands for an unknown node', async () => {
+  for (const args of [['measure', SAMPLE, '999999:1'], ['render', SAMPLE, '999999:1', join(dir, 'none.png')]]) {
+    await assert.rejects(cli(...args), (e: { code?: number; stderr?: string }) =>
+      e.code === 1 && /find ids with `underpeel find`/.test(e.stderr ?? '') && !/figlens/.test(e.stderr ?? ''));
+  }
 });
 
 test('an unknown node or ignored layer is an error without engine commands', async () => {

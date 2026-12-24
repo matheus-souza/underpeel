@@ -12,11 +12,16 @@ function command(): [string, string[]] {
   return [process.execPath, [join(dirname(manifest), 'bin', 'figlens.js')]];
 }
 
+/** The engine error messages name its own program and commands. */
+const ownWords = (message: string): string => message
+  .replace(/^figlens: /, '')
+  .replace(/list ids with `figlens [^`]*`/, 'find ids with `underpeel find`');
+
 function run(args: string[]): Promise<string> {
   const [bin, prefix] = command();
   return new Promise((resolve, reject) => {
     execFile(bin, [...prefix, ...args], { maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
+      if (error) reject(new Error(ownWords(stderr.trim() || error.message)));
       else resolve(stdout);
     });
   });
@@ -136,10 +141,8 @@ export interface CompareOptions { limit: number; scale?: number; ignore?: string
 /** The highest limit of regions that `compareImage` takes. */
 export const MAX_REGIONS = 50;
 
-/** The engine error messages name its own commands and options. */
-const ownWords = (message: string): string => message
-  .replace(/^figlens: /, '')
-  .replace(/list ids with `figlens [^`]*`/, 'find ids with `underpeel find`')
+/** The messages of a comparison also name the options of the engine. */
+const ownOptions = (message: string): string => message
   .replace(' (MCP fullPage)', '')
   .replace(/\b(omit|pass) scale\b/g, '$1 --scale')
   .replace(/^ignore /, '--ignore ')
@@ -153,7 +156,7 @@ export async function compareImage(file: string, node: string, capture: string, 
     ...(ignore.length ? ['--ignore', ignore.join(',')] : []),
     ...(fullPage ? ['--full-page'] : []),
     ...(diff === undefined ? [] : ['--out', diff])];
-  const output = await run(args).catch((e: Error) => { throw new Error(ownWords(e.message)); });
+  const output = await run(args).catch((e: Error) => { throw new Error(ownOptions(e.message)); });
   const reply = JSON.parse(output) as Partial<Omit<Comparison, 'regions'>> & {
     screenshot?: Size; frame?: Size; regionCount?: number; path?: string;
     regions?: (Omit<Region, 'layers'> & { nodes?: Region['layers'] })[] | null;

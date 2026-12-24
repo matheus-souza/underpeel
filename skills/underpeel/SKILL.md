@@ -48,7 +48,7 @@ y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
 
 ## After you implement
 
-Capture the built screen as PNG, without the status bar, and run `underpeel review design.fig <node> capture.png`. Fix each region and run it again.
+Capture the built screen as PNG and run `underpeel review design.fig <node> capture.png`. Fix each region and run it again. On Android, `adb exec-out screencap -p > screen.png` takes it. Cut the system bars with `--crop-top N --crop-bottom N`, in capture pixels.
 
 - `(text)`: the font can differ. Change the code only if the text, size, weight or position is wrong.
 - A layer that shows data from a server or a clock: run again with `--ignore <id>`. Tell the user what you ignored.

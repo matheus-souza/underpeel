@@ -170,11 +170,20 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 - A primeira linha é o resumo. Cada outra linha é uma região: posição e tamanho em pixels do nó e até três camadas embaixo dela.
 - `(text)` diz que todas as camadas ali são textos. A captura pode usar outra fonte, então olhe antes de mudar o código. `(image)` diz que todas são imagens.
 - A captura mostra só o nó, a partir do canto superior esquerdo. O underpeel tira a densidade da largura: uma captura três vezes mais larga é 3x.
-- Uma barra de status no topo empurra tudo para baixo: corte a barra. Linhas abaixo do nó não são comparadas, e um aviso diz isso.
+- Uma barra de status no topo empurra tudo para baixo: corte a barra com `--crop-top`. Linhas abaixo do nó não são comparadas, e um aviso diz isso.
 - Uma captura mais baixa é um erro. `--full-page` diz que a captura é a página inteira, e as linhas que faltam viram uma região.
 - `--ignore <id>` deixa de fora uma camada com dado que muda. Você pode repetir a opção.
 - `--diff diff.png` grava uma imagem com as diferenças. Sem a opção, nenhuma imagem é gravada.
 - A saída tem 5 regiões. `--limit N` mostra até 50. `--scale` define a densidade quando a captura foi reduzida. `--json` mostra o resultado em JSON.
+
+A captura de um aparelho Android, de um emulador ou de um simulador traz as barras do sistema. `--crop-top` e `--crop-bottom` cortam as barras antes da comparação. Eles contam pixels da captura, e os números dependem do aparelho:
+
+```bash
+adb exec-out screencap -p > screen.png
+underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
+```
+
+O arquivo da captura não muda. O recorte lê PNG RGB ou RGBA de 8 bits, sem entrelaçamento.
 
 ## Limites
 

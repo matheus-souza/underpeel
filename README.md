@@ -170,11 +170,20 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 - The first line is the summary. Each other line is a region: position and size in node pixels, then up to three layers under it.
 - `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
 - The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.
-- A status bar at the top moves everything down: crop it. Rows below the node are not compared, and a warning says so.
+- A status bar at the top moves everything down: cut it with `--crop-top`. Rows below the node are not compared, and a warning says so.
 - A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.
 - `--ignore <id>` leaves out a layer with data that changes. You can repeat it.
 - `--diff diff.png` writes an image with the differences. Without it, no image is written.
 - The output has 5 regions. `--limit N` shows up to 50. `--scale` sets the density when the capture was scaled down. `--json` prints the result as JSON.
+
+A capture of an Android device, of an emulator or of a simulator has the system bars. `--crop-top` and `--crop-bottom` cut them before the comparison. They count capture pixels, and the numbers depend on the device:
+
+```bash
+adb exec-out screencap -p > screen.png
+underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
+```
+
+The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without interlace.
 
 ## Limits
 

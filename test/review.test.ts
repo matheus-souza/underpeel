@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { UsageError } from '../src/command.ts';
 import { reviewCommand } from '../src/commands/review.ts';
@@ -11,6 +11,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 const capture = join(dir, 'capture.png');
 writeFileSync(capture, 'not read by the fake engine');
 const args = join(dir, 'args');
+const seen = join(dir, 'seen.png');
 
 /** A fake engine that records its arguments and answers with a reply or an error. */
 function fakeEngine(reply: object | string): void {
@@ -18,7 +19,7 @@ function fakeEngine(reply: object | string): void {
   const answer = typeof reply === 'string'
     ? `cat >&2 <<'END'\n${reply}\nEND\nexit 1`
     : `cat <<'END'\n${JSON.stringify({ scale: 1, screenshot: { width: 100, height: 200 }, frame: { width: 100, height: 200 }, mismatch: 0, regionCount: 0, regions: [], warnings: [], ...reply })}\nEND`;
-  writeFileSync(engine, `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\n${answer}\n`);
+  writeFileSync(engine, `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncp "$4" '${seen}'\n${answer}\n`);
   chmodSync(engine, 0o755);
   process.env['UNDERPEEL_ENGINE'] = engine;
 }
@@ -66,12 +67,57 @@ test('the last line says how to see more regions', async () => {
 
 test('rows that were not compared are reported', async () => {
   fakeEngine({ uncompared: { below: 24 } });
-  assert.deepEqual(await review(), [
-    'no differences',
-    'warning: 24 px of the capture below the node were not compared; if it has a status bar at the top, crop it and run again',
-  ]);
+  assert.deepEqual(await review(), ['no differences', 'warning: 24 px of the capture below the node were not compared']);
   fakeEngine({ uncompared: { missing: 200 }, mismatch: 0.2, regionCount: 1, regions: [region('A')] });
   assert.equal((await review('--full-page')).at(-1), 'warning: the capture ends 200 px before the node does');
+});
+
+test('many regions in a slightly taller capture suggest the crop', async () => {
+  const taller = { screenshot: { width: 100, height: 800 }, mismatch: 0.2, regionCount: 3, regions: [region('A')] };
+  fakeEngine({ ...taller, uncompared: { below: 48 } });
+  assert.ok((await review()).includes('warning: 48 px of the capture below the node were not compared; '
+    + 'if they are a status bar at the top, run again with --crop-top 48; with a navigation bar too, --crop-top and --crop-bottom add up to 48'));
+  // Too many rows to be system bars, such as a wider window: no number.
+  fakeEngine({ ...taller, uncompared: { below: 200 } });
+  assert.ok((await review()).includes('warning: 200 px of the capture below the node were not compared; '
+    + 'if it has system bars, cut them with --crop-top and --crop-bottom'));
+});
+
+test('the scale shows when it is not 1, with or without differences', async () => {
+  fakeEngine({ scale: 3 });
+  assert.deepEqual(await review(), ['no differences, scale 3']);
+});
+
+/** Signature and header of a 1x3 RGB PNG. The CRC is not read. */
+const header = Buffer.from('89504e470d0a1a0a0000000d494844520000000100000003080200000000000000', 'hex');
+
+/** A 1x3 RGB capture, one color in each row. */
+async function threeRows(): Promise<string> {
+  const { deflateSync } = await import('node:zlib');
+  const data = deflateSync(Buffer.from([0, 1, 1, 1, 0, 2, 2, 2, 0, 3, 3, 3]));
+  const idat = Buffer.alloc(12 + data.length);
+  idat.writeUInt32BE(data.length);
+  idat.write('IDAT', 4);
+  data.copy(idat, 8);
+  const path = join(dir, 'rows.png');
+  writeFileSync(path, Buffer.concat([header, idat]));
+  return path;
+}
+
+test('a crop compares a temporary copy, removes it, and keeps the capture', async () => {
+  const path = await threeRows();
+  const original = readFileSync(path);
+  for (const reply of [{}, 'figlens: boom']) {
+    fakeEngine(reply);
+    const run = reviewCommand.run(['a.fig', '1:1', path, '--crop-top', '1', '--crop-bottom', '1']);
+    if (typeof reply === 'string') await assert.rejects(run, { message: 'boom' });
+    else await run;
+    const used = (await sent())[3]!;
+    assert.notEqual(used, path);
+    assert.equal(existsSync(dirname(used)), false);
+    assert.equal(readFileSync(seen).readUInt32BE(20), 1);
+    assert.deepEqual(readFileSync(path), original);
+  }
 });
 
 test('the options go to the engine and the output names the diff image', async () => {
@@ -114,7 +160,7 @@ test('a capture that does not exist is an error', async () => {
 
 test('wrong arguments are usage errors, and nothing is written over an input', async () => {
   fakeEngine({});
-  for (const more of [['extra'], ['--limit', '0'], ['--limit', '51'], ['--scale', '0'], ['--scale', '9'], ['--ignore', ''],
+  for (const more of [['extra'], ['--limit', '0'], ['--limit', '51'], ['--scale', '0'], ['--scale', '9'], ['--ignore', ''], ['--crop-top', 'x'], ['--crop-bottom=-1'], ['--crop-top', '1.5'],
     ['--diff', join(dir, 'd.jpg')], ['--diff', capture]]) {
     await assert.rejects(review(...more), UsageError, more.join(' '));
   }
