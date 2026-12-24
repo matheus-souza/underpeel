@@ -70,3 +70,13 @@ test('skips what size or alignment sets', () => {
   const spacings = [pair(143.7, { gapSource: 'auto' }), pair(13, { gapSource: 'derived' }), edge(40, { outerPadding: 16 })];
   assert.deepEqual(audit(spacings, SCALE), { deviations: [], skipped: 3, checked: 0 });
 });
+
+test('line breaks in layer names do not break the line', () => {
+  const broken = pair(12, { container: { id: '1:2', name: 'Li\nst' }, from: { id: '1:3', name: 'Ti\u2028tle' }, to: { id: '1:4', name: '' } });
+  const out = formatAudit({ id: '1:1', name: 'Scr\r\neen' }, audit([broken, edge(10, { to: { id: '1:2', name: 'a\nb' } })], SCALE));
+  assert.deepEqual(out.split('\n'), [
+    'Scr een [1:1]: 2 of 2 spacings off scale',
+    'Li st [1:2] y Ti tle → "": 12, scale 8 or 16',
+    'Screen [1:1] top → a b: 10, scale 8',
+  ]);
+});

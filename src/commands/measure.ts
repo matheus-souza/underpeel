@@ -4,7 +4,7 @@ import { loadConfig } from '../config.ts';
 import { readNode } from '../engine.ts';
 import { formatText, isShown } from '../format.ts';
 import { measure, type Chains } from '../measure.ts';
-import { applyProfile, type Profile } from '../profile.ts';
+import { applyProfile, sharedNames, type Profile } from '../profile.ts';
 import { oneLine } from '../text.ts';
 
 async function loadProfile(platform: string, explicit?: string): Promise<Profile> {
@@ -40,7 +40,7 @@ export const measureCommand: Command = {
     const root = await readNode(file, node);
     const chains: Chains = new Map();
     const spacings = measure(root, profile && chains);
-    const result = profile && applyProfile(spacings, chains, profile);
+    const result = profile && { ...applyProfile(spacings, chains, profile), sameName: sharedNames(root, profile) };
     if (values.json) {
       const all = result?.spacings ?? spacings;
       const listed = values.all ? all : all.filter(isShown);

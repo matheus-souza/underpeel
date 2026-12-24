@@ -7,6 +7,8 @@ export interface DesignNode {
   type: string;
   /** Set on an instance: the name of its variant set, or else of its main component. Null when the file does not say. */
   component?: string | null;
+  /** Set with `component`: the same for all variants of a component, different for two components with one name. */
+  componentKey?: string;
   visible?: boolean;
   opacity?: number;
   absoluteBoundingBox?: Box | null;

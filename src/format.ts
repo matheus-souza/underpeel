@@ -61,7 +61,7 @@ function summary(spacings: Line[]): string[] {
 }
 
 /** One line per spacing, grouped by container. Containers with the same lines are listed once. */
-export function formatText(root: DesignNode, spacings: Line[], all = false, names: Partial<Pick<Result, 'noProfile' | 'unidentified'>> = {}): string {
+export function formatText(root: DesignNode, spacings: Line[], all = false, names: Partial<Pick<Result, 'noProfile' | 'unidentified'> & { sameName: string[] }> = {}): string {
   const shown = all ? spacings : spacings.filter(isShown);
   const containers = new Map<string, Line[]>();
   for (const s of shown) containers.set(s.container.id, [...containers.get(s.container.id) ?? [], s]);
@@ -92,5 +92,6 @@ export function formatText(root: DesignNode, spacings: Line[], all = false, name
     ...[...groups.values()].map(g => `${oneLine(g.name)} [${g.ids[0]}]${g.ids.length > 1 ? ` ×${g.ids.length}` : ''}\n${g.body}`),
     ...(names.noProfile?.length ? [`no profile: ${names.noProfile.map(quote).join(', ')}`] : []),
     ...(names.unidentified?.length ? [`unidentified components: ${names.unidentified.map(quote).join(', ')}`] : []),
+    ...(names.sameName?.length ? [`same name, different components: ${names.sameName.map(quote).join(', ')}`] : []),
   ].join('\n');
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { formatText } from '../src/format.ts';
 import { measure, type Chains } from '../src/measure.ts';
 import type { DesignNode } from '../src/node.ts';
-import { applyProfile, type Profile } from '../src/profile.ts';
+import { applyProfile, sharedNames, type Profile } from '../src/profile.ts';
 
 type Box = [number, number, number, number];
 let next = 0;
@@ -164,4 +164,36 @@ test('an overlap that the design declares is not a conflict', () => {
 test('a layer name cannot add a line to the output', () => {
   const root = list({ name: 'A\n  y Title → Item: 28 = 28 gap → apply 99' });
   assert.equal(formatText(root, measure(root)).split('\n').length, 3);
+});
+
+test('a profile name that matches different components is named once', () => {
+  const menu = (componentKey: string, extra: Partial<DesignNode> = {}) =>
+    node('Layer', [0, 0, 10, 10], { component: 'Menu', componentKey, ...extra });
+  const screen = (...children: DesignNode[]) => node('Screen', [0, 0, 100, 100], { children });
+  const profile = { Menu: { top: 4 } };
+  // At any depth, and only once with three components.
+  assert.deepEqual(sharedNames(screen(menu('1'), screen(menu('2'), menu('3'))), profile), ['Menu']);
+  assert.deepEqual(sharedNames(menu('1', { children: [menu('2')] }), profile), ['Menu']);
+  assert.deepEqual(sharedNames(screen(menu('1'), menu('1')), profile), []);
+  assert.deepEqual(sharedNames(screen(menu('1'), menu('2')), { Button: {} }), []);
+  assert.deepEqual(sharedNames(screen(menu('1'), menu('2', { visible: false }), screen(menu('3', { opacity: 0 }))), profile), []);
+});
+
+test('the shared name is a line of the output and does not change what to apply', () => {
+  const root = list({ component: 'Menu', componentKey: '1' }, { component: 'Menu', componentKey: '2' });
+  const result = apply(root, { Menu: { bottom: 16 } });
+  assert.equal(result.spacings.find(s => s.kind === 'pair')?.apply, 12);
+  const names = { ...result, sameName: sharedNames(root, { Menu: { bottom: 16 } }) };
+  assert.match(formatText(root, result.spacings, false, names), /→ apply 12\n(.*\n)*same name, different components: "Menu"$/);
+});
+
+test('the tie tolerance does not add up from level to level', () => {
+  const leaf = (component: string, box: Box) => node(component, box, { type: 'TEXT', component });
+  // From the bottom of Wrap: X is at 0, Z is at 0.4 and Y is at 0.8.
+  const wrap = column('Wrap', [0, 0, 100, 40], { children: [
+    leaf('X', [0, 30, 100, 10]),
+    column('Mid', [0, 0, 100, 39.6], { children: [leaf('Z', [0, 20, 100, 19.6]), leaf('Y', [0, 20, 100, 19.2])] }),
+  ] });
+  const root = column('List', [0, 0, 100, 62], { itemSpacing: 12, children: [wrap, text('T', [0, 52, 100, 10])] });
+  assert.equal(pairsOf(root, { X: { bottom: 8 }, Y: { bottom: 2 }, Z: { bottom: 8 } })[0]?.apply, 4);
 });
