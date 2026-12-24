@@ -38,7 +38,7 @@ No macOS, Linux ou WSL:
 gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 ```
 
-> O repositório é privado por enquanto. Você precisa do Node.js 22.18 ou mais novo e do [GitHub CLI](https://cli.github.com) com acesso a ele (`gh auth login`). O script baixa o código, compila e instala o comando `underpeel`. Até agora, a instalação só foi testada no Linux.
+> O repositório é privado por enquanto. Você precisa do Node.js 22.18 ou mais novo e do [GitHub CLI](https://cli.github.com) com acesso a ele (`gh auth login`). O script baixa o código, compila e instala o comando `underpeel`. A instalação é testada no Linux e no macOS, mas ainda não no WSL.
 
 **Meça a primeira tela**
 
