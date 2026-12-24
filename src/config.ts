@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { Side } from './measure.ts';
+import { oneLine } from './text.ts';
 
 export interface Config {
   /** The spacing values the app accepts. */
@@ -53,13 +54,13 @@ function validate(value: unknown): Config {
         for (const [component, sides] of object(components, `profiles.${platform}`)) {
           const path = `profiles.${platform}.${component}`;
           for (const [side, n] of object(sides, path)) {
-            if (!SIDES.includes(side)) throw new Error(`${path}.${side}: unknown field`);
+            if (!SIDES.includes(side)) throw new Error(`${oneLine(`${path}.${side}`)}: unknown field`);
             amount(n, `${path}.${side}`);
           }
         }
       }
     } else {
-      throw new Error(`${key}: unknown field`);
+      throw new Error(`${oneLine(key)}: unknown field`);
     }
   }
   return value as Config;
