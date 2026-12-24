@@ -2,6 +2,7 @@
 import { UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
 import { findCommand } from './commands/find.ts';
+import { initCommand } from './commands/init.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 
@@ -10,6 +11,7 @@ const COMMANDS: Record<string, Command> = {
   audit: auditCommand,
   find: findCommand,
   render: renderCommand,
+  init: initCommand,
 };
 
 const usage = (): string => [
