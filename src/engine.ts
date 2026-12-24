@@ -29,11 +29,13 @@ interface EngineReply {
   componentSets?: Record<string, { name: string }>;
 }
 
-/** Puts on each instance the name its component has in the design system. */
+/** Puts on each instance the name and the identity its component has in the design system. */
 function nameComponents(node: EngineNode, { components = {}, componentSets = {} }: EngineReply): void {
   const component = components[node.componentId ?? ''];
-  if (component) node.component = componentSets[component.componentSetId ?? '']?.name ?? component.name;
-  else if (node.type === 'INSTANCE') node.component = null;
+  if (component) {
+    node.component = componentSets[component.componentSetId ?? '']?.name ?? component.name;
+    node.componentKey = component.componentSetId ?? node.componentId!;
+  } else if (node.type === 'INSTANCE') node.component = null;
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
@@ -58,11 +60,12 @@ export interface Found {
 /** The highest limit that `findNodes` takes. */
 export const MAX_RESULTS = 200;
 
-/** Finds nodes by name or text, with instances expanded. */
-export async function findNodes(file: string, query: string, limit: number): Promise<Found> {
+/** `types` is a list of node types, as the engine takes it. */
+async function search(file: string, query: string, limit: number, types?: string): Promise<Found> {
   // The engine reads a query that starts with a dash as an option. It ignores spaces around the query.
   const text = query.startsWith('-') ? ` ${query}` : query;
-  const reply = JSON.parse(await run(['search', file, text, '--limit', String(limit)])) as {
+  const args = ['search', file, text, ...(types ? ['--type', types] : []), '--limit', String(limit)];
+  const reply = JSON.parse(await run(args)) as {
     results?: { ref: { nodeId: string }; type: string; name: string; path: { name: string }[] }[];
     hasMore?: boolean;
     coverage?: { complete?: boolean; excluded?: { hidden?: number; internal?: number } };
@@ -74,6 +77,23 @@ export async function findNodes(file: string, query: string, limit: number): Pro
     more: reply.hasMore === true,
     excluded: (reply.coverage?.excluded?.hidden ?? 0) + (reply.coverage?.excluded?.internal ?? 0),
     complete: reply.coverage?.complete !== false,
+  };
+}
+
+/** Finds nodes by name or text, with instances expanded. `component` leaves out every other kind of node. */
+export async function findNodes(file: string, query: string, limit: number, type?: 'component'): Promise<Found> {
+  if (!type) return search(file, query, limit);
+  // The engine ranks instances among the definitions, and hundreds of them can come first. Two searches
+  // put every definition ahead.
+  const [definitions, instances] = await Promise.all(
+    ['COMPONENT,COMPONENT_SET', 'INSTANCE'].map(types => search(file, query, limit, types)),
+  ) as [Found, Found];
+  const results = [...definitions.results, ...instances.results];
+  return {
+    results: results.slice(0, limit),
+    more: definitions.more || instances.more || results.length > limit,
+    excluded: definitions.excluded + instances.excluded,
+    complete: definitions.complete && instances.complete,
   };
 }
 

@@ -163,7 +163,7 @@ function paddingOf(n: DesignNode, side: Side, child: DesignNode): number {
 
 class Measurer {
   private readonly cache = new Map<DesignNode, Insets | null>();
-  private readonly known = new Map<DesignNode, Partial<Record<Side, Step[][]>>>();
+  private readonly known = new Map<DesignNode, Map<string, Step[][]>>();
 
   /** Insets of a node, or null when the node shows nothing. */
   insets(n: DesignNode): Insets | null {
@@ -203,27 +203,33 @@ class Measurer {
     return best;
   }
 
-  /** The components from a node to its first painted nodes on one side. */
-  paths(n: DesignNode, side: Side): Step[][] {
-    const known = this.known.get(n)?.[side];
+  /**
+   * The components from a node to its first painted nodes on one side. `slack` is how much farther than the
+   * nearest a node can be and still count as equally close.
+   */
+  paths(n: DesignNode, side: Side, slack = TOLERANCE): Step[][] {
+    const key = `${side} ${slack}`;
+    const known = this.known.get(n)?.get(key);
     if (known) return known;
-    const inner = isPainted(n) ? [[]] : this.pathsInside(n, side);
+    const inner = isPainted(n) ? [[]] : this.pathsInside(n, side, slack);
     const result = n.component === undefined ? inner : inner.map(path => [{ name: n.component!, layer: n.name }, ...path]);
-    this.known.set(n, { ...this.known.get(n), [side]: result });
+    this.known.set(n, (this.known.get(n) ?? new Map()).set(key, result));
     return result;
   }
 
   /** The paths through every child that is as close to the side as the nearest one. The layer order does not count. */
-  pathsInside(n: DesignNode, side: Side): Step[][] {
+  pathsInside(n: DesignNode, side: Side, slack = TOLERANCE): Step[][] {
     const first = this.nearest(n, side);
     if (!first) return [[]];
-    const limit = first.outer + first.inset.total + TOLERANCE;
-    const tied = (n.children ?? []).filter(child => {
+    const least = first.outer + first.inset.total;
+    const found = (n.children ?? []).flatMap(child => {
       const insets = this.insets(child);
-      return insets && distance(boxOf(n), boxOf(child), side) + insets[side].total <= limit;
+      if (!insets) return [];
+      const excess = distance(boxOf(n), boxOf(child), side) + insets[side].total - least;
+      // What this level uses of the tolerance is gone for the levels inside.
+      return excess <= slack ? this.paths(child, side, Math.max(0, slack - Math.max(0, excess))) : [];
     });
-    const unique = new Map(tied.flatMap(child => this.paths(child, side)).map(path => [JSON.stringify(path), path]));
-    return [...unique.values()];
+    return [...new Map(found.map(path => [JSON.stringify(path), path])).values()];
   }
 }
 

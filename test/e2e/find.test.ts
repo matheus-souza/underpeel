@@ -32,6 +32,14 @@ test('--json returns the results and whether there are more', async () => {
   });
 });
 
+test('--type component shows the variant set before the instances', async () => {
+  const lines = await find(SAMPLE, 'Button', '--type', 'component');
+  assert.equal(lines[0], '4185:3778 COMPONENT_SET Button (Buttons > "")');
+  const types = lines.slice(0, -1).map(line => line.split(' ')[1]);
+  assert.ok(types.every(type => ['COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type!)), types.join());
+  assert.equal(lines.at(-1), 'more results: use --limit 40');
+});
+
 test('no result says so and exits with code 0', async () => {
   assert.deepEqual(await find(SAMPLE, 'zzzzqqqq'), ['no results for "zzzzqqqq"']);
 });
@@ -46,7 +54,7 @@ test('a query that starts with a dash goes after --', async () => {
 });
 
 test('wrong find arguments exit with code 2', async () => {
-  for (const args of [[SAMPLE], [SAMPLE, ''], [SAMPLE, ' '], [SAMPLE, 'a', 'b'], [SAMPLE, 'a', '--limit', '0'], [SAMPLE, 'a', '--limit', '201'], [SAMPLE, 'a', '--limit', 'x']]) {
+  for (const args of [[SAMPLE], [SAMPLE, ''], [SAMPLE, ' '], [SAMPLE, 'a', 'b'], [SAMPLE, 'a', '--limit', '0'], [SAMPLE, 'a', '--limit', '201'], [SAMPLE, 'a', '--limit', 'x'], [SAMPLE, 'a', '--type', 'text']]) {
     await assert.rejects(find(...args), (e: { code?: number; stderr?: string }) =>
       e.code === 2 && /underpeel find <file\.fig>/.test(e.stderr ?? ''));
   }

@@ -84,6 +84,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | Comando | O que faz |
 |---|---|
 | `underpeel find <file.fig> <text>` | Acha nós pelo nome ou texto. Mostra 10 resultados; `--limit N` mostra mais |
+| `underpeel find ... --type component` | Acha só componentes, conjuntos de variantes e instâncias. Componentes e conjuntos vêm primeiro |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
@@ -116,6 +117,7 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
 | `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
 | `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
+| `same name, different components: ...` | Nomes do perfil que valem para dois ou mais componentes do nó. O desconto vale para todos |
 
 ## O que aplicar no código
 
@@ -140,6 +142,7 @@ no profile: "Text Link List", "Text Strong"
 ```
 
 - O nome do componente é o nome do conjunto de variantes. Sem conjunto, é o nome do componente principal.
+- O perfil casa por nome. Se componentes diferentes têm esse nome, a linha `same name, different components` avisa.
 - Em cada lado, vale o primeiro componente com perfil, de fora para dentro. Os recuos não se somam.
 - Se várias camadas estão à mesma distância, sai só o menor desconto.
 - `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
