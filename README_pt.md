@@ -69,6 +69,44 @@ Before you implement spacing from a .fig file, run `underpeel measure <file.fig>
 Use the first number of each line: it is the space a person sees.
 ```
 
+## MCP
+
+Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa de espaçamento, e a lista de ferramentas do MCP fica lá o tempo todo. Para outro agente, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede.
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio --scope user underpeel -- underpeel mcp
+```
+
+GitHub Copilot CLI:
+
+```bash
+copilot mcp add underpeel -- underpeel mcp
+```
+
+O VS Code, com o harness do Copilot, lê o `~/.copilot/mcp-config.json`. O comando do Copilot CLI grava o mesmo arquivo. Para editar à mão:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "type": "stdio", "command": "underpeel", "args": ["mcp"], "tools": ["*"] }
+  }
+}
+```
+
+Kiro, no `~/.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "underpeel", "args": ["mcp"] }
+  }
+}
+```
+
+Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúvida, use caminhos absolutos.
+
 ## Por que usar
 
 Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
@@ -99,6 +137,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
 | `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
+| `underpeel mcp` | Serve `find`, `measure`, `audit` e `render` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
