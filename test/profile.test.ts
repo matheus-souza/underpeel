@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatText } from '../src/format.ts';
-import { measure, type Chains } from '../src/measure.ts';
+import { codeValue, measure, type Chains } from '../src/measure.ts';
 import type { DesignNode } from '../src/node.ts';
 import { applyProfile, sharedNames, type Profile } from '../src/profile.ts';
 
@@ -85,7 +85,7 @@ test('a component without a profile is named once, by the outermost one, and get
   const root = column('Screen', [0, 0, 100, 200], { children: [list({ component: 'Title\ntext', children: [inner] }), list({ component: 'Title\ntext' })] });
   const { spacings, noProfile } = apply(root, { Other: { bottom: 16 } });
   assert.deepEqual(noProfile, ['Title\ntext']);
-  assert.ok(spacings.every(s => s.discounts.length === 0 && s.apply === s.visual));
+  assert.ok(spacings.every(s => s.discounts.length === 0 && s.apply === codeValue(s)));
   const out = formatText(root, spacings, false, { noProfile });
   assert.equal(out.match(/no profile/g)?.length, 1);
   assert.match(out, /^no profile: "Title\\ntext"$/m);

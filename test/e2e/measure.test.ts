@@ -15,7 +15,16 @@ assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
 test('measures the footer of the Simple Design System', async () => {
   const { stdout } = await cli('measure', SAMPLE, FOOTER);
   assert.match(stdout, /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap/);
-  assert.match(stdout, /x Title → Text Link List: 134 = 118 free in Title \+ 16 gap/);
+  assert.match(stdout, /x Title → Text Link List: 134 = 118 free in Title \+ 16 gap → apply 16$/m);
+  assert.match(stdout, /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap$/m);
+});
+
+test('--json has apply only where it differs from the visual spacing', async () => {
+  const { stdout } = await cli('measure', SAMPLE, FOOTER, '--json');
+  const spacings = JSON.parse(stdout) as { visual: number; apply?: number; discounts?: unknown }[];
+  assert.ok(spacings.some(s => s.visual === 134 && s.apply === 16));
+  assert.ok(spacings.some(s => s.visual === 28 && s.apply === undefined));
+  assert.ok(spacings.every(s => s.apply !== s.visual && s.discounts === undefined));
 });
 
 test('the edges of the footer separate declared padding from free space', async () => {

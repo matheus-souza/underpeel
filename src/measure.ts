@@ -343,6 +343,32 @@ export function measure(root: DesignNode, chains?: Chains): Spacing[] {
   return out;
 }
 
+/** The inset that holds the side `side` of a spacing. */
+function insetOn(s: Spacing, side: Side): Inset {
+  if (s.kind === 'edge') return s.toInset;
+  return side === sidesOf(s.axis)[0] ? s.fromInset : s.toInset;
+}
+
+const freeOf = (i: Inset): number => i.total - i.padding;
+
+/**
+ * The number to write in code: the padding and the gap, without the free space. The code keeps the sizes and the
+ * alignment of the design, so they make that space again. A discount is what the component of one side already has in
+ * code. Its free space absorbs the discount first. The free space of the container is outside the component.
+ */
+export function codeValue(s: Spacing, discounts: { side: Side; value: number }[] = []): number {
+  const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
+  const free = insets.reduce((sum, i) => sum + freeOf(i), s.kind === 'edge' ? s.outer - s.outerPadding : 0);
+  const taken = discounts.reduce((sum, d) => sum + Math.max(0, d.value - Math.max(0, freeOf(insetOn(s, d.side)))), 0);
+  return round(s.visual - free - taken);
+}
+
+/** Without a platform, `apply` is news only when it prints as a number other than the visual spacing. */
+export function withApply<T extends Spacing>(s: T): T & { apply?: number } {
+  const apply = codeValue(s);
+  return Math.round(apply * 10) === Math.round(s.visual * 10) ? s : { ...s, apply };
+}
+
 /** True when padding and gap declared by the design make all of the visual spacing: the part a scale can judge. */
 export function isDeclared(s: Spacing): boolean {
   const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];

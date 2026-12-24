@@ -12,8 +12,8 @@
 - **Perfil**: arquivo que diz quanto recuo cada componente do design system já tem no código, por plataforma. No código: `profile`.
 - **Nome repetido**: nome do perfil que vale para dois ou mais componentes diferentes no nó medido. No código: `sameName`.
 - **Cadeia**: componentes entre o irmão medido e o nó pintado mais próximo, em um lado. É o caminho do recuo interno. No código: `Chains`.
-- **Desconto**: recuo no código que sai do espaço visual em um lado. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
-- **Aplicar**: espaço visual menos os descontos. É o que se escreve no código. Um desconto que deixa o resultado negativo é um conflito. No código: `apply`, `conflict`.
+- **Desconto**: recuo que o componente de um lado já tem no código. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
+- **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding e gap. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
 - **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.
 - **Referência**: valor de padding ou gap publicado no código de um design system. A validação compara a medida com ele. No código: `reference`.

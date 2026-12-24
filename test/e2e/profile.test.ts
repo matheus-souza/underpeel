@@ -48,6 +48,7 @@ test('--platform --json has apply, the discounts and the components without a pr
   const result = JSON.parse(stdout) as { spacings: { apply: number; discounts: unknown[] }[]; noProfile: string[] };
   assert.deepEqual(result.noProfile, ['Text Link List', 'Text Strong']);
   assert.ok(result.spacings.some(s => s.apply === 4 && s.discounts.length === 2));
+  assert.ok(result.spacings.every(s => typeof s.apply === 'number'));
 });
 
 test('an unknown platform lists the ones in the file', async () => {
