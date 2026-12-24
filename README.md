@@ -99,6 +99,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
+| `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -156,11 +157,32 @@ no profile: "Text Link List", "Text Strong"
 - When several layers are equally close, only the smallest discount goes.
 - `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.
 
+## Review the built screen
+
+Take a PNG capture of the screen that you built, in an emulator, a simulator, a device or a browser. Then compare it with the node of the design:
+
+```console
+$ underpeel review design.fig 175:4454 screen.png
+1 region differs, 0.6% of pixels
+x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;2162:8659;2153:7980;2153:7955], List item [I175:4454;2162:8659;2153:7982;2153:7955]
+```
+
+- The first line is the summary. Each other line is a region: position and size in node pixels, then up to three layers under it.
+- `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
+- The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.
+- A status bar at the top moves everything down: crop it. Rows below the node are not compared, and a warning says so.
+- A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.
+- `--ignore <id>` leaves out a layer with data that changes. You can repeat it.
+- `--diff diff.png` writes an image with the differences. Without it, no image is written.
+- The output has 5 regions. `--limit N` shows up to 50. `--scale` sets the density when the capture was scaled down. `--json` prints the result as JSON.
+
 ## Limits
 
 - underpeel reads a saved copy. Save a new one when the design changes.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.
+- `review` does not see a small color difference, such as a light border.
+- `review` cannot tell a wider window from a higher density. Capture at the width of the node.
 - Check that your company and the Figma terms allow you to read `.fig` files outside Figma.
 
 ## Update and uninstall

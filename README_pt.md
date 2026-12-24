@@ -99,6 +99,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
 | `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
+| `underpeel review <file.fig> <node> <capture.png>` | Compara uma captura da tela pronta com o nó |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
@@ -156,11 +157,32 @@ no profile: "Text Link List", "Text Strong"
 - Se várias camadas estão à mesma distância, sai só o menor desconto.
 - `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
 
+## Revise a tela pronta
+
+Faça uma captura PNG da tela que você construiu, em um emulador, simulador, aparelho ou navegador. Depois compare com o nó do design:
+
+```console
+$ underpeel review design.fig 175:4454 screen.png
+1 region differs, 0.6% of pixels
+x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;2162:8659;2153:7980;2153:7955], List item [I175:4454;2162:8659;2153:7982;2153:7955]
+```
+
+- A primeira linha é o resumo. Cada outra linha é uma região: posição e tamanho em pixels do nó e até três camadas embaixo dela.
+- `(text)` diz que todas as camadas ali são textos. A captura pode usar outra fonte, então olhe antes de mudar o código. `(image)` diz que todas são imagens.
+- A captura mostra só o nó, a partir do canto superior esquerdo. O underpeel tira a densidade da largura: uma captura três vezes mais larga é 3x.
+- Uma barra de status no topo empurra tudo para baixo: corte a barra. Linhas abaixo do nó não são comparadas, e um aviso diz isso.
+- Uma captura mais baixa é um erro. `--full-page` diz que a captura é a página inteira, e as linhas que faltam viram uma região.
+- `--ignore <id>` deixa de fora uma camada com dado que muda. Você pode repetir a opção.
+- `--diff diff.png` grava uma imagem com as diferenças. Sem a opção, nenhuma imagem é gravada.
+- A saída tem 5 regiões. `--limit N` mostra até 50. `--scale` define a densidade quando a captura foi reduzida. `--json` mostra o resultado em JSON.
+
 ## Limites
 
 - O underpeel lê uma cópia salva. Salve outra quando o design mudar.
 - O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
 - A medida de um texto usa a caixa da linha, e não o contorno das letras.
+- O `review` não vê uma diferença pequena de cor, como uma borda clara.
+- O `review` não distingue uma janela mais larga de uma densidade maior. Capture na largura do nó.
 - Confirme se a sua empresa e os termos do Figma permitem ler arquivos `.fig` fora do Figma.
 
 ## Atualizar e desinstalar

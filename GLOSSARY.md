@@ -16,5 +16,7 @@
 - **Aplicar**: espaço visual menos os descontos. É o que se escreve no código. Um desconto que deixa o resultado negativo é um conflito. No código: `apply`, `conflict`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
 - **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.
+- **Captura**: imagem PNG da tela pronta, que o `review` compara com o nó. No código: `capture`. _Evitar_: screenshot.
+- **Região**: área onde a captura difere do nó. No código: `region`.
 - **Referência**: valor de padding ou gap publicado no código de um design system. A validação compara a medida com ele. No código: `reference`.
 - **Diferença conhecida**: referência que o design não segue, com o valor do design e o motivo provável. No código: `known`.

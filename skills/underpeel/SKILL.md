@@ -46,6 +46,13 @@ y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
 - `derived gap`: there is no auto layout, so the design declares no spacing. Say that the value comes from positions.
 - No lines for a container: underpeel does not measure grid layouts. Say so. Do not take it as zero.
 
+## After you implement
+
+Capture the built screen as PNG, without the status bar, and run `underpeel review design.fig <node> capture.png`. Fix each region and run it again.
+
+- `(text)`: the font can differ. Change the code only if the text, size, weight or position is wrong.
+- A layer that shows data from a server or a clock: run again with `--ignore <id>`. Tell the user what you ignored.
+
 ## Image
 
 `underpeel render design.fig <node> out.png` writes the image of a node. Use it only when you need to see the layout. An image costs more tokens than the text.

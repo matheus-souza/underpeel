@@ -105,3 +105,72 @@ export async function renderNode(file: string, node: string, out: string, scale?
   if (!path || !width || !height) throw new Error('the engine returned no image');
   return { path, width, height, warnings };
 }
+
+export interface Size { width: number; height: number }
+/** One area where the capture and the node differ, in node px from its top-left corner. */
+export interface Region {
+  x: number; y: number; width: number; height: number;
+  /** All layers under the area are texts, or all are image fills. */
+  text: boolean;
+  image: boolean;
+  /** The deepest layers under the area. The engine shows only some of them. */
+  layers: { id: string; type: string; name: string }[];
+}
+export interface Comparison {
+  capture: Size;
+  node: Size;
+  /** Capture px for each node px. */
+  scale: number;
+  /** Part of the compared pixels that differ, from 0 to 1. */
+  mismatch: number;
+  /** All differing regions. `regions` holds only the largest ones. */
+  total: number;
+  regions: Region[];
+  /** Capture px: rows of the capture below the node, or rows of the node that a full-page capture lacks. */
+  uncompared?: { below?: number; missing?: number };
+  diff?: string;
+  warnings: string[];
+}
+export interface CompareOptions { limit: number; scale?: number; ignore?: string[]; fullPage?: boolean; diff?: string }
+
+/** The highest limit of regions that `compareImage` takes. */
+export const MAX_REGIONS = 50;
+
+/** The engine error messages name its own commands and options. */
+const ownWords = (message: string): string => message
+  .replace(/^figlens: /, '')
+  .replace(/list ids with `figlens [^`]*`/, 'find ids with `underpeel find`')
+  .replace(' (MCP fullPage)', '')
+  .replace(/\b(omit|pass) scale\b/g, '$1 --scale')
+  .replace(/^ignore /, '--ignore ')
+  .replace(/--out\b/g, '--diff');
+
+/** Compares a PNG capture of the built screen with the image of one node. */
+export async function compareImage(file: string, node: string, capture: string, options: CompareOptions): Promise<Comparison> {
+  const { limit, scale, ignore = [], fullPage, diff } = options;
+  const args = ['compare-image', file, node, capture, '--limit', String(limit),
+    ...(scale === undefined ? [] : ['--scale', String(scale)]),
+    ...(ignore.length ? ['--ignore', ignore.join(',')] : []),
+    ...(fullPage ? ['--full-page'] : []),
+    ...(diff === undefined ? [] : ['--out', diff])];
+  const output = await run(args).catch((e: Error) => { throw new Error(ownWords(e.message)); });
+  const reply = JSON.parse(output) as Partial<Omit<Comparison, 'regions'>> & {
+    screenshot?: Size; frame?: Size; regionCount?: number; path?: string;
+    regions?: (Omit<Region, 'layers'> & { nodes?: Region['layers'] })[] | null;
+  };
+  const { screenshot, frame, regions, regionCount, mismatch, uncompared, path, warnings = [] } = reply;
+  if (!screenshot || !frame || !regions || regionCount === undefined || mismatch === undefined || !reply.scale) {
+    throw new Error('the engine returned no comparison');
+  }
+  return {
+    capture: screenshot,
+    node: frame,
+    scale: reply.scale,
+    mismatch,
+    total: regionCount,
+    regions: regions.map(({ x, y, width, height, text, image, nodes = [] }) => ({ x, y, width, height, text, image, layers: nodes })),
+    ...(uncompared && { uncompared }),
+    ...(path && { diff: path }),
+    warnings,
+  };
+}

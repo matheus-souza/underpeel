@@ -5,12 +5,14 @@ import { findCommand } from './commands/find.ts';
 import { initCommand } from './commands/init.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
+import { reviewCommand } from './commands/review.ts';
 
 const COMMANDS: Record<string, Command> = {
   measure: measureCommand,
   audit: auditCommand,
   find: findCommand,
   render: renderCommand,
+  review: reviewCommand,
   init: initCommand,
 };
 
