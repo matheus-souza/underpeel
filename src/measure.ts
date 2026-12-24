@@ -43,6 +43,11 @@ export interface EdgeSpacing {
 
 export type Spacing = PairSpacing | EdgeSpacing;
 
+/** One side of a spacing that touches a child, and the components from that child to its first painted node. */
+export interface Neighbor { side: Side; components: string[] }
+/** The neighbors of each spacing: two for a pair, one for an edge. */
+export type Chains = Map<Spacing, Neighbor[]>;
+
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 const PADDING = { top: 'paddingTop', right: 'paddingRight', bottom: 'paddingBottom', left: 'paddingLeft' } as const;
 const SHAPES = new Set(['TEXT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'STAR', 'REGULAR_POLYGON', 'BOOLEAN_OPERATION']);
@@ -191,14 +196,27 @@ class Measurer {
     }
     return best;
   }
+
+  /** The components that the inset of one side goes through, from the outside in. */
+  components(n: DesignNode, side: Side): string[] {
+    const inner = isPainted(n) ? undefined : this.nearest(n, side)?.child;
+    return [...(n.component === undefined ? [] : [n.component]), ...(inner ? this.components(inner, side) : [])];
+  }
 }
 
 const tidy = (i: Inset): Inset => ({ total: round(i.total), padding: round(i.padding) });
 
-/** Measures the visual spacing in every container under `root`, with or without auto layout. */
-export function measure(root: DesignNode): Spacing[] {
+/**
+ * Measures the visual spacing in every container under `root`, with or without auto layout.
+ * A `chains` map receives the components next to each spacing.
+ */
+export function measure(root: DesignNode, chains?: Chains): Spacing[] {
   const measurer = new Measurer();
   const out: Spacing[] = [];
+  const add = (spacing: Spacing, ...children: [DesignNode, Side][]): void => {
+    out.push(spacing);
+    chains?.set(spacing, children.map(([child, side]) => ({ side, components: measurer.components(child, side) })));
+  };
 
   const pair = (
     container: DesignNode, axis: Axis, from: DesignNode, to: DesignNode, gap: number,
@@ -222,6 +240,7 @@ export function measure(root: DesignNode): Spacing[] {
     const flow = visible(n).filter(c => c.layoutPositioning !== 'ABSOLUTE');
     const drawing = isDrawing(n);
     const spread = n.primaryAxisAlignItems === 'SPACE_BETWEEN';
+    const [end, start] = sidesOf(main);
     // The engine leaves a spacing of zero out.
     const sourceOf = (gap: number, declared = 0): PairSpacing['gapSource'] =>
       Math.abs(gap - declared) <= TOLERANCE ? 'declared' : 'auto';
@@ -234,21 +253,22 @@ export function measure(root: DesignNode): Spacing[] {
         if (overlap(boxOf(from), boxOf(to), main) > TOLERANCE && overlap(boxOf(from), boxOf(to), across(main)) <= TOLERANCE) continue;
         const spacing = between(n, main, from, to, 'auto');
         if (!spread) spacing.gapSource = sourceOf(spacing.gap, n.itemSpacing);
-        if (!drawing || spacing.gapSource === 'declared') out.push(spacing);
+        if (!drawing || spacing.gapSource === 'declared') add(spacing, [from, end], [to, start]);
       }
     }
     const cross = across(main);
-    const [end, start] = sidesOf(cross);
+    const [crossEnd, crossStart] = sidesOf(cross);
     for (let i = 0; i + 1 < lines.length; i++) {
       const a = lines[i]!, b = lines[i + 1]!;
       // A line acts as one box: the offset of a child inside it is free space of that side.
-      const from = measurer.nearest({ ...n, absoluteBoundingBox: a.box, children: a.nodes }, end)!;
-      const to = measurer.nearest({ ...n, absoluteBoundingBox: b.box, children: b.nodes }, start)!;
+      const from = measurer.nearest({ ...n, absoluteBoundingBox: a.box, children: a.nodes }, crossEnd)!;
+      const to = measurer.nearest({ ...n, absoluteBoundingBox: b.box, children: b.nodes }, crossStart)!;
       const inset = (side: typeof from): Inset => ({ total: side.outer + side.inset.total, padding: side.inset.padding });
       const gap = startOf(b.box, cross) - endOf(a.box, cross);
       // Without a counter axis spacing, lines are apart by the item spacing.
       const source = n.counterAxisAlignContent === 'SPACE_BETWEEN' ? 'auto' : sourceOf(gap, n.counterAxisSpacing ?? n.itemSpacing);
-      out.push({ ...pair(n, cross, from.child, to.child, gap, inset(from), inset(to), source), lines: true });
+      const spacing: PairSpacing = { ...pair(n, cross, from.child, to.child, gap, inset(from), inset(to), source), lines: true };
+      add(spacing, [from.child, crossEnd], [to.child, crossStart]);
     }
   };
 
@@ -256,7 +276,8 @@ export function measure(root: DesignNode): Spacing[] {
     if (isDrawing(n)) return;
     const children = visible(n);
     for (const axis of ['x', 'y'] as const) {
-      for (const [from, to] of neighbors(children, axis)) out.push(between(n, axis, from, to, 'derived'));
+      const [end, start] = sidesOf(axis);
+      for (const [from, to] of neighbors(children, axis)) add(between(n, axis, from, to, 'derived'), [from, end], [to, start]);
     }
   };
 
@@ -264,11 +285,11 @@ export function measure(root: DesignNode): Spacing[] {
     for (const side of SIDES) {
       const first = measurer.nearest(n, side);
       if (!first) continue;
-      out.push({
+      add({
         kind: 'edge', container: ref(n), side, to: ref(first.child),
         visual: round(first.outer + first.inset.total), outer: round(first.outer),
         outerPadding: round(paddingOf(n, side, first.child)), toInset: tidy(first.inset),
-      });
+      }, [first.child, side]);
     }
   };
 
