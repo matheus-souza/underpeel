@@ -15,7 +15,16 @@ assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
 test('measures the footer of the Simple Design System', async () => {
   const { stdout } = await cli('measure', SAMPLE, FOOTER);
   assert.match(stdout, /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap/);
-  assert.match(stdout, /x Title → Text Link List: 134 = 118 free in Title \+ 16 gap/);
+  assert.match(stdout, /x Title → Text Link List: 134 = 118 free in Title \+ 16 gap → apply 16$/m);
+  assert.match(stdout, /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap$/m);
+});
+
+test('--json has apply only where it differs from the visual spacing', async () => {
+  const { stdout } = await cli('measure', SAMPLE, FOOTER, '--json');
+  const spacings = JSON.parse(stdout) as { visual: number; apply?: number; discounts?: unknown }[];
+  assert.ok(spacings.some(s => s.visual === 134 && s.apply === 16));
+  assert.ok(spacings.some(s => s.visual === 28 && s.apply === undefined));
+  assert.ok(spacings.every(s => s.apply !== s.visual && s.discounts === undefined));
 });
 
 test('the edges of the footer separate declared padding from free space', async () => {
@@ -51,4 +60,15 @@ test('wrong arguments print the usage and exit with code 2', async () => {
     await assert.rejects(cli(...args), (e: { code?: number; stderr?: string }) =>
       e.code === 2 && /underpeel measure <file\.fig>/.test(e.stderr ?? ''));
   }
+});
+
+test('--json without --all and without a platform prints a list when no spacing is shown', async () => {
+  const { stdout } = await cli('measure', SAMPLE, '197:28233', '--json');
+  assert.deepEqual(JSON.parse(stdout), []);
+});
+
+test('a button placed by position does not hide the padding of the content', async () => {
+  const { stdout } = await cli('measure', SAMPLE, '192:31517', '--all');
+  assert.match(stdout, /top → .+: 32 = 32 padding$/m);
+  assert.match(stdout, /top → Icon Button: 21 = 8 position \+ 8 padding in Icon Button \+ 5 free in Icon Button → apply 16$/m);
 });

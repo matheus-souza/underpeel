@@ -1,5 +1,5 @@
 import type { Config } from './config.ts';
-import type { Chains, Side, Spacing, Step } from './measure.ts';
+import { codeValue, type Chains, type Side, type Spacing, type Step } from './measure.ts';
 import type { DesignNode } from './node.ts';
 
 /** The inset that each component already has in code, on one platform. */
@@ -8,10 +8,10 @@ export type Profile = NonNullable<Config['profiles']>[string];
 export interface Discount { component: string; side: Side; value: number }
 
 export type Applied = Spacing & {
-  /** What to write in code: the visual spacing minus the discounts. */
+  /** What to write in code: see `codeValue`. */
   apply: number;
   discounts: Discount[];
-  /** Set when a discount makes `apply` negative: the components already take more space than the design. */
+  /** Set when a discount takes `apply` below zero: the components already take more space than the design. */
   conflict?: true;
 };
 
@@ -58,9 +58,10 @@ export function applyProfile(spacings: Spacing[], chains: Chains, profile: Profi
       const [least] = paths.map(path => discountOf(path, side)).sort((a, b) => (a?.value ?? 0) - (b?.value ?? 0));
       return least && least.value > 0 ? [least] : [];
     });
-    const apply = Math.round(discounts.reduce((rest, d) => rest - d.value, spacing.visual) * 100) / 100 + 0;
-    // A smaller negative value prints as 0.
-    return { ...spacing, apply, discounts, ...(discounts.length && apply <= -0.05 ? { conflict: true as const } : {}) };
+    const apply = codeValue(spacing, discounts);
+    // A smaller negative value prints as 0. A negative value that the discounts do not change is not a conflict.
+    const conflict = apply <= -0.05 && apply < codeValue(spacing);
+    return { ...spacing, apply, discounts, ...(conflict ? { conflict: true as const } : {}) };
   });
   return { spacings: applied, noProfile: [...noProfile], unidentified: [...unidentified] };
 }
