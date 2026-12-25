@@ -35,7 +35,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 
 test('there is one tool for each command that reads a .fig', async () => {
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(t => t.name), ['find', 'measure', 'audit', 'render']);
+  assert.deepEqual(tools.map(t => t.name), ['find', 'measure', 'audit', 'render', 'review']);
 });
 
 test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
@@ -59,6 +59,22 @@ test('each argument reaches the command', async () => {
   assert.match((await call('measure', { file: 'a.fig', node: '1:2', platform: 'web', config })).text, /no "profiles"/);
 });
 
+test('review gets each argument, and its description says what it misses', async () => {
+  const capture = join(dir, 'capture.png');
+  writeFileSync(capture, '');
+  const sent = await call('review', { file: 'a.fig', node: '1:2', capture, diff: 'd.png', ignore: '1:3,1:4', 'full-page': true, strict: true, scale: 2, limit: 7 });
+  assert.equal(sent.text, `engine: compare-image a.fig 1:2 ${capture} --limit 7 --scale 2 --ignore 1:3,1:4 --full-page --threshold 16 --diff d.png`);
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, 'crop-top': 1 })).text, /not a PNG/);
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture: '--json' })).text, /capture not found: \.\/--json/);
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, diff: '-d.png' })).text, /--diff \.\/-d\.png$/);
+  for (const ignore of ['--out', '-x']) {
+    assert.deepEqual(await call('review', { file: 'a.fig', node: '1:2', capture, ignore }), { text: '--ignore takes a node id', isError: true });
+  }
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, diff: 'gs://bucket/d.png' })).text, /only local files/);
+  const review = (await client.listTools()).tools.find(t => t.name === 'review')!;
+  assert.match(review.description ?? '', /1 px shifts, light borders and small color differences/);
+});
+
 test('a value that starts with a dash is never an option', async () => {
   assert.equal((await call('find', { file: 'a.fig', query: '--json' })).text, 'engine: search a.fig  --json --limit 10');
   assert.equal((await call('measure', { file: '--all.fig', node: '1:2' })).text, 'engine: nodes ./--all.fig 1:2');
@@ -74,7 +90,7 @@ test('a usage error and a wrong argument come back as errors of the tool', async
   assert.deepEqual(usage, { text: 'the output must end in .png, .jpg, .webp or .svg', isError: true });
   assert.ok((await call('measure', { file: 'a.fig' })).isError);
   assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
-  assert.equal((await client.listTools()).tools.length, 4);
+  assert.equal((await client.listTools()).tools.length, 5);
 });
 
 test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {

@@ -27,7 +27,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 const measureFooter = () => call('measure', { file: SAMPLE, node: FOOTER });
 
 test('a client lists the tools and measures the footer with the text of the CLI', async () => {
-  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['find', 'measure', 'audit', 'render']);
+  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['find', 'measure', 'audit', 'render', 'review']);
   const { stdout } = await run(process.execPath, ['src/cli.ts', 'measure', SAMPLE, FOOTER]);
   const measured = await measureFooter();
   assert.equal(`${measured.text}\n`, stdout);

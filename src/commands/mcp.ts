@@ -1,7 +1,7 @@
 import { UsageError, type Command } from '../command.ts';
 
 export const mcpCommand: Command = {
-  usage: ['mcp   find, measure, audit and render over MCP, on stdio'],
+  usage: ['mcp   find, measure, audit, render and review over MCP, on stdio'],
   async run(args) {
     if (args.length) throw new UsageError('mcp takes no arguments');
     // The SDK loads only here, so that the other commands start fast.
