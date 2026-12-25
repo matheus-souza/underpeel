@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, linkSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { crc32, deflateSync } from 'node:zlib';
 import { UsageError } from '../src/command.ts';
 import { reviewCommand } from '../src/commands/review.ts';
 
@@ -27,12 +30,14 @@ function fakeEngine(reply: object | string): void {
 const region = (name: string, over = {}) => ({
   x: 10.4, y: 20, width: 30.6, height: 40, text: false, image: false, nodes: [{ id: '1:2', type: 'TEXT', name }], ...over,
 });
+const BLIND = 'it can miss 1 px shifts, borders and light colors: check the values with underpeel measure';
+const STRICT_BLIND = 'it can miss some 1 px shifts and very light borders and backgrounds: check the values with underpeel measure';
 const review = async (...more: string[]) => (await reviewCommand.run(['a.fig', '1:1', capture, ...more])).split('\n');
 const sent = async () => (await import('node:fs/promises')).readFile(args, 'utf8').then(text => text.trimEnd().split('\n'));
 
-test('a capture equal to the design gives one line', async () => {
+test('no region says what the comparison cannot see', async () => {
   fakeEngine({});
-  assert.deepEqual(await review(), ['no differences']);
+  assert.deepEqual(await review(), ['no differences found', BLIND]);
   assert.deepEqual(await sent(), ['compare-image', 'a.fig', '1:1', capture, '--limit', '5']);
 });
 
@@ -67,7 +72,7 @@ test('the last line says how to see more regions', async () => {
 
 test('rows that were not compared are reported', async () => {
   fakeEngine({ uncompared: { below: 24 } });
-  assert.deepEqual(await review(), ['no differences', 'warning: 24 px of the capture below the node were not compared']);
+  assert.deepEqual(await review(), ['no differences found', BLIND, 'warning: 24 px of the capture below the node were not compared']);
   fakeEngine({ uncompared: { missing: 200 }, mismatch: 0.2, regionCount: 1, regions: [region('A')] });
   assert.equal((await review('--full-page')).at(-1), 'warning: the capture ends 200 px before the node does');
 });
@@ -76,7 +81,9 @@ test('many regions in a slightly taller capture suggest the crop', async () => {
   const taller = { screenshot: { width: 100, height: 800 }, mismatch: 0.2, regionCount: 3, regions: [region('A')] };
   fakeEngine({ ...taller, uncompared: { below: 48 } });
   assert.ok((await review()).includes('warning: 48 px of the capture below the node were not compared; '
-    + 'if they are a status bar at the top, run again with --crop-top 48; with a navigation bar too, --crop-top and --crop-bottom add up to 48'));
+    + 'system bars can take 48 px in total: look at the capture, then split them between --crop-top and --crop-bottom'));
+  // The rows that a crop already took count in the total.
+  assert.ok((await reviewCommand.run(['a.fig', '1:1', await threeRows(), '--crop-bottom', '1'])).includes('can take 49 px in total'));
   // Too many rows to be system bars, such as a wider window: no number.
   fakeEngine({ ...taller, uncompared: { below: 200 } });
   assert.ok((await review()).includes('warning: 200 px of the capture below the node were not compared; '
@@ -85,22 +92,23 @@ test('many regions in a slightly taller capture suggest the crop', async () => {
 
 test('the scale shows when it is not 1, with or without differences', async () => {
   fakeEngine({ scale: 3 });
-  assert.deepEqual(await review(), ['no differences, scale 3']);
+  assert.deepEqual(await review(), ['no differences found, scale 3', BLIND]);
 });
-
-/** Signature and header of a 1x3 RGB PNG. The CRC is not read. */
-const header = Buffer.from('89504e470d0a1a0a0000000d494844520000000100000003080200000000000000', 'hex');
 
 /** A 1x3 RGB capture, one color in each row. */
 async function threeRows(): Promise<string> {
-  const { deflateSync } = await import('node:zlib');
+  const chunk = (name: string, data: Buffer): Buffer => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length);
+    out.write(name, 4);
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  };
+  const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 3, 8, 2, 0, 0, 0]);
   const data = deflateSync(Buffer.from([0, 1, 1, 1, 0, 2, 2, 2, 0, 3, 3, 3]));
-  const idat = Buffer.alloc(12 + data.length);
-  idat.writeUInt32BE(data.length);
-  idat.write('IDAT', 4);
-  data.copy(idat, 8);
   const path = join(dir, 'rows.png');
-  writeFileSync(path, Buffer.concat([header, idat]));
+  writeFileSync(path, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', data), chunk('IEND', Buffer.alloc(0))]));
   return path;
 }
 
@@ -124,7 +132,7 @@ test('the options go to the engine and the output names the diff image', async (
   const diff = join(dir, 'diff.png');
   fakeEngine({ path: diff });
   const lines = await review('--diff', diff, '--ignore', '1:2,1:3', '--ignore', '1:4', '--full-page', '--scale', '2');
-  assert.deepEqual(lines, ['no differences', `diff image: ${diff}`]);
+  assert.deepEqual(lines, ['no differences found', BLIND, `diff image: ${diff}`]);
   assert.deepEqual((await sent()).slice(4), ['--limit', '5', '--scale', '2', '--ignore', '1:2,1:3,1:4', '--full-page', '--out', diff]);
 });
 
@@ -160,10 +168,73 @@ test('a capture that does not exist is an error', async () => {
 
 test('wrong arguments are usage errors, and nothing is written over an input', async () => {
   fakeEngine({});
-  for (const more of [['extra'], ['--limit', '0'], ['--limit', '51'], ['--scale', '0'], ['--scale', '9'], ['--ignore', ''], ['--crop-top', 'x'], ['--crop-bottom=-1'], ['--crop-top', '1.5'],
+  for (const more of [['extra'], ['--limit', '0'], ['--limit', '51'], ['--scale', '0'], ['--scale', '9'], ['--ignore', ''], ['--ignore=--out'], ['--crop-top', 'x'], ['--crop-bottom=-1'], ['--crop-top', '1.5'],
     ['--diff', join(dir, 'd.jpg')], ['--diff', capture]]) {
     await assert.rejects(review(...more), UsageError, more.join(' '));
   }
   await assert.rejects(reviewCommand.run(['a.fig', '1:1']), UsageError);
   assert.equal(existsSync(join(dir, 'd.jpg')), false);
+});
+
+test('--strict lowers the threshold of the engine, and says what it still misses', async () => {
+  fakeEngine({});
+  assert.deepEqual(await review('--strict'), ['no differences found', STRICT_BLIND]);
+  assert.deepEqual((await sent()).slice(-2), ['--threshold', '16']);
+  fakeEngine({ mismatch: 0.5, regionCount: 1, regions: [region('A')] });
+  assert.equal((await review('--strict')).length, 2);
+});
+
+test('--diff never writes over the capture or the .fig, through any link', async () => {
+  fakeEngine({});
+  const path = await threeRows();
+  const fig = join(dir, 'design.fig');
+  writeFileSync(fig, 'fig');
+  const linked = join(dir, 'linked');
+  symlinkSync(dir, linked);
+  const diffs = [path, join(linked, 'rows.png')];
+  for (const [name, target] of [['soft-capture', path], ['soft-fig', fig]] as const) {
+    symlinkSync(target, join(dir, `${name}.png`));
+    diffs.push(join(dir, `${name}.png`));
+  }
+  linkSync(path, join(dir, 'hard.png'));
+  diffs.push(join(dir, 'hard.png'));
+  rmSync(args, { force: true });
+  for (const diff of diffs) {
+    for (const crop of [[], ['--crop-top', '1']]) {
+      await assert.rejects(reviewCommand.run([fig, '1:1', path, '--diff', diff, ...crop]),
+        { name: 'Error', message: '--diff cannot overwrite the capture or the .fig file' }, `${diff} ${crop.join(' ')}`);
+    }
+  }
+  assert.equal(existsSync(args), false);
+  await reviewCommand.run([fig, '1:1', path, '--diff', join(linked, 'new.png')]);
+});
+
+test('a remote address is refused', async () => {
+  fakeEngine({});
+  for (const more of [['--diff', 'gs://bucket/d.png'], ['--diff', 'https://example.com/d.png']]) {
+    await assert.rejects(review(...more), /only local files/);
+  }
+  await assert.rejects(reviewCommand.run(['a.fig', '1:1', 'gs://bucket/c.png']), /only local files/);
+});
+
+test('a node without a size is an error that says what to do', async () => {
+  fakeEngine({ frame: { width: 0, height: 0 }, scale: null });
+  await assert.rejects(review(), { message: 'node 1:1 has no size, as the whole document: use the id of a frame, from `underpeel find`' });
+});
+
+test('a signal removes the temporary copy and ends the process', { timeout: 30_000 }, async () => {
+  const path = await threeRows();
+  const temporary = mkdtempSync(join(dir, 'tmp-'));
+  const slow = join(dir, 'slow');
+  writeFileSync(slow, `#!/bin/sh\nexec sleep 3\n`);
+  chmodSync(slow, 0o755);
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    const child = spawn(process.execPath, ['src/cli.ts', 'review', 'a.fig', '1:1', path, '--crop-top', '1'],
+      { env: { ...process.env, UNDERPEEL_ENGINE: slow, TMPDIR: temporary }, stdio: 'ignore' });
+    const ended = new Promise(resolve => child.once('exit', (_, by) => resolve(by)));
+    while (!readdirSync(temporary).length) await setTimeout(20);
+    child.kill(signal);
+    assert.equal(await ended, signal);
+    assert.deepEqual(readdirSync(temporary), []);
+  }
 });

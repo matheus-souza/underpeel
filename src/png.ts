@@ -19,16 +19,20 @@ function readChunks(png: Buffer): Chunks {
   let header: Buffer | undefined;
   const extra: Buffer[] = [];
   const data: Buffer[] = [];
+  let ended = false;
   for (let at = SIGNATURE.length; at + 12 <= png.length;) {
     const end = at + 12 + png.readUInt32BE(at);
     if (end > png.length) throw damaged('it ends too soon');
+    if (png.readUInt32BE(end - 4) !== crc32(png.subarray(at + 4, end - 4))) throw damaged('wrong checksum');
     const name = png.toString('latin1', at + 4, at + 8);
-    if (name === 'IEND') break;
+    ended = name === 'IEND';
+    if (ended) break;
     if (name === 'IHDR') header = png.subarray(at + 8, end - 4);
     else if (name === 'IDAT') data.push(png.subarray(at + 8, end - 4));
     else if (!data.length) extra.push(png.subarray(at, end));
     at = end;
   }
+  if (!ended) throw damaged('it ends too soon');
   if (header?.length !== 13 || !data.length) throw damaged('no header or no pixels');
   return { header, extra, data: Buffer.concat(data) };
 }

@@ -14,6 +14,12 @@ const FOOTER = '175:4454';
 const COLUMN = 'I175:4454;2162:8659';
 const run = promisify(execFile);
 const cli = async (...args: string[]) => (await run(process.execPath, ['src/cli.ts', ...args])).stdout.trimEnd().split('\n');
+/** What the output says when there is no region. The second line is about what the comparison misses. */
+const unchanged = async (lines: Promise<string[]>, scale = '') => {
+  const [summary, blind, ...rest] = await lines;
+  assert.deepEqual([summary, rest], [`no differences found${scale}`, []]);
+  assert.match(blind!, /^it can miss .*underpeel measure$/);
+};
 const review = (capture: string, ...args: string[]) => cli('review', SAMPLE, FOOTER, capture, ...args);
 
 assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
@@ -31,12 +37,12 @@ async function save(name: string, image: Image): Promise<string> {
 const moved = await save('moved.png', moveDown(screen, 300, 80, 160, 120, 16));
 
 test('a capture equal to the design is one line, at any density', async () => {
-  assert.deepEqual(await review(same), ['no differences']);
-  assert.deepEqual(await review(await save('rgba.png', screen)), ['no differences']);
+  await unchanged(review(same));
+  await unchanged(review(await save('rgba.png', screen)));
   for (const scale of ['2', '3']) {
     const dense = join(dir, `dense${scale}.png`);
     await cli('render', SAMPLE, FOOTER, dense, '--scale', scale);
-    assert.deepEqual(await review(dense), [`no differences, scale ${scale}`]);
+    await unchanged(review(dense), `, scale ${scale}`);
   }
 });
 
@@ -48,8 +54,8 @@ test('--crop-top and --crop-bottom take the system bars out of a 2x capture', as
   const original = await readFile(framed);
   const before = await review(framed);
   assert.match(before[0]!, /^\d+ regions differ, [\d.]+% of pixels, scale 2$/);
-  assert.match(before.join('\n'), /run again with --crop-top 144; /);
-  assert.deepEqual(await review(framed, '--crop-top', '48', '--crop-bottom', '96'), ['no differences, scale 2']);
+  assert.match(before.join('\n'), /system bars can take 144 px in total/);
+  await unchanged(review(framed, '--crop-top', '48', '--crop-bottom', '96'), ', scale 2');
   assert.deepEqual(await readFile(framed), original);
 });
 
@@ -68,7 +74,7 @@ test('--diff writes the image only when asked, and says where', async () => {
 });
 
 test('--ignore leaves a layer out', async () => {
-  assert.deepEqual(await review(moved, '--ignore', COLUMN), ['no differences']);
+  await unchanged(review(moved, '--ignore', COLUMN));
 });
 
 test('--json returns the regions and the sizes', async () => {
@@ -82,7 +88,7 @@ test('--json returns the regions and the sizes', async () => {
 test('a status bar on top shows differences and a warning about the rows below', async () => {
   const lines = await review(await save('bar.png', resize(screen, 24, screen.height + 24)));
   assert.match(lines[0]!, /^\d+ regions differ/);
-  assert.match(lines.join('\n'), /^warning: 24 px of the capture below the node were not compared; if they are a status bar at the top/m);
+  assert.match(lines.join('\n'), /^warning: 24 px of the capture below the node were not compared; system bars can take 24 px in total/m);
   assert.match(lines.at(-1)!, /^\d+ more regions: use --limit 20$/);
   // A region where every layer is a text has a mark: the capture can use another font.
   assert.ok((await review(join(dir, 'bar.png'), '--limit', '50')).some(line => / \(text\): /.test(line)));
@@ -97,7 +103,7 @@ test('a shorter or narrower capture is an error that says what to do', async () 
       e.code === 1 && advice.test(e.stderr ?? '') && !/figlens|MCP/.test(e.stderr ?? ''));
   }
   assert.equal((await review(short, '--full-page')).at(-1), 'warning: the capture ends 100 px before the node does');
-  assert.deepEqual(await review(half, '--scale', '0.5'), ['no differences, scale 0.5']);
+  await unchanged(review(half, '--scale', '0.5'), ', scale 0.5');
 });
 
 test('measure and render do not name engine commands for an unknown node', async () => {
@@ -112,4 +118,18 @@ test('an unknown node or ignored layer is an error without engine commands', asy
     await assert.rejects(cli('review', SAMPLE, ...args), (e: { code?: number; stderr?: string }) =>
       e.code === 1 && /^underpeel: /.test(e.stderr ?? '') && !/figlens/.test(e.stderr ?? ''));
   }
+});
+
+test('--strict sees a missing light divider that the default comparison does not', async () => {
+  const data = Buffer.from(screen.data);
+  // A 1 px line in an empty white area, 25 levels darker: a light divider.
+  for (let x = 400; x < 1000; x++) data.fill(230, (420 * screen.width + x) * 4, (420 * screen.width + x) * 4 + 3);
+  const divider = await save('divider.png', { ...screen, data });
+  await unchanged(review(divider));
+  assert.equal((await review(divider, '--strict'))[0], '1 region differs, 0.1% of pixels');
+});
+
+test('the whole document as a node is an error that says what to do', async () => {
+  await assert.rejects(cli('review', SAMPLE, '0:0', same), (e: { code?: number; stderr?: string }) =>
+    e.code === 1 && /use the id of a frame, from `underpeel find`/.test(e.stderr ?? ''));
 });

@@ -69,6 +69,44 @@ Before you implement spacing from a .fig file, run `underpeel measure <file.fig>
 Use the first number of each line: it is the space a person sees.
 ```
 
+## MCP
+
+Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For another agent, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port.
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio --scope user underpeel -- underpeel mcp
+```
+
+GitHub Copilot CLI:
+
+```bash
+copilot mcp add underpeel -- underpeel mcp
+```
+
+VS Code, with the Copilot harness, reads `~/.copilot/mcp-config.json`. The command for Copilot CLI writes the same file. To edit it by hand:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "type": "stdio", "command": "underpeel", "args": ["mcp"], "tools": ["*"] }
+  }
+}
+```
+
+Kiro, in `~/.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "underpeel", "args": ["mcp"] }
+  }
+}
+```
+
+A relative path starts at the folder where the client starts the server. Use absolute paths when you are not sure.
+
 ## Why
 
 A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
@@ -100,6 +138,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
 | `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
+| `underpeel mcp` | Serves `find`, `measure`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -173,7 +212,9 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 - A status bar at the top moves everything down: cut it with `--crop-top`. Rows below the node are not compared, and a warning says so.
 - A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.
 - `--ignore <id>` leaves out a layer with data that changes. You can repeat it.
-- `--diff diff.png` writes an image with the differences. Without it, no image is written.
+- `--diff diff.png` writes an image with the differences. Without it, no image is written. It never writes over the capture or the `.fig` file.
+- `--strict` also reports lighter color differences, such as borders and dividers. It gives false alarms on a reduced capture or with another font.
+- `no differences found` is not proof. A second line says what the comparison can miss. Check the values with `underpeel measure`.
 - The output has 5 regions. `--limit N` shows up to 50. `--scale` sets the density when the capture was scaled down. `--json` prints the result as JSON.
 
 A capture of an Android device, of an emulator or of a simulator has the system bars. `--crop-top` and `--crop-bottom` cut them before the comparison. They count capture pixels, and the numbers depend on the device:
@@ -190,7 +231,8 @@ The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without i
 - underpeel reads a saved copy. Save a new one when the design changes.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.
-- `review` does not see a small color difference, such as a light border.
+- `review` can miss a 1 px shift, such as a gap of 25 where the design says 24.
+- `review` can miss a light border, divider or background. It ignores a color difference of up to 48 levels in 255, and up to 16 with `--strict`.
 - `review` cannot tell a wider window from a higher density. Capture at the width of the node.
 - Check that your company and the Figma terms allow you to read `.fig` files outside Figma.
 

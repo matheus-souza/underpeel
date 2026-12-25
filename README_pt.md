@@ -69,6 +69,44 @@ Before you implement spacing from a .fig file, run `underpeel measure <file.fig>
 Use the first number of each line: it is the space a person sees.
 ```
 
+## MCP
+
+Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa de espaçamento, e a lista de ferramentas do MCP fica lá o tempo todo. Para outro agente, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede.
+
+Claude Code:
+
+```bash
+claude mcp add --transport stdio --scope user underpeel -- underpeel mcp
+```
+
+GitHub Copilot CLI:
+
+```bash
+copilot mcp add underpeel -- underpeel mcp
+```
+
+O VS Code, com o harness do Copilot, lê o `~/.copilot/mcp-config.json`. O comando do Copilot CLI grava o mesmo arquivo. Para editar à mão:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "type": "stdio", "command": "underpeel", "args": ["mcp"], "tools": ["*"] }
+  }
+}
+```
+
+Kiro, no `~/.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "underpeel", "args": ["mcp"] }
+  }
+}
+```
+
+Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúvida, use caminhos absolutos.
+
 ## Por que usar
 
 Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
@@ -100,6 +138,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
 | `underpeel review <file.fig> <node> <capture.png>` | Compara uma captura da tela pronta com o nó |
+| `underpeel mcp` | Serve `find`, `measure`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
@@ -173,7 +212,9 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 - Uma barra de status no topo empurra tudo para baixo: corte a barra com `--crop-top`. Linhas abaixo do nó não são comparadas, e um aviso diz isso.
 - Uma captura mais baixa é um erro. `--full-page` diz que a captura é a página inteira, e as linhas que faltam viram uma região.
 - `--ignore <id>` deixa de fora uma camada com dado que muda. Você pode repetir a opção.
-- `--diff diff.png` grava uma imagem com as diferenças. Sem a opção, nenhuma imagem é gravada.
+- `--diff diff.png` grava uma imagem com as diferenças. Sem a opção, nenhuma imagem é gravada. Ela nunca grava por cima da captura ou do `.fig`.
+- `--strict` mostra também diferenças de cor mais leves, como bordas e divisórias. Dá alarme falso em captura reduzida ou com outra fonte.
+- `no differences found` não é prova. Uma segunda linha diz o que a comparação pode não ver. Confira os valores com `underpeel measure`.
 - A saída tem 5 regiões. `--limit N` mostra até 50. `--scale` define a densidade quando a captura foi reduzida. `--json` mostra o resultado em JSON.
 
 A captura de um aparelho Android, de um emulador ou de um simulador traz as barras do sistema. `--crop-top` e `--crop-bottom` cortam as barras antes da comparação. Eles contam pixels da captura, e os números dependem do aparelho:
@@ -190,7 +231,8 @@ O arquivo da captura não muda. O recorte lê PNG RGB ou RGBA de 8 bits, sem ent
 - O underpeel lê uma cópia salva. Salve outra quando o design mudar.
 - O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
 - A medida de um texto usa a caixa da linha, e não o contorno das letras.
-- O `review` não vê uma diferença pequena de cor, como uma borda clara.
+- O `review` pode não ver um deslocamento de 1 px, como um gap de 25 onde o design diz 24.
+- O `review` pode não ver uma borda, divisória ou fundo claro. Ele ignora diferença de cor de até 48 níveis em 255, e de até 16 com `--strict`.
 - O `review` não distingue uma janela mais larga de uma densidade maior. Capture na largura do nó.
 - Confirme se a sua empresa e os termos do Figma permitem ler arquivos `.fig` fora do Figma.
 

@@ -1,9 +1,10 @@
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { compareImage, MAX_REGIONS, type Comparison, type Region } from '../engine.ts';
+import { assertLocal, compareImage, MAX_REGIONS, type Comparison, type Region } from '../engine.ts';
 import { cropPng } from '../png.ts';
 import { oneLine } from '../text.ts';
 import { parseScale } from './render.ts';
@@ -13,6 +14,9 @@ const DEFAULT_LIMIT = 5;
 const MANY_REGIONS = 3;
 /** The most that system bars take from the height of a capture. */
 const MAX_BARS = 0.15;
+/** No region is not proof. These are the differences that the comparison does not see, measured on real renders. */
+const BLIND = 'it can miss 1 px shifts, borders and light colors';
+const STRICT_BLIND = 'it can miss some 1 px shifts and very light borders and backgrounds';
 
 export interface Crop { top: number; bottom: number }
 
@@ -22,8 +26,8 @@ function rowsBelow(below: number, { capture, total }: Comparison, { top, bottom 
   if (total < MANY_REGIONS) return start;
   const bars = top + bottom + below;
   if (bars > MAX_BARS * (capture.height + top + bottom)) return `${start}; if it has system bars, cut them with --crop-top and --crop-bottom`;
-  return `${start}; if they are a status bar at the top, run again with --crop-top ${top + below}; `
-    + `with a navigation bar too, --crop-top and --crop-bottom add up to ${bars}`;
+  // The rows below hold both bars, so no number is safe for one of them.
+  return `${start}; system bars can take ${bars} px in total: look at the capture, then split them between --crop-top and --crop-bottom`;
 }
 
 function formatRegion({ x, y, width, height, text, image, layers }: Region): string {
@@ -45,23 +49,37 @@ async function withCrop<T>(capture: string, { top, bottom }: Crop, use: (path: s
   if (!top && !bottom) return use(capture);
   const cropped = cropPng(await readFile(capture), top, bottom);
   const dir = await mkdtemp(join(tmpdir(), 'underpeel-crop-'));
+  // A signal skips `finally`. Once the copy is gone, the signal goes on and ends the process.
+  const stop = (signal: NodeJS.Signals): void => {
+    rmSync(dir, { recursive: true, force: true });
+    process.kill(process.pid, signal);
+  };
+  process.once('SIGINT', stop).once('SIGTERM', stop);
   try {
     const path = join(dir, 'capture.png');
     await writeFile(path, cropped);
     return await use(path);
   } finally {
+    process.off('SIGINT', stop).off('SIGTERM', stop);
     await rm(dir, { recursive: true, force: true });
   }
 }
 
+/** True when both paths reach one file, through symbolic links, hard links or linked folders. */
+async function sameFile(a: string, b: string): Promise<boolean> {
+  const [first, second] = await Promise.all([a, b].map(path => stat(path).catch(() => undefined)));
+  return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
+}
+
 /** A summary line and one line per region. The line about more regions says how to see them. */
-export function formatReview(comparison: Comparison, limit: number, crop: Crop): string {
+export function formatReview(comparison: Comparison, limit: number, crop: Crop, strict = false): string {
   const { scale, mismatch, total, regions, uncompared, diff, warnings } = comparison;
   const percent = mismatch < 0.001 ? '<0.1' : (mismatch * 100).toFixed(1);
   const at = scale === 1 ? '' : `, scale ${scale}`;
   const count = total === 1 ? '1 region differs' : `${total} regions differ`;
-  const summary = total === 0 ? 'no differences' : `${count}, ${percent}% of pixels`;
+  const summary = total === 0 ? 'no differences found' : `${count}, ${percent}% of pixels`;
   const lines = [summary + at, ...regions.map(formatRegion)];
+  if (total === 0) lines.push(`${strict ? STRICT_BLIND : BLIND}: check the values with underpeel measure`);
   if (uncompared?.below) lines.push(rowsBelow(uncompared.below, comparison, crop));
   if (uncompared?.missing) lines.push(`warning: the capture ends ${uncompared.missing} px before the node does`);
   lines.push(...warnings.map(w => `warning: ${oneLine(w)}`));
@@ -74,12 +92,12 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop):
 }
 
 export const reviewCommand: Command = {
-  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--scale N] [--limit N] [--json]   screen against design'],
+  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json]   screen against design'],
   async run(args) {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true,
       options: {
-        diff: { type: 'string' }, ignore: { type: 'string', multiple: true }, 'full-page': { type: 'boolean' },
+        diff: { type: 'string' }, ignore: { type: 'string', multiple: true }, 'full-page': { type: 'boolean' }, strict: { type: 'boolean' },
         scale: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' },
         'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' },
       },
@@ -91,12 +109,17 @@ export const reviewCommand: Command = {
     const scale = parseScale(values.scale);
     const { diff, ignore } = values;
     const crop = { top: rows('--crop-top', values['crop-top']), bottom: rows('--crop-bottom', values['crop-bottom']) };
-    if (ignore?.some(id => !id.trim())) throw new UsageError('--ignore takes a node id');
+    // The engine would read an id that starts with a dash as an option.
+    if (ignore?.some(id => !id.trim() || id.trim().startsWith('-'))) throw new UsageError('--ignore takes a node id');
     if (diff !== undefined && !/\.png$/i.test(diff)) throw new UsageError('--diff takes a path that ends in .png');
-    if (diff !== undefined && resolve(diff) === resolve(capture)) throw new UsageError('--diff cannot overwrite the capture');
+    assertLocal(capture);
+    assertLocal(diff);
+    if (diff !== undefined && (await sameFile(diff, capture) || await sameFile(diff, file))) {
+      throw new UsageError('--diff cannot overwrite the capture or the .fig file');
+    }
     await access(capture).catch(() => { throw new Error(`capture not found: ${capture}`); });
     const comparison = await withCrop(capture, crop, path =>
-      compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], diff }));
-    return values.json ? JSON.stringify(comparison) : formatReview(comparison, limit, crop);
+      compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], strict: values.strict, diff }));
+    return values.json ? JSON.stringify(comparison) : formatReview(comparison, limit, crop, values.strict);
   },
 };

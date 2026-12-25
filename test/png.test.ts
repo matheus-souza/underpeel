@@ -83,6 +83,13 @@ test('a damaged file is an error, before any large allocation', () => {
   }
 });
 
+test('a wrong checksum or a missing end is a damaged file', () => {
+  const whole = png();
+  const flipped = Buffer.from(whole);
+  flipped[29]! ^= 1; // The checksum of the header.
+  for (const broken of [flipped, whole.subarray(0, whole.length - 12)]) assert.throws(() => cropPng(broken, 0, 0), /damaged PNG/);
+});
+
 test('a crop that leaves no row is an error', () => {
   assert.throws(() => cropPng(png({ height: 2, rows: Buffer.alloc(8) }), 1, 1), /2 px.*only 2 px high/);
 });
