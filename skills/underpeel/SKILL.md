@@ -24,13 +24,14 @@ Keep the text output. It is shorter than `--json`.
 ## Read a line
 
 ```
-y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
+x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 ```
 
-- `28` is the space that a person sees. The parts after `=` explain it.
-- With `--platform`, write the `apply` value in code. The component already has the rest.
-- Without `--platform`, write the first number minus any `free` part: `134 = 118 free in Title + 16 gap` gives 16. See Cases.
+- `134` is the space that a person sees. The parts after `=` explain it.
+- Write the `apply` value in code. A line without `apply`: write the first number.
+- Reproduce the sizes and the alignment of the design. They make the `free` space again, so it is never in the value.
 - Write the value once, as spacing of the container. Do not repeat a part of it on a child.
+- `8 position` is the offset of a layer that is placed by position, such as a close button. Write `apply` as its offset from that edge. It does not move the content of the container.
 - `x` and `y` are spaces between neighbours. `top`, `right`, `bottom` and `left` go from the edge of a container to its content.
 - `×3` means the same result in three places.
 
@@ -40,8 +41,7 @@ y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap → apply 24
 - `unidentified components: "A"`: these layers are components, but the file does not say which. Treat them like `no profile`.
 - `same name, different components: "A"`: the profile matches by name, so its discount for A reached both. Check which one the line is about before you use `apply`. The other one can be a deleted copy that old instances still use.
 - `conflict -8`: the components already take more space than the design has. Do not write a negative value. Show the line to the user.
-- `free`: a size or an alignment leaves this space. Reproduce the size or the alignment, and take `free` out of the number that you write. In `12 = 8 gap + 4 free in Icon`, the icon box is larger than its drawing: keep the box and write 8. If the profile has that component, `apply` can include this part already: check its code.
-- `auto gap`: a size or an alignment, such as space between, sets the gap. Use the layout for it, not a fixed number.
+- `auto gap`: a size or an alignment, such as space between, sets the gap, and `apply` keeps it. Use the layout for it, not a fixed number.
 - `lines ... auto gap`: space between two lines of a container that wraps. The file does not always say if it is declared. Write the number as the line spacing.
 - `derived gap`: there is no auto layout, so the design declares no spacing. Say that the value comes from positions.
 - No lines for a container: underpeel does not measure grid layouts. Say so. Do not take it as zero.

@@ -35,11 +35,11 @@ const TOOLS: Record<string, Tool> = {
   measure: {
     command: measureCommand,
     description: 'Visual spacing inside a node, in px. In "28 = 16 padding + 12 gap", 28 is what a person sees and the rest explains it. '
-      + '"free" comes from size or alignment: it is not a spacing to write. With platform, write the "apply" value.',
+      + 'Write the "apply" value in code, or the first number in a line without one. "free" comes from size or alignment: keep those.',
     positionals: ['file', 'node'],
     properties: {
       ...TARGET,
-      all: { type: 'boolean', description: 'also plain padding, gaps and free edges' },
+      all: { type: 'boolean', description: 'also plain padding, gaps and positions: set it before you write code' },
       platform: { ...STRING, description: 'profile in underpeel.json' },
       config: { ...STRING, description: 'path of underpeel.json' },
     },

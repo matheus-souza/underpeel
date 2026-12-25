@@ -233,8 +233,8 @@ test('an edge separates the declared padding from the free space', () => {
   assert.equal(edge(centered, 'top')?.outer, 40);
   assert.equal(edge(centered, 'top')?.outerPadding, 16);
   assert.equal(edge(centered, 'bottom')?.outerPadding, 0);
-  assert.match(formatText(centered, measure(centered), true), /top → T: 40 = 16 padding \+ 24 free\n/);
-  assert.match(formatText(centered, measure(centered), true), /bottom → T: 40 = 40 free\n/);
+  assert.match(formatText(centered, measure(centered), true), /top → T: 40 = 16 padding \+ 24 free → apply 16\n/);
+  assert.match(formatText(centered, measure(centered), true), /bottom → T: 40 = 40 free → apply 0\n/);
   assert.match(formatText(centered, measure(centered), true), /left → T: 0 = 0$/);
 });
 
@@ -243,7 +243,7 @@ test('content that overflows the padding shows negative free space and is not de
   assert.equal(edge(overflow, 'top')?.outerPadding, 16);
   assert.equal(edge(overflow, 'bottom')?.outerPadding, 8);
   assert.equal(isDeclared(edge(overflow, 'top')!), false);
-  assert.match(formatText(overflow, measure(overflow), true), /top → T: 4 = 16 padding \+ -12 free\n/);
+  assert.match(formatText(overflow, measure(overflow), true), /top → T: 4 = 16 padding \+ -12 free → apply 16\n/);
   const floating = node('Box', [0, 0, 100, 40], { layoutMode: 'VERTICAL', paddingTop: 8, children: [
     text('Badge', [0, 8, 10, 10], { layoutPositioning: 'ABSOLUTE' }),
   ] });
