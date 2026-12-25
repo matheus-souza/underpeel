@@ -47,9 +47,9 @@ const TOOLS: Record<string, Tool> = {
   },
   audit: {
     command: auditCommand,
-    description: 'Declared spacings off the scale in underpeel.json.',
+    description: 'Declared spacings off the underpeel.json scale, or all used.',
     positionals: ['file', 'node'],
-    properties: { ...TARGET, config: { ...STRING, description: 'path of underpeel.json' } },
+    properties: { ...TARGET, all: { type: 'boolean' }, config: { ...STRING, description: 'path of underpeel.json' } },
     required: ['file', 'node'],
   },
   render: {

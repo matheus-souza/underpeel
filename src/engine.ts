@@ -113,3 +113,26 @@ export async function renderNode(file: string, node: string, out: string, scale?
   if (!path || !width || !height) throw new Error('the engine returned no image');
   return { path, width, height, warnings };
 }
+
+type VariableValue = number | { type?: string; id?: string };
+interface Variable { id: string; resolvedType?: string; scopes?: string[]; valuesByMode?: Record<string, VariableValue> }
+
+/**
+ * The spacing values that the design system of the file declares: its local number variables that are limited to
+ * gap, in every mode. A name or an open scope would be a guess. Negative values pull layers together and are left out.
+ */
+export async function readGapVariables(file: string): Promise<number[]> {
+  const { variables = [] } = JSON.parse(await run(['variables', file])) as { variables?: Variable[] };
+  const byId = new Map(variables.map(v => [v.id, v]));
+  /** The numbers of a value. An alias gives the numbers of its variable, and `seen` stops a cycle. */
+  const numbers = (value: VariableValue, seen: Set<string>): number[] => {
+    if (typeof value === 'number') return [value];
+    const target = byId.get(value.id ?? '');
+    if (!target || seen.has(target.id)) return [];
+    return Object.values(target.valuesByMode ?? {}).flatMap(v => numbers(v, new Set([...seen, target.id])));
+  };
+  const found = variables
+    .filter(v => v.resolvedType === 'FLOAT' && v.scopes?.includes('GAP'))
+    .flatMap(v => numbers({ id: v.id }, new Set()));
+  return [...new Set(found)].filter(n => n >= 0).sort((a, b) => a - b);
+}

@@ -138,7 +138,8 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
 | `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
-| `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala |
+| `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala. Sem escala, lista os valores que o design usa |
+| `underpeel audit ... --all` | Sem escala, mostra todos os valores |
 | `underpeel mcp` | Serve `find`, `measure`, `audit` e `render` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
@@ -149,6 +150,24 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 ```json
 { "scale": [0, 4, 8, 12, 16, 24, 32] }
 ```
+
+Sem `underpeel.json`, ou sem `scale` nele, o `audit` não julga nenhum valor. Ele lista cada espaço visual que padding e gap declaram, com a contagem e um exemplo:
+
+```console
+$ underpeel audit design.fig 175:4454
+Footer [175:4454]: no scale, 6 values in 28 declared spacings, 4 skipped (size, alignment or position sets them)
+gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
+12 ×18: Text Link List [I175:4454;2162:8659] y Text Link List Item → Text Link List Item
+16 ×3: Button List [I175:4454;78:26377] x X Logo → Logo Instagram
+28 = 16 + 12 ×3: Text Link List [I175:4454;2162:8659] y Title → Text Link List Item
+32 ×2: Footer [175:4454] top → Title
+24 ×1: Title [I175:4454;9640:4285] y Figma → Button List
+160 ×1: Footer [175:4454] bottom → Text Link List
+```
+
+- Os valores vão do mais frequente ao mais raro. A saída para em 20 valores e diz quantos ficaram de fora.
+- `28 = 16 + 12` é uma soma: a escala costuma valer para cada parte. `16 ×9 (8 + 8 ×2)` quer dizer que 2 das 9 são essa soma.
+- `gap variables in this file` são as variáveis numéricas que o design limita a gap, em todos os modos. São do arquivo inteiro, não do nó. A linha não aparece quando o arquivo não tem nenhuma.
 
 ## Como ler a saída
 

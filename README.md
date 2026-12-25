@@ -138,7 +138,8 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
-| `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale |
+| `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale. Without a scale, lists the values that the design uses |
+| `underpeel audit ... --all` | Without a scale, shows every value |
 | `underpeel mcp` | Serves `find`, `measure`, `audit` and `render` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
@@ -149,6 +150,24 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 ```json
 { "scale": [0, 4, 8, 12, 16, 24, 32] }
 ```
+
+Without `underpeel.json`, or without `scale` in it, `audit` judges no value. It lists each visible space that padding and gap declare, with its count and one example:
+
+```console
+$ underpeel audit design.fig 175:4454
+Footer [175:4454]: no scale, 6 values in 28 declared spacings, 4 skipped (size, alignment or position sets them)
+gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
+12 ×18: Text Link List [I175:4454;2162:8659] y Text Link List Item → Text Link List Item
+16 ×3: Button List [I175:4454;78:26377] x X Logo → Logo Instagram
+28 = 16 + 12 ×3: Text Link List [I175:4454;2162:8659] y Title → Text Link List Item
+32 ×2: Footer [175:4454] top → Title
+24 ×1: Title [I175:4454;9640:4285] y Figma → Button List
+160 ×1: Footer [175:4454] bottom → Text Link List
+```
+
+- The values go from the most frequent to the rarest. The output stops at 20 values and says how many it leaves out.
+- `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum.
+- `gap variables in this file` are the number variables that the design limits to gap, in every mode. They are of the whole file, not of the node. The line is not there when the file has none.
 
 ## How to read the output
 
