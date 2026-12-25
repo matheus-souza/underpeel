@@ -72,7 +72,7 @@ test('review gets each argument, and its description says what it misses', async
   }
   assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, diff: 'gs://bucket/d.png' })).text, /only local files/);
   const review = (await client.listTools()).tools.find(t => t.name === 'review')!;
-  assert.match(review.description ?? '', /1 px shifts, borders and light colors/);
+  assert.match(review.description ?? '', /1 px shifts, light borders and small color differences/);
 });
 
 test('a value that starts with a dash is never an option', async () => {

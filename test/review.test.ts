@@ -30,8 +30,8 @@ function fakeEngine(reply: object | string): void {
 const region = (name: string, over = {}) => ({
   x: 10.4, y: 20, width: 30.6, height: 40, text: false, image: false, nodes: [{ id: '1:2', type: 'TEXT', name }], ...over,
 });
-const BLIND = 'it can miss 1 px shifts, borders and light colors: check the values with underpeel measure';
-const STRICT_BLIND = 'it can miss some 1 px shifts and very light borders and backgrounds: check the values with underpeel measure';
+const BLIND = 'it can miss 1 px shifts, light borders and small color differences: check the values with underpeel measure';
+const STRICT_BLIND = 'it can miss 1 px shifts, very light borders and backgrounds: check the values with underpeel measure';
 const review = async (...more: string[]) => (await reviewCommand.run(['a.fig', '1:1', capture, ...more])).split('\n');
 const sent = async () => (await import('node:fs/promises')).readFile(args, 'utf8').then(text => text.trimEnd().split('\n'));
 

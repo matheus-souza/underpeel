@@ -1,5 +1,5 @@
-import { rmSync } from 'node:fs';
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { access, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -15,8 +15,8 @@ const MANY_REGIONS = 3;
 /** The most that system bars take from the height of a capture. */
 const MAX_BARS = 0.15;
 /** No region is not proof. These are the differences that the comparison does not see, measured on real renders. */
-const BLIND = 'it can miss 1 px shifts, borders and light colors';
-const STRICT_BLIND = 'it can miss some 1 px shifts and very light borders and backgrounds';
+const BLIND = 'it can miss 1 px shifts, light borders and small color differences';
+const STRICT_BLIND = 'it can miss 1 px shifts, very light borders and backgrounds';
 
 export interface Crop { top: number; bottom: number }
 
@@ -48,8 +48,8 @@ function rows(option: string, value: string | undefined): number {
 async function withCrop<T>(capture: string, { top, bottom }: Crop, use: (path: string) => Promise<T>): Promise<T> {
   if (!top && !bottom) return use(capture);
   const cropped = cropPng(await readFile(capture), top, bottom);
-  const dir = await mkdtemp(join(tmpdir(), 'underpeel-crop-'));
-  // A signal skips `finally`. Once the copy is gone, the signal goes on and ends the process.
+  const dir = mkdtempSync(join(tmpdir(), 'underpeel-crop-'));
+  // A signal skips `finally`, and cannot come between these two steps: nothing here awaits. Once the copy is gone, the signal goes on and ends the process.
   const stop = (signal: NodeJS.Signals): void => {
     rmSync(dir, { recursive: true, force: true });
     process.kill(process.pid, signal);
