@@ -12,8 +12,13 @@ function command(): [string, string[]] {
   return [process.execPath, [join(dirname(manifest), 'bin', 'figlens.js')]];
 }
 
+/** The engine error messages name its own program and commands. */
+const ownWords = (message: string): string => message
+  .replace(/^figlens: /, '')
+  .replace(/list ids with `figlens [^`]*`/, 'find ids with `underpeel find`');
+
 /** The engine reads and writes cloud addresses too, with the account of the user. underpeel is local only. */
-function assertLocal(path = ''): void {
+export function assertLocal(path = ''): void {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) throw new Error(`underpeel reads and writes only local files: ${path}`);
 }
 
@@ -23,7 +28,7 @@ async function run(args: string[]): Promise<string> {
   const [bin, prefix] = command();
   return new Promise((resolve, reject) => {
     execFile(bin, [...prefix, ...args], { maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.trim() || error.message));
+      if (error) reject(new Error(ownWords(stderr.trim() || error.message)));
       else resolve(stdout);
     });
   });
@@ -112,4 +117,79 @@ export async function renderNode(file: string, node: string, out: string, scale?
   const { path, width, height, warnings = [] } = JSON.parse(await run(args)) as Partial<RenderedImage>;
   if (!path || !width || !height) throw new Error('the engine returned no image');
   return { path, width, height, warnings };
+}
+
+export interface Size { width: number; height: number }
+/** One area where the capture and the node differ, in node px from its top-left corner. */
+export interface Region {
+  x: number; y: number; width: number; height: number;
+  /** All layers under the area are texts, or all are image fills. */
+  text: boolean;
+  image: boolean;
+  /** The deepest layers under the area. The engine shows only some of them. */
+  layers: { id: string; type: string; name: string }[];
+}
+export interface Comparison {
+  capture: Size;
+  node: Size;
+  /** Capture px for each node px. */
+  scale: number;
+  /** Part of the compared pixels that differ, from 0 to 1. */
+  mismatch: number;
+  /** All differing regions. `regions` holds only the largest ones. */
+  total: number;
+  regions: Region[];
+  /** Capture px: rows of the capture below the node, or rows of the node that a full-page capture lacks. */
+  uncompared?: { below?: number; missing?: number };
+  diff?: string;
+  warnings: string[];
+}
+export interface CompareOptions { limit: number; scale?: number; ignore?: string[]; fullPage?: boolean; strict?: boolean; diff?: string }
+
+/** The color difference, from 0 to 255, that `strict` still ignores. The engine default is 48. */
+const STRICT_THRESHOLD = 16;
+
+/** The highest limit of regions that `compareImage` takes. */
+export const MAX_REGIONS = 50;
+
+/** The messages of a comparison also name the options of the engine. */
+const ownOptions = (message: string): string => message
+  .replace(' (MCP fullPage)', '')
+  .replace(/\b(omit|pass) scale\b/g, '$1 --scale')
+  .replace(/^ignore /, '--ignore ')
+  .replace(/--out\b/g, '--diff');
+
+/** Compares a PNG capture of the built screen with the image of one node. */
+export async function compareImage(file: string, node: string, capture: string, options: CompareOptions): Promise<Comparison> {
+  const { limit, scale, ignore = [], fullPage, strict, diff } = options;
+  assertLocal(capture);
+  assertLocal(diff);
+  const args = ['compare-image', file, node, capture, '--limit', String(limit),
+    ...(scale === undefined ? [] : ['--scale', String(scale)]),
+    ...(ignore.length ? ['--ignore', ignore.join(',')] : []),
+    ...(fullPage ? ['--full-page'] : []),
+    ...(strict ? ['--threshold', String(STRICT_THRESHOLD)] : []),
+    ...(diff === undefined ? [] : ['--out', diff])];
+  const output = await run(args).catch((e: Error) => { throw new Error(ownOptions(e.message)); });
+  const reply = JSON.parse(output) as Partial<Omit<Comparison, 'regions'>> & {
+    screenshot?: Size; frame?: Size; regionCount?: number; path?: string;
+    regions?: (Omit<Region, 'layers'> & { nodes?: Region['layers'] })[] | null;
+  };
+  const { screenshot, frame, regions, regionCount, mismatch, uncompared, path, warnings = [] } = reply;
+  // The whole document has no box, and the engine compares nothing.
+  if (frame && !frame.width) throw new Error(`node ${node} has no size, as the whole document: use the id of a frame, from \`underpeel find\``);
+  if (!screenshot || !frame || !regions || regionCount === undefined || mismatch === undefined || !reply.scale) {
+    throw new Error('the engine returned no comparison');
+  }
+  return {
+    capture: screenshot,
+    node: frame,
+    scale: reply.scale,
+    mismatch,
+    total: regionCount,
+    regions: regions.map(({ x, y, width, height, text, image, nodes = [] }) => ({ x, y, width, height, text, image, layers: nodes })),
+    ...(uncompared && { uncompared }),
+    ...(path && { diff: path }),
+    warnings,
+  };
 }

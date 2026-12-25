@@ -5,6 +5,13 @@ import { oneLine } from '../text.ts';
 
 const MAX_SCALE = 8;
 
+export function parseScale(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const scale = Number(value);
+  if (!(scale > 0 && scale <= MAX_SCALE)) throw new UsageError(`--scale takes a number above 0, up to ${MAX_SCALE}`);
+  return scale;
+}
+
 export function formatRendered({ path, width, height, warnings }: RenderedImage): string {
   return [`${path} ${width}x${height}`, ...warnings.map(w => `warning: ${oneLine(w)}`)].join('\n');
 }
@@ -16,8 +23,7 @@ export const renderCommand: Command = {
     const [file, node, out, extra] = positionals;
     if (!file || !node || !out || extra !== undefined) throw new UsageError('render needs a file, a node and an output path');
     if (!/\.(png|jpg|webp|svg)$/i.test(out)) throw new UsageError('the output must end in .png, .jpg, .webp or .svg');
-    const scale = values.scale === undefined ? undefined : Number(values.scale);
-    if (scale !== undefined && !(scale > 0 && scale <= MAX_SCALE)) throw new UsageError(`--scale takes a number above 0, up to ${MAX_SCALE}`);
+    const scale = parseScale(values.scale);
     if (scale !== undefined && /\.svg$/i.test(out)) throw new UsageError('--scale does not apply to .svg');
     return formatRendered(await renderNode(file, node, out, scale));
   },
