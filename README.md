@@ -140,7 +140,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale. Without a scale, lists the values that the design uses |
 | `underpeel audit ... --all` | Without a scale, shows every value |
-| `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
+| `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node: spaces in px, then regions |
 | `underpeel mcp` | Serves `find`, `measure`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
@@ -227,21 +227,29 @@ no profile: "Text Link List", "Text Strong"
 Take a PNG capture of the screen that you built, in an emulator, a simulator, a device or a browser. Then compare it with the node of the design:
 
 ```console
-$ underpeel review design.fig 175:4454 screen.png
-1 region differs, 0.6% of pixels
-x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;2162:8659;2153:7980;2153:7955], List item [I175:4454;2162:8659;2153:7982;2153:7955]
+$ underpeel review design.fig 175:4454 screen.png --limit 1
+Text Link List [I175:4454;2162:8659]
+  y Text Link List Item → Text Link List Item: 12 in the design, 8 on the screen (-4)
+31 of 32 spacings checked
+5 regions differ, 0.5% of pixels
+x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], List item [I175:4454;2162:8659;2153:7978;2153:7955]
+4 more regions: use --limit 4
 ```
 
-- The first line is the summary. Each other line is a region: position and size in node pixels, then up to three layers under it.
+- The spaces come first, grouped by container. `12 in the design, 8 on the screen (-4)` is a space between two layers that the capture has 4 px smaller. A change that moves the rest of the screen is one line.
+- Each space tolerates 1 px. `31 of 32 spacings checked` says how many spaces underpeel could measure on the capture. The others are unknown, not right.
+- `layers not found` counts the layers that the capture does not show clearly: another text, another drawing, or one of many equal ones.
+- `estimate` marks a text whose letters do not fit, as with another font. It is exact only to 2 px.
+- After the spaces comes the summary of the pixels. Each other line is a region: position and size in node pixels, then up to three layers under it.
 - `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
 - The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.
 - A status bar at the top moves everything down: cut it with `--crop-top`. Rows below the node are not compared, and a warning says so.
 - A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.
-- `--ignore <id>` leaves out a layer with data that changes. You can repeat it.
+- `--ignore <id>` leaves out a layer with data that changes, and the spaces that it limits. You can repeat it.
 - `--diff diff.png` writes an image with the differences. Without it, no image is written. It never writes over the capture or the `.fig` file.
 - `--strict` also reports lighter color differences, such as borders and dividers. It gives false alarms on a reduced capture or with another font.
 - `no differences found` is not proof. A second line says what the comparison can miss. Check the values with `underpeel measure`.
-- The output has 5 regions. `--limit N` shows up to 50. `--scale` sets the density when the capture was scaled down. `--json` prints the result as JSON.
+- The output has 5 lines of spaces and 5 regions. `--limit N` shows up to 50 of each. `--scale` sets the density when the capture was scaled down. `--json` prints the result as JSON.
 
 A capture of an Android device, of an emulator or of a simulator has the system bars. `--crop-top` and `--crop-bottom` cut them before the comparison. They count capture pixels, and the numbers depend on the device:
 
@@ -250,14 +258,17 @@ adb exec-out screencap -p > screen.png
 underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
 ```
 
-The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without interlace.
+The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without interlace. The spacing check reads any PNG of up to 8 bits without interlace; with another format, the regions stay and a warning says so.
 
 ## Limits
 
 - underpeel reads a saved copy. Save a new one when the design changes.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.
-- `review` can miss a 1 px shift, such as a gap of 25 where the design says 24.
+- `review` can miss a 1 px shift, such as a gap of 25 where the design says 24. An estimate can miss 2 px.
+- `review` checks only the spaces that `measure` lists, and not all of them. With another font, most spaces in a list are not checked.
+- A space that a size or an alignment sets shows only when no other space differs on the same axis. Fix the lines and run again.
+- A single space that changed by more than 64 px can leave the layers after it unchecked.
 - `review` can miss a light border, divider or background. It ignores a color difference of up to 48 levels in 255, and up to 16 with `--strict`.
 - `review` cannot tell a wider window from a higher density. Capture at the width of the node.
 - Check that your company and the Figma terms allow you to read `.fig` files outside Figma.

@@ -63,6 +63,8 @@ export interface Step { name: string | null; layer: string }
 export interface Neighbor { side: Side; paths: Step[][] }
 /** The neighbors of each spacing: two for a pair, one for an edge. */
 export type Chains = Map<Spacing, Neighbor[]>;
+/** The painted nodes that limit each spacing: the two sides of a pair, or the child of an edge. */
+export type Ends = Map<Spacing, DesignNode[][]>;
 
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 const PADDING = { top: 'paddingTop', right: 'paddingRight', bottom: 'paddingBottom', left: 'paddingLeft' } as const;
@@ -239,17 +241,31 @@ class Measurer {
 
   /** The paths through every child that is as close to the side as the nearest one. The layer order does not count. */
   pathsInside(n: DesignNode, side: Side, slack = TOLERANCE): Step[][] {
+    if (!this.nearest(n, side)) return [[]];
+    const found = this.closest(n, side, slack).flatMap(({ child, rest }) => this.paths(child, side, rest));
+    return [...new Map(found.map(path => [JSON.stringify(path), path])).values()];
+  }
+
+  /** The first painted nodes on one side: the node itself, or those inside it. */
+  painted(n: DesignNode, side: Side, slack = TOLERANCE): DesignNode[] {
+    return isPainted(n) ? [n] : this.paintedInside(n, side, slack);
+  }
+
+  paintedInside(n: DesignNode, side: Side, slack = TOLERANCE): DesignNode[] {
+    return this.closest(n, side, slack).flatMap(({ child, rest }) => this.painted(child, side, rest));
+  }
+
+  /** Every child as close to the side as the nearest one, with what is left of the tolerance for the levels inside. */
+  private closest(n: DesignNode, side: Side, slack: number): { child: DesignNode; rest: number }[] {
     const first = this.nearest(n, side);
-    if (!first) return [[]];
+    if (!first) return [];
     const least = first.outer + first.inset.total;
-    const found = (n.children ?? []).flatMap(child => {
+    return (n.children ?? []).flatMap(child => {
       const insets = this.insets(child);
       if (!insets) return [];
       const excess = distance(boxOf(n), boxOf(child), side) + insets[side].total - least;
-      // What this level uses of the tolerance is gone for the levels inside.
-      return excess <= slack ? this.paths(child, side, Math.max(0, slack - Math.max(0, excess))) : [];
+      return excess <= slack ? [{ child, rest: Math.max(0, slack - Math.max(0, excess)) }] : [];
     });
-    return [...new Map(found.map(path => [JSON.stringify(path), path])).values()];
   }
 }
 
@@ -257,17 +273,20 @@ const tidy = (i: Inset): Inset => ({ total: round(i.total), padding: round(i.pad
 
 /**
  * Measures the visual spacing in every container under `root`, with or without auto layout.
- * A `chains` map receives the components next to each spacing.
+ * A `chains` map receives the components next to each spacing, and `ends` receives the painted nodes.
  */
-export function measure(root: DesignNode, chains?: Chains): Spacing[] {
+export function measure(root: DesignNode, chains?: Chains, ends?: Ends): Spacing[] {
   const measurer = new Measurer();
   const out: Spacing[] = [];
-  const add = (spacing: Spacing, sides: () => Neighbor[]): void => {
+  const add = (spacing: Spacing, sides: () => Neighbor[], nodes: () => DesignNode[][]): void => {
     out.push(spacing);
     chains?.set(spacing, sides());
+    ends?.set(spacing, nodes());
   };
   const both = (from: DesignNode, end: Side, to: DesignNode, start: Side) => (): Neighbor[] =>
     [{ side: end, paths: measurer.paths(from, end) }, { side: start, paths: measurer.paths(to, start) }];
+  const painted = (from: DesignNode, end: Side, to: DesignNode, start: Side) => (): DesignNode[][] =>
+    [measurer.painted(from, end), measurer.painted(to, start)];
 
   const pair = (
     container: DesignNode, axis: Axis, from: DesignNode, to: DesignNode, gap: number,
@@ -304,7 +323,7 @@ export function measure(root: DesignNode, chains?: Chains): Spacing[] {
         if (overlap(boxOf(from), boxOf(to), main) > TOLERANCE && overlap(boxOf(from), boxOf(to), across(main)) <= TOLERANCE) continue;
         const spacing = between(n, main, from, to, 'auto');
         if (!spread) spacing.gapSource = sourceOf(spacing.gap, n.itemSpacing);
-        if (!drawing || spacing.gapSource === 'declared') add(spacing, both(from, end, to, start));
+        if (!drawing || spacing.gapSource === 'declared') add(spacing, both(from, end, to, start), painted(from, end, to, start));
       }
     }
     const cross = across(main);
@@ -323,7 +342,7 @@ export function measure(root: DesignNode, chains?: Chains): Spacing[] {
       add(spacing, () => [
         { side: crossEnd, paths: measurer.pathsInside(above, crossEnd) },
         { side: crossStart, paths: measurer.pathsInside(below, crossStart) },
-      ]);
+      ], () => [measurer.paintedInside(above, crossEnd), measurer.paintedInside(below, crossStart)]);
     }
   };
 
@@ -332,7 +351,7 @@ export function measure(root: DesignNode, chains?: Chains): Spacing[] {
     const children = visible(n);
     for (const axis of ['x', 'y'] as const) {
       const [end, start] = sidesOf(axis);
-      for (const [from, to] of neighbors(children, axis)) add(between(n, axis, from, to, 'derived'), both(from, end, to, start));
+      for (const [from, to] of neighbors(children, axis)) add(between(n, axis, from, to, 'derived'), both(from, end, to, start), painted(from, end, to, start));
     }
   };
 
@@ -352,7 +371,7 @@ export function measure(root: DesignNode, chains?: Chains): Spacing[] {
         visual: round(distanceOf(first)), outer: round(first.outer),
         outerPadding: round(paddingOf(n, side, first.child)),
         ...(group === placed ? { position: round(first.outer) } : {}), toInset: tidy(first.inset),
-      }, () => [{ side, paths: measurer.pathsInside(group, side) }]);
+      }, () => [{ side, paths: measurer.pathsInside(group, side) }], () => [measurer.paintedInside(group, side)]);
       if (inFlow) edge(flow, inFlow);
       if (absolute && (!inFlow || distanceOf(absolute) < distanceOf(inFlow) - TOLERANCE)) edge(placed, absolute);
     }

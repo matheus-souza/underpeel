@@ -8,6 +8,7 @@ import { setTimeout } from 'node:timers/promises';
 import { crc32, deflateSync } from 'node:zlib';
 import { UsageError } from '../src/command.ts';
 import { reviewCommand } from '../src/commands/review.ts';
+import { encode, type Image } from './e2e/png.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-review-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -16,13 +17,32 @@ writeFileSync(capture, 'not read by the fake engine');
 const args = join(dir, 'args');
 const seen = join(dir, 'seen.png');
 
-/** A fake engine that records its arguments and answers with a reply or an error. */
-function fakeEngine(reply: object | string): void {
+const designPng = join(dir, 'design.png');
+
+/** A node without spacings, unless a test gives another one. */
+const LEAF = { id: '1:1', name: 'Frame', type: 'FRAME', absoluteBoundingBox: { x: 0, y: 0, width: 100, height: 200 } };
+
+/**
+ * A fake engine that answers a comparison with a reply or an error, and records the arguments of that call. It
+ * also answers the node and writes the image of the design.
+ */
+function fakeEngine(reply: object | string, node: object = LEAF): void {
   const engine = join(dir, 'engine');
   const answer = typeof reply === 'string'
     ? `cat >&2 <<'END'\n${reply}\nEND\nexit 1`
     : `cat <<'END'\n${JSON.stringify({ scale: 1, screenshot: { width: 100, height: 200 }, frame: { width: 100, height: 200 }, mismatch: 0, regionCount: 0, regions: [], warnings: [], ...reply })}\nEND`;
-  writeFileSync(engine, `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\ncp "$4" '${seen}'\n${answer}\n`);
+  writeFileSync(engine, `#!/bin/sh
+case "$1" in
+nodes) cat <<'END'
+${JSON.stringify({ document: node })}
+END
+;;
+export) cp '${designPng}' "$4"; printf '{"path":"%s","width":1,"height":1}' "$4" ;;
+*) printf '%s\\n' "$@" > '${args}'; cp "$4" '${seen}'
+${answer}
+;;
+esac
+`);
   chmodSync(engine, 0o755);
   process.env['UNDERPEEL_ENGINE'] = engine;
 }
@@ -237,4 +257,119 @@ test('a signal removes the temporary copy and ends the process', { timeout: 30_0
     assert.equal(await ended, signal);
     assert.deepEqual(readdirSync(temporary), []);
   }
+});
+
+/** A column of texts, 20 px apart, inside a frame of 200x400. */
+const HEIGHT = 16, ROWS = [20, 56, 92, 128];
+const column = {
+  id: '1:1', name: 'List', type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 20, paddingTop: 20, paddingLeft: 20,
+  absoluteBoundingBox: { x: 500, y: 300, width: 200, height: 400 },
+  children: ROWS.map((y, i) => ({ id: `2:${i}`, name: `Row ${i}`, type: 'TEXT', absoluteBoundingBox: { x: 520, y: 300 + y, width: 80, height: HEIGHT } })),
+};
+
+/** Draws each row as its own pattern, `down[i]` px below its place. */
+function screen(down: number[] = [], scale = 1, size = 400): Image {
+  const [width, height] = [200 * scale, Math.round(size * scale)];
+  const data = Buffer.alloc(width * height * 4, 255);
+  ROWS.forEach((y, row) => {
+    const top = Math.round((y + (down[row] ?? 0)) * scale);
+    for (let j = 0; j < Math.round(HEIGHT * scale); j++) {
+      for (let i = 0; i < Math.round(80 * scale); i++) {
+        const [u, v] = [Math.floor(i / scale), Math.floor(j / scale)];
+        const level = (u * u * (row + 3) + v * 31 + u * v * (row + 1)) % 180;
+        data.fill(level, ((top + j) * width + Math.round(20 * scale) + i) * 4, ((top + j) * width + Math.round(20 * scale) + i) * 4 + 3);
+      }
+    }
+  });
+  return { width, height, data };
+}
+
+async function spacings(down: number[], more: string[] = [], reply: object = {}, scale = 1): Promise<string[]> {
+  writeFileSync(designPng, encode(screen([], scale)));
+  const path = join(dir, 'screen.png');
+  writeFileSync(path, encode(screen(down, scale)));
+  fakeEngine({ scale, ...reply }, column);
+  return (await reviewCommand.run(['a.fig', '1:1', path, ...more])).split('\n');
+}
+
+const CHECKED = '7 of 7 spacings checked, all within 1 px';
+const SAME = [CHECKED, 'no differences found', 'it can miss shifts of 1 px, light borders and small color differences: check the values with underpeel measure'];
+
+test('a capture equal to the design says how many spacings it checked', async () => {
+  assert.deepEqual(await spacings([]), SAME);
+});
+
+test('a gap of 1 px more is tolerated, and 2 px more is one line', async () => {
+  assert.deepEqual(await spacings([0, 0, 1, 1]), SAME);
+  assert.deepEqual(await spacings([0, 0, 2, 2]), [
+    'List [1:1]', '  y Row 1 → Row 2: 20 in the design, 22 on the screen (+2)', '7 of 7 spacings checked', 'no region differs',
+  ]);
+});
+
+test('a change that pushes the rest of the screen is one line, also past the search window', async () => {
+  for (const move of [-4, 4, 8, 40, 100]) {
+    const lines = await spacings([0, move, move * 2, move * 2]);
+    const sign = move > 0 ? '+' : '';
+    assert.deepEqual(lines.filter(l => l.startsWith('  ')), [
+      `  y Row 0 → Row 1: 20 in the design, ${20 + move} on the screen (${sign}${move})`,
+      `  y Row 1 → Row 2: 20 in the design, ${20 + move} on the screen (${sign}${move})`,
+    ].slice(0, move === 100 ? 0 : 2), `move ${move}: ${lines.join('; ')}`);
+  }
+});
+
+test('a tolerance of 1 px holds at any density', async () => {
+  for (const scale of [2, 2.625, 3]) {
+    assert.ok((await spacings([0, 1, 1, 1], [], {}, scale)).includes(CHECKED), `scale ${scale}`);
+    assert.ok((await spacings([0, 2, 2, 2], [], {}, scale)).includes('  y Row 0 → Row 1: 20 in the design, 22 on the screen (+2)'), `scale ${scale}`);
+  }
+});
+
+test('--ignore takes out the spacings of a layer, and layers not found are counted', async () => {
+  const lines = await spacings([0, 0, 8, 8], ['--ignore', '2:2']);
+  assert.ok(!lines.some(l => l.includes('Row 2')), lines.join('; '));
+  // The last row is out of this capture: a crop takes it.
+  const cropped = await spacings([], ['--crop-bottom', '270']);
+  assert.ok(cropped.includes('1 layer not found in the capture'), cropped.join('; '));
+  assert.ok(cropped.includes('5 of 7 spacings checked, all within 1 px'), cropped.join('; '));
+  assert.ok(cropped.includes('2 spacings were not checked, and it can miss light borders and small color differences: check those with underpeel measure'));
+});
+
+test('the limit cuts the lines of spacings, and --json has them all', async () => {
+  const lines = await spacings([0, 4, 16, 16], ['--limit', '1']);
+  assert.deepEqual(lines.slice(1, 3), ['  y Row 1 → Row 2: 20 in the design, 32 on the screen (+12)', '1 more spacings differ: use --limit 4']);
+  const reply = JSON.parse((await spacings([0, 4, 4, 4], ['--json'])).join(''));
+  assert.deepEqual([reply.spacings.checked, reply.spacings.total, reply.spacings.differences[0].change, reply.note], [7, 7, 4, undefined]);
+  assert.match(JSON.parse((await spacings([], ['--json'])).join('')).note, /^it can miss shifts of 1 px/);
+});
+
+test('a capture that cannot be read for the spacings keeps the regions, with a warning', async () => {
+  writeFileSync(designPng, encode(screen()));
+  fakeEngine({}, column);
+  const lines = await review();
+  assert.equal(lines[0], 'no differences found');
+  assert.match(lines.at(-1)!, /^warning: spacings not checked: the capture is not a PNG$/);
+});
+
+test('an estimate has a wider tolerance, and the output says which lines and how many rest on it', async () => {
+  writeFileSync(designPng, encode(screen()));
+  // Boxes of different heights: lines of one height in a stack have no estimate.
+  const texts = {
+    ...column,
+    children: column.children.map((c, i) => ({ ...c, type: 'TEXT', absoluteBoundingBox: { ...c.absoluteBoundingBox, height: HEIGHT + 2 * i } })),
+  };
+  const run = async (down: number) => {
+    const image = screen([0, down, down, down]);
+    // Other letters in the second row: the same height of ink, another drawing.
+    for (let y = ROWS[1]! + down; y < ROWS[1]! + down + HEIGHT; y++) {
+      for (let x = 20; x < 100; x++) image.data.fill((x * 7 + y * y * 13) % 190, (y * 200 + x) * 4, (y * 200 + x) * 4 + 3);
+    }
+    const path = join(dir, 'other.png');
+    writeFileSync(path, encode(image));
+    fakeEngine({}, texts);
+    return (await reviewCommand.run(['a.fig', '1:1', path])).split('\n');
+  };
+  const same = await run(0);
+  assert.match(same[0]!, /^7 of 7 spacings checked, all within 1 px \(\d by estimate, within 2 px\)$/);
+  assert.match(same.at(-1)!, /^it can miss shifts of 2 px/);
+  assert.ok((await run(3)).includes('  y Row 0 → Row 1: 20 in the design, 23 on the screen (+3) estimate'));
 });

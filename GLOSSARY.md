@@ -20,6 +20,10 @@
 - **Soma**: espaço declarado que junta duas ou mais partes, como `16 + 12`. No código: `sums`.
 - **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.
 - **Captura**: imagem PNG da tela pronta, que o `review` compara com o nó. No código: `capture`. _Evitar_: screenshot.
-- **Região**: área onde a captura difere do nó. No código: `region`.
+- **Região**: área onde os pixels da captura diferem do nó. No código: `region`.
+- **Âncora**: desenho de uma camada pintada que limita um espaço. O `review` procura a âncora na captura. No código: `anchor`.
+- **Deslocamento**: distância entre o lugar de uma âncora no design e o lugar dela na captura. No código: `fit`.
+- **Diferença de espaço**: espaço visual na captura menos o do design. É o deslocamento de um lado menos o do outro. No código: `change`.
+- **Espaço conferido**: espaço cujos dois lados o `review` achou na captura. No código: `checked`.
 - **Referência**: valor de padding ou gap publicado no código de um design system. A validação compara a medida com ele. No código: `reference`.
 - **Diferença conhecida**: referência que o design não segue, com o valor do design e o motivo provável. No código: `known`.

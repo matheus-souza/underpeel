@@ -62,7 +62,7 @@ const TOOLS: Record<string, Tool> = {
   },
   review: {
     command: reviewCommand,
-    description: 'Compare a PNG screenshot with a node. No difference is not proof: '
+    description: 'Check spacing and pixels of a PNG screenshot. Not proof: '
       + 'it misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {

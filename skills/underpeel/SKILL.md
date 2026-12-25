@@ -47,12 +47,12 @@ x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 
 ## After you implement
 
-Capture the built screen as PNG and run `underpeel review design.fig <node> capture.png`. Fix each region and run it again. On Android, `adb exec-out screencap -p > screen.png` takes it. Cut the system bars with `--crop-top N --crop-bottom N`, in capture pixels.
+Capture the built screen as PNG and run `underpeel review design.fig <node> capture.png`. Fix each line and run it again. On Android, `adb exec-out screencap -p > screen.png` takes it. Cut the system bars with `--crop-top N --crop-bottom N`, in capture pixels.
 
-- `no differences found` does not prove that the screen is right: 1 px shifts, light borders and small color differences can pass. Check the spacing with `underpeel measure`. `--strict` finds more, with false alarms on a reduced capture or another font.
+- `y A → B: 28 in the design, 24 on the screen (-4)`: change the space between those two layers, under that container. Fix these lines before the regions. `estimate` is a text in another font, exact only to 2 px: look before you change it.
+- `N of M spacings checked`: the others are unknown, not right. `not found` layers have another drawing, or are one of many equal ones.
+- `no differences found` does not prove that the screen is right: 1 px shifts, light borders and small color differences can pass. `--strict` finds more colors, with false alarms on a reduced capture or another font.
 - `(text)`: the font can differ. Change the code only if the text, size, weight or position is wrong.
 - A layer that shows data from a server or a clock: run again with `--ignore <id>`. Tell the user what you ignored.
 
-## Image
-
-`underpeel render design.fig <node> out.png` writes the image of a node. Use it only when you need to see the layout. An image costs more tokens than the text.
+To see a layout, `underpeel render design.fig <node> out.png` writes its image. An image costs more tokens than text.
