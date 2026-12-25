@@ -34,10 +34,20 @@ test('--json with --config lists each deviation and exits with code 0', async ()
   assert.deepEqual([result.checked, result.skipped], [28, 4]);
 });
 
-test('without a scale, the error says what to add and exits with code 1', async () => {
+test('without a scale, lists the values that the footer uses and the gap variables, and exits with code 0', async () => {
   writeFileSync(join(dir, 'empty.json'), '{}');
-  await assert.rejects(cli(dir, 'audit', SAMPLE, FOOTER, '--config', 'empty.json'), (e: { code?: number; stderr?: string }) =>
-    e.code === 1 && /^underpeel: .*empty\.json: no "scale"\. Add one/.test(e.stderr ?? ''));
+  const { stdout } = await cli(dir, 'audit', SAMPLE, FOOTER, '--config', 'empty.json');
+  assert.equal(stdout, [
+    'Footer [175:4454]: no scale, 6 values in 28 declared spacings, 4 skipped (size, alignment or position sets them)',
+    'gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160',
+    '12 ×18: Text Link List [I175:4454;2162:8659] y Text Link List Item → Text Link List Item',
+    '16 ×3: Button List [I175:4454;78:26377] x X Logo → Logo Instagram',
+    '28 = 16 + 12 ×3: Text Link List [I175:4454;2162:8659] y Title → Text Link List Item',
+    '32 ×2: Footer [175:4454] top → Title',
+    '24 ×1: Title [I175:4454;9640:4285] y Figma → Button List',
+    '160 ×1: Footer [175:4454] bottom → Text Link List',
+    '',
+  ].join('\n'));
 });
 
 test('audit without a node exits with code 2', async () => {
