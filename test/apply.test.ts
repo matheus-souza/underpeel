@@ -155,6 +155,15 @@ test('the discounts of each edge line look only at the children of that line', (
   assert.deepEqual(top.map(s => [s.apply, s.discounts.length]), [[32, 0], [11, 1]]);
 });
 
+test('a background placed at the edge does not look like a padding of 0', () => {
+  const root = node('Card', [0, 0, 100, 84], { layoutMode: 'VERTICAL', paddingTop: 32, children: [
+    node('Background', [0, 0, 100, 84], { type: 'RECTANGLE', layoutPositioning: 'ABSOLUTE' }), text('Text', [0, 32, 100, 20]),
+  ] });
+  const out = formatText(root, measure(root), true);
+  assert.match(out, /top → Text: 32 = 32 padding$/m);
+  assert.match(out, /top → Background: 0 = 0 position$/m);
+});
+
 test('a position is not a decision that the scale judges', () => {
   const root = node('Card', [0, 0, 40, 40], { layoutMode: 'VERTICAL', children: [
     node('B', [0, 0, 40, 20], { type: 'TEXT', layoutPositioning: 'ABSOLUTE' }),

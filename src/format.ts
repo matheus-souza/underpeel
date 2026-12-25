@@ -30,9 +30,9 @@ function applied(s: Line): string {
 
 function line(s: Line): string {
   if (s.kind === 'edge') {
-    const free = outerFree(s), position = s.position ?? 0;
+    const free = outerFree(s);
     const parts = [
-      ...(Math.abs(position) >= 0.05 ? [`${num(position)} position`] : []),
+      ...(s.position === undefined ? [] : [`${num(s.position)} position`]),
       ...(Math.abs(s.outerPadding) >= 0.05 ? [`${num(s.outerPadding)} padding`] : []),
       ...(Math.abs(free) >= 0.05 ? [`${num(free)} free`] : []),
       ...inset(s.toInset, s.to.name),

@@ -39,7 +39,7 @@ const TOOLS: Record<string, Tool> = {
     positionals: ['file', 'node'],
     properties: {
       ...TARGET,
-      all: { type: 'boolean', description: 'also plain padding, gaps and free edges' },
+      all: { type: 'boolean', description: 'also plain padding, gaps and positions: set it before you write code' },
       platform: { ...STRING, description: 'profile in underpeel.json' },
       config: { ...STRING, description: 'path of underpeel.json' },
     },
