@@ -14,7 +14,7 @@ export interface Audit {
   deviations: Deviation[];
   /** Spacings compared with the scale. */
   checked: number;
-  /** Spacings that the design does not fully declare: size, alignment or overlap sets them. */
+  /** Spacings that are not all padding and gap: size, alignment, overlap or position sets them. */
   skipped: number;
 }
 
@@ -51,7 +51,7 @@ export function formatAudit(root: { id: string; name: string }, { deviations, ch
   }
   return [
     `${oneLine(root.name)} [${root.id}]: ${deviations.length} of ${checked} spacings off scale`
-      + (skipped ? `, ${skipped} skipped (size or alignment sets them)` : ''),
+      + (skipped ? `, ${skipped} skipped (size, alignment or position sets them)` : ''),
     ...[...lines.values()].map(l => `${oneLine(l.name)} [${l.id}] ${l.text}${l.count > 1 ? ` ×${l.count}` : ''}`),
   ].join('\n');
 }

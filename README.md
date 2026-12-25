@@ -65,8 +65,8 @@ It installs for each agent that has a folder in your home. `--agent claude`, `co
 For another agent, add this to the instructions of your project:
 
 ```markdown
-Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
-Use the first number of each line: it is the space a person sees.
+Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
+Write the `apply` value of a line in code. Without one, write the first number.
 ```
 
 ## MCP
@@ -115,10 +115,12 @@ A title has 16 px of padding. The list around it has a 12 px gap. A person sees 
   <img src="docs/brand/readme/compare-en.png" alt="On the left, layer by layer: padding 16 and gap 12, and the screen gets 12. On the right, with underpeel: 28 = 16 padding + 12 gap, and the screen gets 28.">
 </p>
 
-underpeel measures from content to content and shows what the space is made of:
+underpeel measures from content to content and shows what the space is made of. `apply` is the number to write when it is not the space a person sees:
 
 ```console
 $ underpeel measure design.fig 175:4454
+Footer [175:4454]
+  x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 Text Link List [I175:4454;2162:8659] ×3
   y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap
 ```
@@ -158,17 +160,20 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `28 = ...` | The space a person sees, then its parts |
 | `padding`, `padding in Title` | Padding that the design declares, in the container or inside that layer |
 | `free`, `free in Title` | Space left by a size or an alignment. The design does not declare it |
+| `8 position` | Distance from the edge to a layer that is placed by position. The design declares it. That layer has its own line |
 | `auto gap` | A size or an alignment, such as space between, sets this gap. With `lines`, the file may not say the declared value |
 | `derived gap` | There is no auto layout, so the design declares no gap |
 | `lines` | Space between two lines of a container that wraps |
 | `×3` | The same result in three places, listed once |
-| `→ apply 24` | The space to write in code: the visual spacing minus the discounts |
+| `→ apply 24` | The space to write in code: without the free space and what the components already have |
 | `→ conflict -4` | The components already take more space than the design |
 | `no profile: ...` | Components without a profile. They get no discount |
 | `unidentified components: ...` | Layers that are components, but the file does not say which |
 | `same name, different components: ...` | Names of the profile that two or more components here have. Their discounts apply to all of them |
 
 ## What to apply in code
+
+`apply` is the padding, the gap and the position, without the `free` space. Reproduce the size or the alignment that the design has: it makes that space again. Without `--platform`, `apply` shows only when it differs from the visible space.
 
 A component of your design system can have an inset in code already. A profile says how much, by platform, component and side. It goes in `underpeel.json`, and a missing side is 0:
 
@@ -194,6 +199,8 @@ no profile: "Text Link List", "Text Strong"
 - The profile matches by name. When different components have that name, `same name, different components` says so.
 - On each side, the first component with a profile counts, from the outside in. Insets do not add up.
 - When several layers are equally close, only the smallest discount goes.
+- The `free` space of a side absorbs its discount first. Only the rest of the discount goes.
+- With `--platform`, every line has `apply`.
 - `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.
 
 ## Review the built screen

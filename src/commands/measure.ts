@@ -3,7 +3,7 @@ import { UsageError, type Command } from '../command.ts';
 import { loadConfig } from '../config.ts';
 import { readNode } from '../engine.ts';
 import { formatText, isShown } from '../format.ts';
-import { measure, type Chains } from '../measure.ts';
+import { measure, withApply, type Chains } from '../measure.ts';
 import { applyProfile, sharedNames, type Profile } from '../profile.ts';
 import { oneLine } from '../text.ts';
 
@@ -42,7 +42,7 @@ export const measureCommand: Command = {
     const spacings = measure(root, profile && chains);
     const result = profile && { ...applyProfile(spacings, chains, profile), sameName: sharedNames(root, profile) };
     if (values.json) {
-      const all = result?.spacings ?? spacings;
+      const all = result?.spacings ?? spacings.map(withApply);
       const listed = values.all ? all : all.filter(isShown);
       return JSON.stringify(result ? { ...result, spacings: listed } : listed);
     }

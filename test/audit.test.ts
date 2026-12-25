@@ -57,7 +57,7 @@ test('prints equal deviations once, with a count', () => {
 });
 
 test('without a deviation the output is one line', () => {
-  assert.equal(formatAudit(ROOT, audit([pair(8), pair(-2)], SCALE)), 'Screen [1:1]: 0 of 1 spacings off scale, 1 skipped (size or alignment sets them)');
+  assert.equal(formatAudit(ROOT, audit([pair(8), pair(-2)], SCALE)), 'Screen [1:1]: 0 of 1 spacings off scale, 1 skipped (size, alignment or position sets them)');
 });
 
 test('a fractional scale has no float noise and is printed as written', () => {

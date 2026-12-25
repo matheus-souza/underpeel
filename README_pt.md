@@ -65,8 +65,8 @@ O comando instala em cada agente que tem uma pasta na sua home. `--agent claude`
 Em outro agente, coloque isto nas instruções do seu projeto:
 
 ```markdown
-Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node>`.
-Use the first number of each line: it is the space a person sees.
+Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
+Write the `apply` value of a line in code. Without one, write the first number.
 ```
 
 ## MCP
@@ -115,10 +115,12 @@ Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê
   <img src="docs/brand/readme/compare-pt.png" alt="À esquerda, camada a camada: padding 16 e gap 12, e a tela sai com 12. À direita, com o underpeel: 28 = 16 padding + 12 gap, e a tela sai com 28.">
 </p>
 
-O underpeel mede de conteúdo a conteúdo e mostra de que o espaço é feito:
+O underpeel mede de conteúdo a conteúdo e mostra de que o espaço é feito. `apply` é o número a escrever quando ele não é o espaço que a pessoa vê:
 
 ```console
 $ underpeel measure design.fig 175:4454
+Footer [175:4454]
+  x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 Text Link List [I175:4454;2162:8659] ×3
   y Title → Text Link List Item: 28 = 16 padding in Title + 12 gap
 ```
@@ -158,17 +160,20 @@ O `audit` lê a escala do `underpeel.json`, na pasta atual ou acima. `--config` 
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
 | `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
 | `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
+| `8 position` | Distância da borda até uma camada de posição absoluta. O design a declara. Essa camada tem uma linha própria |
 | `auto gap` | Um tamanho ou alinhamento, como space between, define este gap. Com `lines`, o arquivo pode não dizer o valor declarado |
 | `derived gap` | Não há Auto Layout, então o design não declara o gap |
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
-| `→ apply 24` | O espaço a escrever no código: o espaço visual menos os descontos |
+| `→ apply 24` | O espaço a escrever no código: sem o espaço livre e sem o que os componentes já têm |
 | `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
 | `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
 | `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
 | `same name, different components: ...` | Nomes do perfil que valem para dois ou mais componentes do nó. O desconto vale para todos |
 
 ## O que aplicar no código
+
+`apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível.
 
 Um componente do seu design system pode já ter um recuo no código. O perfil diz quanto, por plataforma, componente e lado. Ele fica no `underpeel.json`, e um lado ausente vale 0:
 
@@ -194,6 +199,8 @@ no profile: "Text Link List", "Text Strong"
 - O perfil casa por nome. Se componentes diferentes têm esse nome, a linha `same name, different components` avisa.
 - Em cada lado, vale o primeiro componente com perfil, de fora para dentro. Os recuos não se somam.
 - Se várias camadas estão à mesma distância, sai só o menor desconto.
+- O espaço `free` de um lado absorve primeiro o desconto dele. Sai só o resto do desconto.
+- Com `--platform`, toda linha tem `apply`.
 - `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
 
 ## Revise a tela pronta
