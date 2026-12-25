@@ -140,7 +140,8 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale. Without a scale, lists the values that the design uses |
 | `underpeel audit ... --all` | Without a scale, shows every value |
-| `underpeel mcp` | Serves `find`, `measure`, `audit` and `render` over MCP, on stdio. See [MCP](#mcp) |
+| `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
+| `underpeel mcp` | Serves `find`, `measure`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -151,7 +152,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 { "scale": [0, 4, 8, 12, 16, 24, 32] }
 ```
 
-Without `underpeel.json`, or without `scale` in it, `audit` judges no value. It lists each visible space that padding and gap declare, with its count and one example:
+Without `underpeel.json`, or without `scale` in it, `audit` judges no value. It lists each space that padding and gap declare, with its count and one example. The value leaves out free space of 0.5 px or less:
 
 ```console
 $ underpeel audit design.fig 175:4454
@@ -166,8 +167,8 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 ```
 
 - The values go from the most frequent to the rarest. The output stops at 20 values and says how many it leaves out.
-- `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum.
-- `gap variables in this file` are the number variables that the design limits to gap, in every mode. They are of the whole file, not of the node. The line is not there when the file has none.
+- `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum. The parts are the gap and the padding on each side. Nested paddings on one side show as one part.
+- `gap variables in this file` are the number variables that the design limits to gap, in every mode. Negative values and variables with an open scope are left out. They are of the whole file, not of the node. The line is not there when the file has none. When the engine cannot read them, the line says `not read` and why.
 
 ## How to read the output
 
@@ -221,11 +222,44 @@ no profile: "Text Link List", "Text Strong"
 - With `--platform`, every line has `apply`.
 - `--platform` also shows the discounted spaces that have no inset in the design. `--config` selects another file.
 
+## Review the built screen
+
+Take a PNG capture of the screen that you built, in an emulator, a simulator, a device or a browser. Then compare it with the node of the design:
+
+```console
+$ underpeel review design.fig 175:4454 screen.png
+1 region differs, 0.6% of pixels
+x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;2162:8659;2153:7980;2153:7955], List item [I175:4454;2162:8659;2153:7982;2153:7955]
+```
+
+- The first line is the summary. Each other line is a region: position and size in node pixels, then up to three layers under it.
+- `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
+- The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.
+- A status bar at the top moves everything down: cut it with `--crop-top`. Rows below the node are not compared, and a warning says so.
+- A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.
+- `--ignore <id>` leaves out a layer with data that changes. You can repeat it.
+- `--diff diff.png` writes an image with the differences. Without it, no image is written. It never writes over the capture or the `.fig` file.
+- `--strict` also reports lighter color differences, such as borders and dividers. It gives false alarms on a reduced capture or with another font.
+- `no differences found` is not proof. A second line says what the comparison can miss. Check the values with `underpeel measure`.
+- The output has 5 regions. `--limit N` shows up to 50. `--scale` sets the density when the capture was scaled down. `--json` prints the result as JSON.
+
+A capture of an Android device, of an emulator or of a simulator has the system bars. `--crop-top` and `--crop-bottom` cut them before the comparison. They count capture pixels, and the numbers depend on the device:
+
+```bash
+adb exec-out screencap -p > screen.png
+underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
+```
+
+The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without interlace.
+
 ## Limits
 
 - underpeel reads a saved copy. Save a new one when the design changes.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.
+- `review` can miss a 1 px shift, such as a gap of 25 where the design says 24.
+- `review` can miss a light border, divider or background. It ignores a color difference of up to 48 levels in 255, and up to 16 with `--strict`.
+- `review` cannot tell a wider window from a higher density. Capture at the width of the node.
 - Check that your company and the Figma terms allow you to read `.fig` files outside Figma.
 
 ## Update and uninstall

@@ -6,6 +6,7 @@ import { auditCommand } from './commands/audit.ts';
 import { findCommand } from './commands/find.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
+import { reviewCommand } from './commands/review.ts';
 
 type Input = Record<string, string | number | boolean>;
 
@@ -39,7 +40,7 @@ const TOOLS: Record<string, Tool> = {
     positionals: ['file', 'node'],
     properties: {
       ...TARGET,
-      all: { type: 'boolean', description: 'also plain padding, gaps and positions: set it before you write code' },
+      all: { type: 'boolean', description: 'every spacing: set before writing code' },
       platform: { ...STRING, description: 'profile in underpeel.json' },
       config: { ...STRING, description: 'path of underpeel.json' },
     },
@@ -49,7 +50,7 @@ const TOOLS: Record<string, Tool> = {
     command: auditCommand,
     description: 'Declared spacings off the underpeel.json scale, or all used.',
     positionals: ['file', 'node'],
-    properties: { ...TARGET, all: { type: 'boolean' }, config: { ...STRING, description: 'path of underpeel.json' } },
+    properties: { ...TARGET, all: { type: 'boolean' }, config: STRING },
     required: ['file', 'node'],
   },
   render: {
@@ -59,9 +60,22 @@ const TOOLS: Record<string, Tool> = {
     properties: { ...TARGET, out: { ...STRING, description: '.png, .jpg, .webp or .svg path' }, scale: { type: 'number' } },
     required: ['file', 'node', 'out'],
   },
+  review: {
+    command: reviewCommand,
+    description: 'Compare a PNG screenshot with a node. No difference is not proof: '
+      + 'it misses 1 px shifts, light borders and small color differences.',
+    positionals: ['file', 'node', 'capture'],
+    properties: {
+      ...TARGET, capture: STRING,
+      'crop-top': { type: 'integer', description: 'system bar px' }, 'crop-bottom': { type: 'integer' },
+      strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, comma separated' },
+      'full-page': { type: 'boolean' }, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING,
+    },
+    required: ['file', 'node', 'capture'],
+  },
 };
 
-const PATHS = new Set(['file', 'out', 'config']);
+const PATHS = new Set(['file', 'out', 'config', 'capture', 'diff']);
 
 /** `--name=value` keeps a value inside its option, and `--` ends the options. */
 function toArgs({ positionals }: Tool, input: Input): string[] {

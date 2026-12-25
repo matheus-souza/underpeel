@@ -137,3 +137,16 @@ test('past the limit, says how many rarer values are left out and how to see the
   assert.equal(lines(many, [], true).length, MAX_VALUES + 4);
   assert.equal(lines(many.slice(0, MAX_VALUES)).length, MAX_VALUES + 1);
 });
+
+test('free space inside the tolerance does not change the value and does not make a sum', () => {
+  const stroke = edge(24.5, { outer: 0, outerPadding: 0, toInset: { total: 24.5, padding: 24 } });
+  const short = pair(7.5, { gap: 8, fromInset: { total: -0.5, padding: 0 } });
+  const extra = pair(10.5, { gap: 10, fromInset: { total: 0.5, padding: 0 } });
+  const outer = edge(16.4, { outer: 16.4, outerPadding: 16 });
+  assert.deepEqual(lines([stroke, short, extra, outer]).slice(1), [
+    `8 ×1: ${AT}`,
+    `10 ×1: ${AT}`,
+    '16 ×1: Screen [1:1] top → List',
+    '24 ×1: Screen [1:1] top → List',
+  ]);
+});

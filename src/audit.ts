@@ -1,4 +1,4 @@
-import { isDeclared, type Spacing } from './measure.ts';
+import { codeValue, isDeclared, type Spacing } from './measure.ts';
 import { oneLine } from './text.ts';
 
 /** Kept here so that the audit does not depend on how measure.ts rounds. */
@@ -79,9 +79,13 @@ export interface Survey {
   skipped: number;
 }
 
-/** The parts that add up to a declared spacing, such as "16 + 12", or nothing when there is only one. */
+/**
+ * The parts that the design declares in a declared spacing, such as "16 + 12", or nothing when there is only one. The
+ * parts are the gap and the padding on each side. Paddings of nested layers on one side come as one part. Free space
+ * inside the tolerance is not a part.
+ */
 function sumOf(s: Spacing): string {
-  const parts = s.kind === 'pair' ? [s.fromInset.total, s.gap, s.toInset.total] : [s.outer, s.toInset.total];
+  const parts = s.kind === 'pair' ? [s.fromInset.padding, s.gap, s.toInset.padding] : [s.outerPadding, s.toInset.padding];
   const shown = parts.filter(n => Math.abs(n) >= 0.05);
   return shown.length > 1 ? shown.map(num).join(' + ') : '';
 }
@@ -91,7 +95,7 @@ export function survey(spacings: Spacing[]): Survey {
   const decisions = spacings.filter(isDeclared);
   const found = new Map<string, Map<string, Spacing[]>>();
   for (const s of decisions) {
-    const value = num(s.visual), sum = sumOf(s);
+    const value = num(codeValue(s)), sum = sumOf(s);
     const sums = found.get(value) ?? new Map<string, Spacing[]>();
     found.set(value, sums.set(sum, [...sums.get(sum) ?? [], s]));
   }
@@ -116,13 +120,21 @@ function valueLine({ value, count, sums, example }: Value): string {
   return `${num(value)}${only} ×${count}${mix}: ${oneLine(name)} [${id}] ${where(example)}`;
 }
 
-/** A summary line, the gap variables of the file, then one line per value. No value is judged. */
-export function formatValues(root: { id: string; name: string }, { values, checked, skipped }: Survey, variables: number[], all = false): string {
+const variableLines = (variables: number[] | string): string[] => {
+  if (typeof variables === 'string') return [`gap variables: not read (${variables})`];
+  return variables.length ? [`gap variables in this file: ${variables.map(num).join(', ')}`] : [];
+};
+
+/**
+ * A summary line, the gap variables of the file, then one line per value. No value is judged. `variables` is a text
+ * when they could not be read: the reason.
+ */
+export function formatValues(root: { id: string; name: string }, { values, checked, skipped }: Survey, variables: number[] | string, all = false): string {
   const shown = all ? values : values.slice(0, MAX_VALUES);
   const left = values.length - shown.length;
   return [
     `${rootName(root)}: no scale, ${values.length} values in ${checked} declared spacings${skippedPart(skipped)}`,
-    ...(variables.length ? [`gap variables in this file: ${variables.map(num).join(', ')}`] : []),
+    ...variableLines(variables),
     ...shown.map(valueLine),
     ...(left ? [`${left} rarer values left out (--all lists them)`] : []),
   ].join('\n');

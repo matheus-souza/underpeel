@@ -63,6 +63,21 @@ test('an underpeel.json without "scale" gives the same list', async () => {
   assert.deepEqual(json.variables, [8, 16, 24]);
 });
 
+test('when the variables cannot be read, the values stay and one line says why', async () => {
+  writeFileSync(join(dir, 'underpeel.json'), '{}');
+  const failing = join(dir, 'failing');
+  writeFileSync(failing, `#!/bin/sh\nif [ "$1" = variables ]; then printf 'out of memory\\n    at decode\\n' >&2; exit 1; fi\ncat '${dir}'/"$1".json\n`);
+  chmodSync(failing, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = failing;
+  try {
+    assert.equal((await audit()).out, LIST.replace('gap variables in this file: 8, 16, 24', 'gap variables: not read (out of memory)'));
+    const json = JSON.parse((await audit('--json')).out) as { values: unknown[]; variables: null; variablesError: string };
+    assert.deepEqual([json.values.length, json.variables, json.variablesError], [2, null, 'out of memory']);
+  } finally {
+    process.env['UNDERPEEL_ENGINE'] = engine;
+  }
+});
+
 test('with a scale, the output is as before, --all changes nothing and the variables are not read', async () => {
   writeFileSync(join(dir, 'underpeel.json'), '{"scale": [0, 4]}');
   const expected = { out: 'List [1:1]: 1 of 5 spacings off scale\nList [1:1] y 1:2 → 1:3: 8, scale 4', engine: 'nodes' };

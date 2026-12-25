@@ -6,12 +6,14 @@ import { initCommand } from './commands/init.ts';
 import { mcpCommand } from './commands/mcp.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
+import { reviewCommand } from './commands/review.ts';
 
 const COMMANDS: Record<string, Command> = {
   measure: measureCommand,
   audit: auditCommand,
   find: findCommand,
   render: renderCommand,
+  review: reviewCommand,
   mcp: mcpCommand,
   init: initCommand,
 };

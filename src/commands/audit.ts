@@ -4,6 +4,7 @@ import { UsageError, type Command } from '../command.ts';
 import { findConfig } from '../config.ts';
 import { readGapVariables, readNode } from '../engine.ts';
 import { measure } from '../measure.ts';
+import { oneLine } from '../text.ts';
 
 export const auditCommand: Command = {
   usage: ['audit <file.fig> <node> [--config FILE] [--all] [--json]   spacings off the scale in underpeel.json, or the values used'],
@@ -23,7 +24,10 @@ export const auditCommand: Command = {
     }
     const found = survey(measure(root));
     // After the node, never together: each read holds the whole file in memory.
-    const variables = await readGapVariables(file);
-    return values.json ? JSON.stringify({ ...found, variables }) : formatValues(root, found, variables, values.all);
+    // They only add to the list: when the read fails, the list still goes out.
+    const variables = await readGapVariables(file).catch((e: Error) => oneLine(e.message.split('\n')[0]!));
+    if (!values.json) return formatValues(root, found, variables, values.all);
+    const read = typeof variables === 'string' ? { variables: null, variablesError: variables } : { variables };
+    return JSON.stringify({ ...found, ...read });
   },
 };
