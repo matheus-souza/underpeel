@@ -77,6 +77,11 @@ test('--ignore leaves a layer out', async () => {
   await unchanged(review(moved, '--ignore', COLUMN));
 });
 
+test('--json without a region says what the comparison misses', async () => {
+  assert.match(JSON.parse((await review(same, '--json')).join('')).note, /^it can miss 1 px shifts/);
+  assert.equal(JSON.parse((await review(moved, '--json')).join('')).note, undefined);
+});
+
 test('--json returns the regions and the sizes', async () => {
   const reply = JSON.parse((await review(moved, '--json', '--limit', '1')).join('\n'));
   assert.deepEqual([reply.capture, reply.node, reply.scale], [{ width: 1200, height: 468 }, { width: 1200, height: 468 }, 1]);

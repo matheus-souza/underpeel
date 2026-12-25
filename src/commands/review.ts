@@ -71,6 +71,8 @@ async function sameFile(a: string, b: string): Promise<boolean> {
   return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
 }
 
+const blindSpot = (strict = false): string => `${strict ? STRICT_BLIND : BLIND}: check the values with underpeel measure`;
+
 /** A summary line and one line per region. The line about more regions says how to see them. */
 export function formatReview(comparison: Comparison, limit: number, crop: Crop, strict = false): string {
   const { scale, mismatch, total, regions, uncompared, diff, warnings } = comparison;
@@ -79,7 +81,7 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
   const count = total === 1 ? '1 region differs' : `${total} regions differ`;
   const summary = total === 0 ? 'no differences found' : `${count}, ${percent}% of pixels`;
   const lines = [summary + at, ...regions.map(formatRegion)];
-  if (total === 0) lines.push(`${strict ? STRICT_BLIND : BLIND}: check the values with underpeel measure`);
+  if (total === 0) lines.push(blindSpot(strict));
   if (uncompared?.below) lines.push(rowsBelow(uncompared.below, comparison, crop));
   if (uncompared?.missing) lines.push(`warning: the capture ends ${uncompared.missing} px before the node does`);
   lines.push(...warnings.map(w => `warning: ${oneLine(w)}`));
@@ -120,6 +122,7 @@ export const reviewCommand: Command = {
     await access(capture).catch(() => { throw new Error(`capture not found: ${capture}`); });
     const comparison = await withCrop(capture, crop, path =>
       compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], strict: values.strict, diff }));
-    return values.json ? JSON.stringify(comparison) : formatReview(comparison, limit, crop, values.strict);
+    if (values.json) return JSON.stringify(comparison.total ? comparison : { ...comparison, note: blindSpot(values.strict) });
+    return formatReview(comparison, limit, crop, values.strict);
   },
 };

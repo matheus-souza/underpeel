@@ -40,7 +40,7 @@ const TOOLS: Record<string, Tool> = {
     positionals: ['file', 'node'],
     properties: {
       ...TARGET,
-      all: { type: 'boolean', description: 'also plain padding, gaps and positions: set it before you write code' },
+      all: { type: 'boolean', description: 'every spacing: set it before you write code' },
       platform: { ...STRING, description: 'profile in underpeel.json' },
       config: { ...STRING, description: 'path of underpeel.json' },
     },
@@ -50,7 +50,7 @@ const TOOLS: Record<string, Tool> = {
     command: auditCommand,
     description: 'Declared spacings off the scale in underpeel.json.',
     positionals: ['file', 'node'],
-    properties: { ...TARGET, config: { ...STRING, description: 'path of underpeel.json' } },
+    properties: { ...TARGET, config: STRING },
     required: ['file', 'node'],
   },
   render: {
