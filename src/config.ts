@@ -23,14 +23,13 @@ async function read(path: string): Promise<string | null> {
   }
 }
 
-async function find(cwd: string): Promise<{ path: string; text: string }> {
+async function find(cwd: string): Promise<{ path: string; text: string } | null> {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     const path = join(dir, NAME);
     const text = await read(path);
     if (text !== null) return { path, text };
-    if (dir === dirname(dir)) break;
+    if (dir === dirname(dir)) return null;
   }
-  throw new Error(`no ${NAME} in this folder or above. Create one like {"scale": [0, 4, 8, 16, 24, 32]}`);
 }
 
 function object(value: unknown, field: string): [string, unknown][] {
@@ -66,9 +65,18 @@ function validate(value: unknown): Config {
   return value as Config;
 }
 
+type Loaded = { path: string; config: Config };
+
 /** Reads and validates `explicit`, or the nearest underpeel.json in `cwd` or above. */
-export async function loadConfig(explicit?: string, cwd = process.cwd()): Promise<{ path: string; config: Config }> {
-  let found: { path: string; text: string };
+export async function loadConfig(explicit?: string, cwd = process.cwd()): Promise<Loaded> {
+  const loaded = await findConfig(explicit, cwd);
+  if (!loaded) throw new Error(`no ${NAME} in this folder or above. Create one like {"scale": [0, 4, 8, 16, 24, 32]}`);
+  return loaded;
+}
+
+/** Like `loadConfig`, but null when no file was asked for and there is none. */
+export async function findConfig(explicit?: string, cwd = process.cwd()): Promise<Loaded | null> {
+  let found: { path: string; text: string } | null;
   if (explicit === undefined) {
     found = await find(cwd);
   } else {
@@ -77,6 +85,7 @@ export async function loadConfig(explicit?: string, cwd = process.cwd()): Promis
     if (text === null) throw new Error(`cannot read ${path}: no such file`);
     found = { path, text };
   }
+  if (!found) return null;
   try {
     return { path: found.path, config: validate(JSON.parse(found.text)) };
   } catch (error) {

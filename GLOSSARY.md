@@ -16,6 +16,8 @@
 - **Desconto**: recuo que o componente de um lado já tem no código. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
 - **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding, gap e posição. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
+- **Variável de gap**: variável numérica do `.fig` que o design limita a gap. O conjunto delas é a escala que o próprio design declara. No código: `variables`.
+- **Soma**: espaço declarado que junta duas ou mais partes, como `16 + 12`. No código: `sums`.
 - **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.
 - **Captura**: imagem PNG da tela pronta, que o `review` compara com o nó. No código: `capture`. _Evitar_: screenshot.
 - **Região**: área onde a captura difere do nó. No código: `region`.
