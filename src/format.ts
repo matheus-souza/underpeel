@@ -1,14 +1,18 @@
-import { hasInset, isComposed, outerFree, withApply, type Inset, type Unprofiled } from './measure.ts';
+import { codeValue, componentPadding, hasInset, isComposed, outerFree, withApply, type Inset, type Unprofiled } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import type { Applied, Result } from './profile.ts';
 import { oneLine, quote } from './text.ts';
 
 const num = (n: number): string => String(Math.round(n * 10) / 10 + 0);
 
-function inset(i: Inset, owner: string): string[] {
+/** `mark` tells the padding inside a component apart. A profile answers that, so its lines do not need it. */
+function inset(i: Inset, owner: string, mark: boolean): string[] {
   const free = i.total - i.padding;
+  const inside = mark ? i.component : undefined;
+  const frame = i.padding - (inside?.padding ?? 0);
   return [
-    ...(Math.abs(i.padding) >= 0.05 ? [`${num(i.padding)} padding in ${oneLine(owner)}`] : []),
+    ...(Math.abs(frame) >= 0.05 ? [`${num(frame)} padding in ${oneLine(owner)}`] : []),
+    ...(inside && inside.padding >= 0.05 ? [`${num(inside.padding)} padding in component ${oneLine(inside.name)}`] : []),
     ...(Math.abs(free) >= 0.05 ? [`${num(free)} free in ${oneLine(owner)}`] : []),
   ];
 }
@@ -24,23 +28,27 @@ export const isShown = (s: Line): boolean => isComposed(s) || isAdjusted(s);
 
 function applied(s: Line): string {
   if (s.discounts) return ` → ${s.conflict ? 'conflict' : 'apply'} ${num(s.apply)}`;
+  // The component in code can have its padding or not. Both numbers, so the agent does not calculate.
+  const inside = componentPadding(s);
+  if (inside >= 0.05) return ` → apply ${num(codeValue(s))}, ${num(codeValue(s) - inside)} between boxes`;
   const { apply } = withApply(s);
   return apply === undefined ? '' : ` → apply ${num(apply)}`;
 }
 
 function line(s: Line): string {
+  const mark = !s.discounts;
   if (s.kind === 'edge') {
     const free = outerFree(s);
     const parts = [
       ...(s.position === undefined ? [] : [`${num(s.position)} position`]),
       ...(Math.abs(s.outerPadding) >= 0.05 ? [`${num(s.outerPadding)} padding`] : []),
       ...(Math.abs(free) >= 0.05 ? [`${num(free)} free`] : []),
-      ...inset(s.toInset, s.to.name),
+      ...inset(s.toInset, s.to.name, mark),
     ];
     return `${s.side} → ${oneLine(s.to.name)}: ${num(s.visual)} = ${parts.join(' + ') || '0'}${applied(s)}`;
   }
   const gap = `${num(s.gap)} ${s.gapSource === 'declared' ? '' : `${s.gapSource} `}gap`;
-  const parts = [...inset(s.fromInset, s.from.name), gap, ...inset(s.toInset, s.to.name)];
+  const parts = [...inset(s.fromInset, s.from.name, mark), gap, ...inset(s.toInset, s.to.name, mark)];
   return `${s.axis} ${s.lines ? 'lines ' : ''}${oneLine(s.from.name)} → ${oneLine(s.to.name)}: ${num(s.visual)} = ${parts.join(' + ')}${applied(s)}`;
 }
 

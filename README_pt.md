@@ -177,7 +177,8 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 | `y`, `x` | Espaço entre vizinhos, vertical ou horizontal |
 | `top`, `right`, `bottom`, `left` | Espaço da borda de um contêiner até o conteúdo |
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
-| `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
+| `padding`, `padding in Title` | Padding que o design declara e que cabe na caixa, no contêiner ou dentro daquela camada |
+| `padding in component Button` | Padding dentro da caixa de um componente. O código desse componente pode já ter esse padding |
 | `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
 | `8 position` | Distância da borda até uma camada de posição absoluta. O design a declara. Essa camada tem uma linha própria |
 | `auto gap` | Um tamanho ou alinhamento, como space between, define este gap. Com `lines`, o arquivo pode não dizer o valor declarado |
@@ -185,6 +186,7 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
 | `→ apply 24` | O espaço a escrever no código: sem o espaço livre e sem o que os componentes já têm |
+| `→ apply 28, 16 between boxes` | O valor a escrever, e o valor quando o componente no código já tem o padding dele |
 | `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
 | `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
 | `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
@@ -193,6 +195,18 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 ## O que aplicar no código
 
 `apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível.
+
+Um padding declarado não passa da distância entre a caixa e o conteúdo. Um botão com tamanho fixo de 40 pode declarar 16 e mostrar o texto a 11: a linha diz 11. Quando o conteúdo sai da caixa, o padding é 0 e o resto é espaço `free` negativo.
+
+Uma linha com padding dentro de um componente termina com dois números:
+
+```console
+$ underpeel measure design.fig 280:19104
+Align=Stack [280:19104]
+  y Button → Button: 28 = 12 padding in component Button + 16 gap → apply 28, 16 between boxes
+```
+
+Escreva 16 quando o `Button` do seu código já tem os 12. Escreva 28 quando ele não tem. Só o componente mais externo de cada lado conta, e o padding fora da caixa dele é do quadro.
 
 Um componente do seu design system pode já ter um recuo no código. O perfil diz quanto, por plataforma, componente e lado. Ele fica no `underpeel.json`, e um lado ausente vale 0:
 
@@ -221,6 +235,13 @@ no profile: "Text Link List", "Text Strong"
 - O espaço `free` de um lado absorve primeiro o desconto dele. Sai só o resto do desconto.
 - Com `--platform`, toda linha tem `apply`.
 - `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
+
+## O texto tem caixa
+
+O underpeel mede a partir da caixa do texto, como o Figma. A altura de linha deixa espaço acima e abaixo das letras. O valor só fica certo quando o código tem a mesma altura de linha:
+
+- Compose: defina `lineHeight`. Defina `LineHeightStyle` com `Alignment.Center` e `Trim.None`, porque `LineHeightStyle.Default` corta a primeira e a última linha. Defina `includeFontPadding = false`, o padrão desde o Compose BOM 2024.01.01. Veja [Style paragraph](https://developer.android.com/develop/ui/compose/text/style-paragraph) e [LineHeightStyle](https://developer.android.com/reference/kotlin/androidx/compose/ui/text/style/LineHeightStyle).
+- Views: defina `android:includeFontPadding="false"`, porque o padrão é true. `android:lineHeight` e `setLineHeight` (API 28) definem a distância entre as linhas de base: confira a altura da view. Veja [TextView](https://developer.android.com/reference/android/widget/TextView).
 
 ## Revise a tela pronta
 

@@ -106,9 +106,11 @@ function distance(outer: Box, inner: Box, side: Side): number {
 /** The parts of a spacing must agree with the boxes and fields of the nodes, and `visual` must be their sum. */
 function edgeError(s: EdgeSpacing, container: DesignNode, child: DesignNode): string | undefined {
   const outer = distance(container.absoluteBoundingBox!, child.absoluteBoundingBox!, s.side);
-  const padding = hasLayout(container) && child.layoutPositioning !== 'ABSOLUTE' ? container[PADDING[s.side]] ?? 0 : 0;
+  const declared = hasLayout(container) && child.layoutPositioning !== 'ABSOLUTE' ? container[PADDING[s.side]] ?? 0 : 0;
+  // The measure keeps only the padding that fits between the two boxes.
+  const padding = Math.min(declared, Math.max(0, outer));
   if (!near(s.outer, outer)) return `${s.side} outer ${s.outer}, the boxes give ${outer}`;
-  if (!near(s.outerPadding, padding)) return `${s.side} outerPadding ${s.outerPadding}, the node declares ${padding}`;
+  if (!near(s.outerPadding, padding)) return `${s.side} outerPadding ${s.outerPadding}, the node declares ${declared} and ${padding} fits`;
   return near(s.visual, s.outer + s.toInset.total) ? undefined : `${s.side} visual ${s.visual} is not outer + inset`;
 }
 

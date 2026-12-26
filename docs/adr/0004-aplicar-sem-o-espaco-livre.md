@@ -4,13 +4,35 @@ O código reproduz o tamanho e o alinhamento que o design tem. Eles geram o espa
 
 `apply` é o valor que se escreve no código:
 
-1. A base é o espaço visual menos todas as partes `free`, dos filhos e da borda. É a soma de padding, gap e posição. A regra vale também para `free` negativo.
+1. A base é o espaço visual menos todas as partes `free`, dos filhos e da borda. É a soma de padding, gap e posição. A regra vale também para `free` negativo, que vem de conteúdo que sai da caixa.
 2. Um desconto de perfil ocupa primeiro o `free` positivo do próprio lado. Da base sai só `max(0, desconto − max(0, free))`.
 3. Com `--platform`, `apply` aparece em toda linha. Sem `--platform`, aparece só quando difere do espaço visual.
 
 Os descontos e o `free` não mudam o espaço visual nem as partes. O `audit` e a validação continuam com o espaço visual.
 
 Na borda, o `free` do contêiner sai da base, mas não absorve o desconto. O recuo que o componente tem no código fica dentro da caixa do filho. O espaço livre do contêiner fica fora dessa caixa.
+
+## Padding que não cabe na caixa
+
+O padding declarado não passa da distância entre a caixa e a caixa seguinte. Um botão de 40 com 16 de padding e texto a 11 da borda tem 11 de padding. Sem essa regra, o `free` negativo volta para `apply`, e o valor escrito estraga a tela.
+
+- A regra vale em cada nível, no filho e na borda do contêiner.
+- Uma diferença de até 0,5 px é ruído das caixas: o valor declarado fica.
+- Quando o conteúdo sai da caixa, o padding é 0 e a sobra negativa continua `free`.
+- O `audit` não julga essa linha, porque o tamanho da caixa define o espaço.
+- Nesse lado, o desconto de perfil tira no máximo o padding que cabe.
+
+## Parte de componente
+
+Sem perfil, o underpeel não sabe se o componente no código já tem o padding do design. A linha mostra os dois valores:
+
+`28 = 12 padding in component Button + 16 gap → apply 28, 16 between boxes`
+
+- A parte de componente é o padding dentro da caixa do componente mais externo daquele lado.
+- `between boxes` é `apply` menos a parte de componente.
+- O `free` não é marcado, porque nunca entra no valor escrito.
+- Entre camadas à mesma distância, com o mesmo padding e recuo, vale a de menor parte de componente.
+- Com `--platform`, a linha não tem a marca: o perfil responde.
 
 ## Filho de posição absoluta na borda
 
@@ -28,6 +50,7 @@ Entre filhos à mesma distância, vale o de maior padding e, depois, o de maior 
 
 ## Alternativas
 
+- **`→ apply 16 with its box, 28 without`**: o primeiro número depois de `apply` muda de sentido conforme o código. Com dois componentes na linha, "its" é ambíguo.
 - **A skill manda o agente subtrair o `free`**: cada leitor refaz a conta, e o perfil pode tirar o mesmo espaço duas vezes.
 - **Tirar o desconto inteiro depois do `free`**: uma caixa de ícone maior que o desenho perde o espaço duas vezes. Em `12 = 8 gap + 4 free in Icon`, com `right: 4`, o resultado é 4 em vez de 8.
 
