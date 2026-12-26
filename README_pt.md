@@ -67,6 +67,7 @@ Em outro agente, coloque isto nas instruções do seu projeto:
 ```markdown
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
 Write the `apply` value of a line in code. Without one, write the first number.
+Reproduce the box of each component, by its padding or its size.
 ```
 
 ## MCP
@@ -186,7 +187,8 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
 | `→ apply 24` | O espaço a escrever no código: sem o espaço livre e sem o que os componentes já têm |
-| `→ apply 28, 16 between boxes` | O valor a escrever, e o valor quando o componente no código já tem o padding dele |
+| `→ apply 16 between boxes` | O valor a escrever entre as caixas de componente que o seu código reproduz |
+| `28 without them` | O valor para um código sem essa caixa, nem o padding nem o tamanho |
 | `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
 | `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
 | `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
@@ -194,7 +196,7 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 
 ## O que aplicar no código
 
-`apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível.
+`apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível, ou quando há padding dentro de um componente.
 
 Um padding declarado não passa da distância entre a caixa e o conteúdo. Um botão com tamanho fixo de 40 pode declarar 16 e mostrar o texto a 11: a linha diz 11. Quando o conteúdo sai da caixa, o padding é 0 e o resto é espaço `free` negativo.
 
@@ -203,10 +205,12 @@ Uma linha com padding dentro de um componente termina com dois números:
 ```console
 $ underpeel measure design.fig 280:19104
 Align=Stack [280:19104]
-  y Button → Button: 28 = 12 padding in component Button + 16 gap → apply 28, 16 between boxes
+  y Button → Button: 28 = 12 padding in component Button + 16 gap → apply 16 between boxes, 28 without them
 ```
 
-Escreva 16 quando o `Button` do seu código já tem os 12. Escreva 28 quando ele não tem. Só o componente mais externo de cada lado conta, e o padding fora da caixa dele é do quadro.
+Reproduza a caixa do `Button`, pelo padding ou pelo tamanho, e escreva 16. Escreva 28 só em um código sem essa caixa. Quando o tamanho da caixa define o recuo, como em um botão de tamanho fixo, a linha tem só o valor entre as caixas. Só o componente mais externo de cada lado conta, e o padding fora da caixa dele é do quadro.
+
+Com `--json` e sem plataforma, `apply` é o valor entre as caixas, e `applyWithoutBoxes` é o outro.
 
 Um componente do seu design system pode já ter um recuo no código. O perfil diz quanto, por plataforma, componente e lado. Ele fica no `underpeel.json`, e um lado ausente vale 0:
 

@@ -45,7 +45,7 @@ test('rule 1: a padding that does not fit in the box is only the real distance',
   const spacing = pair(measure(days()));
   assert.equal(spacing.visual, 23);
   assert.deepEqual([spacing.fromInset.padding, spacing.fromInset.total], [11, 11]);
-  assert.equal(withApply(spacing).apply, undefined);
+  assert.deepEqual([spacing.visual, withApply(spacing).apply], [23, 1]);
 });
 
 test('rule 1: content that leaves the box has a padding of 0 and keeps the negative free space', () => {
@@ -93,10 +93,10 @@ test('rule 2: padding outside the box of the outermost component belongs to the 
   const inner = node('Chip', [8, 8, 56, 32], { layoutMode: 'VERTICAL', ...padding(4), component: 'Chip', children: [text('T', [12, 12, 48, 24])] });
   const wrapper = node('Wrapper', [0, 0, 72, 48], { layoutMode: 'VERTICAL', ...padding(8), children: [inner] });
   const root = row([wrapper, text('Next', [88, 0, 30, 16])], 16);
-  assert.match(out(root), /x Wrapper → Next: 28 = 8 padding in Wrapper \+ 4 padding in component Chip \+ 16 gap → apply 28, 24 between boxes$/m);
+  assert.match(out(root), /x Wrapper → Next: 28 = 8 padding in Wrapper \+ 4 padding in component Chip \+ 16 gap → apply 24 between boxes, 28 without them$/m);
   // The outermost component holds all that is inside it.
   wrapper.component = 'Card';
-  assert.match(out(root), /x Wrapper → Next: 28 = 12 padding in component Wrapper \+ 16 gap → apply 28, 16 between boxes$/m);
+  assert.match(out(root), /x Wrapper → Next: 28 = 12 padding in component Wrapper \+ 16 gap → apply 16 between boxes, 28 without them$/m);
 });
 
 test('rule 2: a component without padding is not marked, and its free space stays as it was', () => {
@@ -108,9 +108,43 @@ test('rule 2: a component without padding is not marked, and its free space stay
   assert.ok(!('component' in pair(measure(root)).fromInset));
 });
 
-test('rule 3: a line with component padding has apply and the space between the boxes', () => {
-  assert.match(out(stack()), /28 = 12 padding in component Button \+ 16 gap → apply 28, 16 between boxes$/m);
-  assert.match(out(days()), /23 = 11 padding in component Day \+ 1 gap \+ 11 padding in component Day → apply 23, 1 between boxes$/m);
+test('rule 3: a line with component padding recommends the value between the boxes', () => {
+  assert.match(out(stack()), /28 = 12 padding in component Button \+ 16 gap → apply 16 between boxes, 28 without them$/m);
+});
+
+test('rule 3: when the size of a box sets the inset, the line has only the value between the boxes', () => {
+  // The declared padding does not fit.
+  assert.match(out(days()), /23 = 11 padding in component Day \+ 1 gap \+ 11 padding in component Day → apply 1 between boxes$/m);
+  // The box has more size than its padding and content need.
+  const wide = node('Tab', [0, 0, 100, 40], { layoutMode: 'HORIZONTAL', ...padding(8), component: 'Tab', children: [text('T', [8, 8, 60, 24])] });
+  const root = row([wide, text('Next', [116, 8, 30, 24])], 16);
+  assert.match(out(root), /x Tab → Next: 48 = 8 padding in component Tab \+ 24 free in Tab \+ 16 gap → apply 16 between boxes$/m);
+  // The size of a component on the other side counts too, even without padding.
+  const icon = node('Icon', [116, 0, 24, 24], { component: 'Icon', children: [node('V', [120, 4, 16, 16], { type: 'VECTOR' })] });
+  assert.match(out(row([button('Button', 0), icon], 16)), /x Button → Icon: .* → apply 16 between boxes$/m);
+});
+
+test('a position next to component padding recommends the offset of the box', () => {
+  const close = node('Close', [160, 8, 32, 32], {
+    layoutPositioning: 'ABSOLUTE', component: 'Close', layoutMode: 'VERTICAL', ...padding(8), children: [node('V', [168, 21, 16, 16], { type: 'VECTOR' })],
+  });
+  const root = node('Card', [0, 0, 200, 100], { layoutMode: 'VERTICAL', paddingTop: 32, fills: [{ opacity: 1 }], children: [text('T', [0, 32, 200, 20]), close] });
+  assert.match(out(root), /top → Close: 21 = 8 position \+ 8 padding in component Close \+ 5 free in Close → apply 8 between boxes$/m);
+});
+
+test('without a platform, apply in the data is the recommended value', () => {
+  const data = (root: DesignNode) => withApply(pair(measure(root)));
+  assert.deepEqual([data(stack()).apply, data(stack()).applyWithoutBoxes], [16, 28]);
+  assert.deepEqual([data(days()).apply, data(days()).applyWithoutBoxes], [1, undefined]);
+});
+
+test('a squeezed frame does not limit the discount of an intact component inside it', () => {
+  const chip = node('Chip', [0, 0, 100, 24], { layoutMode: 'VERTICAL', paddingBottom: 4, component: 'Chip', children: [text('T', [0, 0, 100, 20])] });
+  // The wrapper declares 8, and 6 fit.
+  const wrapper = node('Wrapper', [0, 0, 100, 30], { layoutMode: 'VERTICAL', paddingBottom: 8, children: [chip] });
+  const root = node('List', [0, 0, 100, 54], { layoutMode: 'VERTICAL', itemSpacing: 4, children: [wrapper, text('Next', [0, 34, 100, 20])] });
+  const spacing = applied(root, { Chip: { bottom: 20 } }).find(s => s.kind === 'pair')!;
+  assert.deepEqual([spacing.apply, spacing.conflict], [-6, true]);
 });
 
 test('rule 4: with a platform, the format does not change', () => {

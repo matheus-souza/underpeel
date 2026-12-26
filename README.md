@@ -67,6 +67,7 @@ For another agent, add this to the instructions of your project:
 ```markdown
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
 Write the `apply` value of a line in code. Without one, write the first number.
+Reproduce the box of each component, by its padding or its size.
 ```
 
 ## MCP
@@ -186,7 +187,8 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 | `lines` | Space between two lines of a container that wraps |
 | `×3` | The same result in three places, listed once |
 | `→ apply 24` | The space to write in code: without the free space and what the components already have |
-| `→ apply 28, 16 between boxes` | The value to write, and the value when the component in code already has its padding |
+| `→ apply 16 between boxes` | The value to write between the boxes of components that your code reproduces |
+| `28 without them` | The value for code that has no such box, neither its padding nor its size |
 | `→ conflict -4` | The components already take more space than the design |
 | `no profile: ...` | Components without a profile. They get no discount |
 | `unidentified components: ...` | Layers that are components, but the file does not say which |
@@ -194,7 +196,7 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 
 ## What to apply in code
 
-`apply` is the padding, the gap and the position, without the `free` space. Reproduce the size or the alignment that the design has: it makes that space again. Without `--platform`, `apply` shows only when it differs from the visible space.
+`apply` is the padding, the gap and the position, without the `free` space. Reproduce the size or the alignment that the design has: it makes that space again. Without `--platform`, `apply` shows only when it differs from the visible space, or when there is padding inside a component.
 
 A declared padding never passes the distance from the box to the content. A button with a fixed size of 40 can declare 16 and show its text at 11: the line says 11. When the content leaves the box, the padding is 0 and the rest is negative `free` space.
 
@@ -203,10 +205,12 @@ A line with padding inside a component ends with two numbers:
 ```console
 $ underpeel measure design.fig 280:19104
 Align=Stack [280:19104]
-  y Button → Button: 28 = 12 padding in component Button + 16 gap → apply 28, 16 between boxes
+  y Button → Button: 28 = 12 padding in component Button + 16 gap → apply 16 between boxes, 28 without them
 ```
 
-Write 16 when `Button` in your code already has the 12. Write 28 when it does not. Only the outermost component on each side counts, and padding outside its box belongs to the frame.
+Reproduce the box of `Button`, by its padding or its size, and write 16. Write 28 only in code that has no such box. When the size of the box sets the inset, as in a button with a fixed size, the line has only the value between the boxes. Only the outermost component on each side counts, and padding outside its box belongs to the frame.
+
+With `--json` and no platform, `apply` is the value between the boxes, and `applyWithoutBoxes` is the other one.
 
 A component of your design system can have an inset in code already. A profile says how much, by platform, component and side. It goes in `underpeel.json`, and a missing side is 0:
 

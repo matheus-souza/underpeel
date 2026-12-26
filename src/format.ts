@@ -1,4 +1,4 @@
-import { codeValue, componentPadding, hasInset, isComposed, outerFree, withApply, type Inset, type Unprofiled } from './measure.ts';
+import { componentPadding, hasInset, isComposed, outerFree, withApply, type Inset, type Unprofiled } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import type { Applied, Result } from './profile.ts';
 import { oneLine, quote } from './text.ts';
@@ -28,11 +28,12 @@ export const isShown = (s: Line): boolean => isComposed(s) || isAdjusted(s);
 
 function applied(s: Line): string {
   if (s.discounts) return ` → ${s.conflict ? 'conflict' : 'apply'} ${num(s.apply)}`;
-  // The component in code can have its padding or not. Both numbers, so the agent does not calculate.
-  const inside = componentPadding(s);
-  if (inside >= 0.05) return ` → apply ${num(codeValue(s))}, ${num(codeValue(s) - inside)} between boxes`;
-  const { apply } = withApply(s);
-  return apply === undefined ? '' : ` → apply ${num(apply)}`;
+  const { apply, applyWithoutBoxes } = withApply(s);
+  if (apply === undefined) return '';
+  if (componentPadding(s) < 0.05) return ` → apply ${num(apply)}`;
+  // Code without the box of the component, neither its padding nor its size, needs the other number.
+  const without = applyWithoutBoxes === undefined ? '' : `, ${num(applyWithoutBoxes)} without them`;
+  return ` → apply ${num(apply)} between boxes${without}`;
 }
 
 function line(s: Line): string {

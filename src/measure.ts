@@ -14,6 +14,8 @@ export interface Inset {
   component?: { name: string; padding: number };
   /** Set when a declared padding does not fit: the size of a box sets the distance, not the padding. */
   squeezed?: true;
+  /** Set when the box of the component on this side is not just its padding around the content: its size counts. */
+  sized?: true;
 }
 
 export interface PairSpacing {
@@ -57,14 +59,22 @@ export interface EdgeSpacing {
 
 export type Spacing = PairSpacing | EdgeSpacing;
 
-/** A spacing without a profile. It can have `apply`, but never the fields that only a profile gives. */
-export type Unprofiled = Spacing & { apply?: number; discounts?: never; conflict?: never };
+/**
+ * A spacing without a profile. It can have `apply`, but never the fields that only a profile gives. With padding
+ * inside a component, `apply` goes between the boxes, and `applyWithoutBoxes` is for code that has no such box.
+ */
+export type Unprofiled = Spacing & { apply?: number; applyWithoutBoxes?: number; discounts?: never; conflict?: never };
 
 /** The part of `outer` that the design does not declare. */
 export const outerFree = (s: EdgeSpacing): number => s.outer - s.outerPadding - (s.position ?? 0);
 
 /** A component on the way to a painted node. `name` is null when the file does not identify it. */
-export interface Step { name: string | null; layer: string }
+export interface Step {
+  name: string | null;
+  layer: string;
+  /** Set when the box of this component is squeezed on the side: the padding that fits, the most a discount takes. */
+  limit?: number;
+}
 /**
  * One side of a spacing that touches a child. Each path has the components from that child to a first painted
  * node, from the outside in. There is more than one path when several nodes are equally close.
@@ -215,8 +225,11 @@ class Measurer {
       // A component holds all that is inside its box, so it replaces the components inside it.
       const component = n.component === undefined ? first.inset.component
         : padding > 0 ? { name: n.name, padding } : undefined;
+      const total = first.outer + first.inset.total;
+      const sized = n.component === undefined ? first.inset.sized : Math.abs(total - padding) > TOLERANCE;
       result[side] = {
-        total: first.outer + first.inset.total, padding,
+        total, padding,
+        ...(sized ? { sized: true as const } : {}),
         ...(component ? { component } : {}),
         ...(own.squeezed || first.inset.squeezed ? { squeezed: true as const } : {}),
       };
@@ -261,7 +274,12 @@ class Measurer {
     const known = this.known.get(n)?.get(key);
     if (known) return known;
     const inner = isPainted(n) ? [[]] : this.pathsInside(n, side, slack);
-    const result = n.component === undefined ? inner : inner.map(path => [{ name: n.component!, layer: n.name }, ...path]);
+    let result = inner;
+    if (n.component !== undefined) {
+      const inset = this.insets(n)?.[side];
+      const step = { name: n.component, layer: n.name, ...(inset?.squeezed ? { limit: round(inset.padding) } : {}) };
+      result = inner.map(path => [step, ...path]);
+    }
     this.known.set(n, (this.known.get(n) ?? new Map()).set(key, result));
     return result;
   }
@@ -421,25 +439,34 @@ const insetsOf = (s: Spacing): Inset[] => s.kind === 'pair' ? [s.fromInset, s.to
 export const componentPadding = (s: Spacing): number =>
   insetsOf(s).reduce((sum, i) => sum + (i.component?.padding ?? 0), 0);
 
+/** True when padding alone does not make the boxes next to a spacing: the code needs their size too. */
+const needsSize = (s: Spacing): boolean => insetsOf(s).some(i => i.sized || i.squeezed);
+
 /**
  * The number to write in code: the padding, the gap and the position, without the free space. The code keeps the sizes and the
  * alignment of the design, so they make that space again. A discount is what the component of one side already has in
- * code. Its free space absorbs the discount first. The free space of the container is outside the component. On a
- * side whose padding does not fit, the discount takes no more than the padding that fits.
+ * code. Its free space absorbs the discount first. The free space of the container is outside the component. A
+ * `limit` is set when the box of that component is squeezed: the discount takes no more than it.
  */
-export function codeValue(s: Spacing, discounts: { side: Side; value: number }[] = []): number {
+export function codeValue(s: Spacing, discounts: { side: Side; value: number; limit?: number }[] = []): number {
   const free = insetsOf(s).reduce((sum, i) => sum + freeOf(i), s.kind === 'edge' ? outerFree(s) : 0);
   const taken = discounts.reduce((sum, d) => {
-    const inset = insetOn(s, d.side);
-    const rest = Math.max(0, d.value - Math.max(0, freeOf(inset)));
-    return sum + (inset.squeezed ? Math.min(rest, inset.padding) : rest);
+    const rest = Math.max(0, d.value - Math.max(0, freeOf(insetOn(s, d.side))));
+    return sum + Math.min(rest, d.limit ?? rest);
   }, 0);
   return round(s.visual - free - taken);
 }
 
-/** Without a platform, `apply` is news only when it prints as a number other than the visual spacing. */
+/**
+ * Without a platform, `apply` is news when it prints as a number other than the visual spacing, or when there is padding
+ * inside a component. Then the value between the boxes is right for any code that reproduces them, by padding or size.
+ */
 export function withApply(s: Spacing): Unprofiled {
   const apply = codeValue(s);
+  const inside = componentPadding(s);
+  if (inside >= 0.05) {
+    return { ...s, apply: round(apply - inside), ...(needsSize(s) ? {} : { applyWithoutBoxes: apply }) };
+  }
   return Math.round(apply * 10) === Math.round(s.visual * 10) ? s : { ...s, apply };
 }
 

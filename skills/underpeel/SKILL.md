@@ -26,7 +26,7 @@ x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 
 - `134` is the space that a person sees. The parts after `=` explain it.
 - Write the `apply` value in code. A line without `apply`: write the first number.
-- `12 padding in component Button`: that padding is inside the box of a component. The line ends with `apply 28, 16 between boxes`. If your component in code already has the padding, write 16. If not, write 28.
+- `apply 16 between boxes, 28 without them`, after a `padding in component` part: reproduce the box of the component, by padding or size, and write 16. Write 28 only in code that has no such box. Without `without them`, the size of the box counts: write the value and set that size.
 - Reproduce the sizes and the alignment of the design. They make the `free` space again, so it is never in the value.
 - Write the value once, as spacing of the container. Do not repeat a part of it on a child.
 - `8 position` is the offset of a layer that is placed by position, such as a close button. Write `apply` as its offset from that edge. It does not move the content of the container.
@@ -45,7 +45,7 @@ x Title → Text Link List: 134 = 118 free in Title + 16 gap → apply 16
 
 ## Text
 
-The measure starts at the box of the text, as in Figma. It is right only with the line height of the design. Compose: set `lineHeight`, `LineHeightStyle` with `Alignment.Center` and `Trim.None` (the default trims), and `includeFontPadding = false`. Views: set `android:lineHeight` (API 28) and `android:includeFontPadding="false"`.
+The measure starts at the box of the text, as in Figma. It is right only with the line height of the design. Compose: set `lineHeight`, `LineHeightStyle` with `Alignment.Center` and `Trim.None` (the default trims), and `includeFontPadding = false`. Views: set `android:lineHeight` (API 28) and `android:includeFontPadding="false"`, then check the height of the view.
 
 ## After you implement
 

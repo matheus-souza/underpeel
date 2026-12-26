@@ -67,16 +67,22 @@ test('a space measured from box to box is the apply value of a line with free sp
   const spacing = await find('524:583', ['x', 'I524:583;515:5545', 'I524:583;515:5546']);
   assert.ok(spacing.kind === 'pair');
   // The person wrote 6, from box to box. A person sees 8: 2 of free space in the icon and 6 of gap.
-  assert.deepEqual([spacing.visual, spacing.fromInset, spacing.gap, spacing.apply], [8, { total: 2, padding: 0 }, 6, 6]);
+  assert.deepEqual([spacing.visual, spacing.fromInset, spacing.gap, spacing.apply], [8, { total: 2, padding: 0, sized: true }, 6, 6]);
 });
 
 test('a padding that does not fit in the box of a button does not inflate the value', async () => {
   assert.match(await cli('4333:9314'),
-    /x Calendar Button → Calendar Button: 23 = 11 padding in component Calendar Button \+ 1 gap \+ 11 padding in component Calendar Button → apply 23, 1 between boxes ×3$/m);
+    /x Calendar Button → Calendar Button: 23 = 11 padding in component Calendar Button \+ 1 gap \+ 11 padding in component Calendar Button → apply 1 between boxes ×3$/m);
 });
 
 test('padding inside a component is marked, with the space between the boxes', async () => {
-  assert.match(await cli('280:19104'), /y Button → Button: 28 = 12 padding in component Button \+ 16 gap → apply 28, 16 between boxes$/m);
+  assert.match(await cli('280:19104'), /y Button → Button: 28 = 12 padding in component Button \+ 16 gap → apply 16 between boxes, 28 without them$/m);
   assert.match(await cli('9762:901'),
-    /x Pagination Page → Pagination Gap: 36 = 12 padding in component Pagination Page \+ 8 gap \+ 16 padding in component Pagination Gap → apply 36, 8 between boxes$/m);
+    /x Pagination Page → Pagination Gap: 36 = 12 padding in component Pagination Page \+ 8 gap \+ 16 padding in component Pagination Gap → apply 8 between boxes, 36 without them$/m);
+});
+
+test('--json without a platform gives the recommended value and the value without the boxes', async () => {
+  const data = JSON.parse(await cli('280:19104', '--json')) as { visual: number; apply?: number; applyWithoutBoxes?: number }[];
+  const spacing = data.find(s => s.visual === 28);
+  assert.deepEqual([spacing?.apply, spacing?.applyWithoutBoxes], [16, 28]);
 });

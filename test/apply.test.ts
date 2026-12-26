@@ -97,7 +97,7 @@ test('rule 3: without a platform, apply shows only when it differs from the visu
   const frames = padded();
   delete frames.children![0]!.component;
   assert.match(formatText(frames, measure(frames)), /28 = 16 padding in Title \+ 12 gap$/m);
-  assert.ok(!('apply' in withApply(pair(measure(padded())))));
+  assert.ok(!('apply' in withApply(pair(measure(frames)))));
 });
 
 test('rule 3: with a platform, apply is in every line', () => {
@@ -137,10 +137,11 @@ test('an absolute child closer to the edge does not hide the padding of the flow
   assert.equal(rest.length, 0);
   assert.deepEqual([flow?.to.name, flow?.visual, flow?.outerPadding, flow?.position], ['Text', 32, 32, undefined]);
   assert.deepEqual([absolute?.to.name, absolute?.visual, absolute?.position, absolute?.outerPadding], ['Close', 21, 8, 0]);
-  assert.equal(withApply(absolute!).apply, 16);
+  // The offset of the box of the button.
+  assert.equal(withApply(absolute!).apply, 8);
   const out = formatText(root, measure(root), true);
   assert.match(out, /top → Text: 32 = 32 padding$/m);
-  assert.match(out, /top → Close: 21 = 8 position \+ 8 padding in component Close \+ 5 free in Close → apply 16, 8 between boxes$/m);
+  assert.match(out, /top → Close: 21 = 8 position \+ 8 padding in component Close \+ 5 free in Close → apply 8 between boxes$/m);
 });
 
 test('an absolute child farther than the flow has no line, and without flow it has one', () => {
