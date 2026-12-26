@@ -36,6 +36,8 @@ const MIN_TEXT_SCORE = 0.8;
 const TEXT_REACH = 4;
 /** Part of the height of the ink of a text that the ink in the capture can differ: more than that is other content. */
 const TEXT_HEIGHT = 0.35;
+/** Node px that an estimate can be wrong by. */
+const ESTIMATE_ERROR = 2;
 /** A second place with a score this close to the best one makes the fit ambiguous. */
 const RIVAL = 0.05;
 /** Largest difference of the mean level between the drawing and its fit. */
@@ -45,6 +47,14 @@ const CANDIDATES = 8;
 /** A coarse place this far below the best one is not worth a look at full size. */
 const COARSE_GAP = 0.3;
 const COARSE_PIXELS = 1500;
+/** Node px from every prediction above which a place needs another layer that agrees with it. */
+const JUMP = 16;
+/** Node px along which a drawing must not fit its own design: otherwise it says nothing about the axis. */
+const SLIDES = [2, 4];
+/** Part of the length of a side along which its edge must show: rounded corners take the rest. */
+const EDGE = 0.6;
+/** Scores this close are the same fit. */
+const TIE = 1e-6;
 
 interface Rect { x: number; y: number; width: number; height: number }
 /** A drawing in capture px, ready to correlate. */
@@ -89,13 +99,50 @@ function inkOf(image: Gray, area: Rect): Rect | undefined {
   return clip(image, area.x + left - MARGIN, area.y + top - MARGIN, area.x + right + 1 + MARGIN, area.y + bottom + 1 + MARGIN);
 }
 
-/** The part of the design that stands for an anchor, in capture px. */
-function areaOf(design: Gray, { box, side }: Anchor, scale: number): Rect {
-  let { x, y, width, height } = box;
+/** The band of one side of a box, or the whole box. */
+export function bandOf({ x, y, width, height }: Box, side?: Side): Box {
   if (side === 'top') height = Math.min(height, BAND);
   if (side === 'left') width = Math.min(width, BAND);
   if (side === 'bottom') [y, height] = [y + height - Math.min(height, BAND), Math.min(height, BAND)];
   if (side === 'right') [x, width] = [x + width - Math.min(width, BAND), Math.min(width, BAND)];
+  return { x, y, width, height };
+}
+
+/**
+ * True when the design draws the side of a box: along most of it, what is there differs from what is just outside
+ * in the same direction. Without a visible edge, the band shows what is behind or inside the box, and that does not
+ * move with the side.
+ */
+function hasEdge(design: Gray, box: Box, side: Side, scale: number): boolean {
+  const across = side === 'top' || side === 'bottom';
+  const outward = side === 'top' || side === 'left' ? -1 : 1;
+  const at = Math.round((side === 'top' ? box.y : side === 'left' ? box.x : side === 'bottom' ? box.y + box.height : box.x + box.width) * scale);
+  const from = Math.round((across ? box.x : box.y) * scale), to = Math.round((across ? box.x + box.width : box.y + box.height) * scale);
+  const [length, depth] = across ? [design.width, design.height] : [design.height, design.width];
+  // Nothing is outside a side on the border of the image.
+  if (at <= 0 || at >= depth) return false;
+  const reach = Math.max(2, Math.round(1.5 * scale));
+  const value = (along: number, step: number): number => {
+    const inside = Math.min(depth - 1, Math.max(0, step));
+    return design.data[across ? inside * design.width + along : along * design.width + inside]!;
+  };
+  let darker = 0, lighter = 0, total = 0;
+  for (let along = Math.max(0, from); along < Math.min(length, to); along++, total++) {
+    const outside = value(along, at + outward * reach);
+    let change = 0;
+    for (let step = at - reach + 1; step < at + reach; step++) {
+      const difference = value(along, step) - outside;
+      if (Math.abs(difference) > Math.abs(change)) change = difference;
+    }
+    if (change < -INK) darker++;
+    if (change > INK) lighter++;
+  }
+  return Math.max(darker, lighter) > total * EDGE;
+}
+
+/** The part of the design that stands for an anchor, in capture px. */
+function areaOf(design: Gray, { box, side }: Anchor, scale: number): Rect {
+  const { x, y, width, height } = bandOf(box, side);
   return clip(design, Math.round(x * scale) - MARGIN, Math.round(y * scale) - MARGIN,
     Math.round((x + width) * scale) + MARGIN, Math.round((y + height) * scale) + MARGIN);
 }
@@ -109,7 +156,7 @@ function templateOf(image: Gray, rect: Rect): Template | undefined {
 }
 
 /** A smaller image: each pixel is the mean of a square of `factor` pixels. */
-function shrink(image: Gray, factor: number): Gray {
+export function shrink(image: Gray, factor: number): Gray {
   const width = Math.floor(image.width / factor), height = Math.floor(image.height / factor);
   const data = new Uint8Array(width * height);
   const area = factor * factor;
@@ -161,12 +208,17 @@ function correlate({ image, sum, square }: Integral, t: Template, x: number, y: 
 
 interface Level { capture: Integral; design: Gray }
 
+/** Capture px from a place to the nearest of the offsets. */
+const away = (p: { dx: number; dy: number }, offsets: [number, number][]): number =>
+  Math.min(...offsets.map(([dx, dy]) => Math.hypot(p.dx - dx, p.dy - dy)));
+
 /** A search of one template around predicted offsets, coarse first. */
 class Search {
   private readonly levels = new Map<number, Level>();
   private readonly design: Gray;
   private readonly capture: Gray;
   private readonly scale: number;
+  private own?: Integral;
 
   constructor(design: Gray, capture: Gray, scale: number) {
     this.design = design;
@@ -188,6 +240,20 @@ class Search {
   private factor({ width, height }: Rect): number {
     const wanted = Math.ceil(Math.sqrt(width * height / COARSE_PIXELS));
     return Math.max(1, Math.min(wanted, Math.floor(2 * this.scale), Math.floor(Math.min(width, height) / 6)));
+  }
+
+  /**
+   * True when the drawing also fits the design itself moved along the axis, as a flat side or a plain rule does:
+   * any place along it is as good as another.
+   */
+  slides(template: Template, axis: 'x' | 'y'): boolean {
+    this.own ??= integral(this.design);
+    const { rect } = template;
+    return SLIDES.flatMap(d => [d, -d]).some(d => {
+      const x = rect.x + (axis === 'x' ? Math.round(d * this.scale) : 0), y = rect.y + (axis === 'y' ? Math.round(d * this.scale) : 0);
+      return x >= 0 && y >= 0 && x + rect.width <= this.design.width && y + rect.height <= this.design.height
+        && correlate(this.own!, template, x, y) >= MIN_SCORE;
+    });
   }
 
   /** Every place that fits within reach of the predictions, the best first. */
@@ -216,15 +282,15 @@ class Search {
       }
     }
     const peaks: Place[] = [];
-    for (const place of good.sort((a, b) => b.score - a.score)) {
+    for (const place of good.sort((a, b) => b.score - a.score || away(a, predictions) - away(b, predictions))) {
       if (peaks.length >= CANDIDATES || (peaks.length && place.score < peaks[0]!.score - COARSE_GAP)) break;
       if (!peaks.some(p => Math.abs(p.dx - place.dx) <= 2 * factor && Math.abs(p.dy - place.dy) <= 2 * factor)) peaks.push(place);
     }
-    return peaks.map(peak => this.refine(template, peak, factor)).sort((a, b) => b.score - a.score);
+    return peaks.map(peak => this.refine(template, peak, factor, predictions)).sort((a, b) => b.score - a.score);
   }
 
   /** The best place at full size near a coarse one. */
-  private refine(template: Template, peak: Place, factor: number): Place {
+  private refine(template: Template, peak: Place, factor: number, predictions: [number, number][]): Place {
     const { capture } = this.level(1);
     const { rect } = template;
     let best: Place = { dx: peak.dx, dy: peak.dy, score: -1 };
@@ -237,7 +303,8 @@ class Search {
       for (let dy = y - reach; dy <= y + reach; dy += step) {
         for (let dx = x - reach; dx <= x + reach; dx += step) {
           const score = at(dx, dy);
-          if (score > best.score) best = { dx, dy, score };
+          const tie = score > best.score - TIE && away({ dx, dy }, predictions) < away(best, predictions);
+          if (score > best.score + TIE || tie) best = { dx, dy, score };
         }
       }
     };
@@ -266,8 +333,7 @@ function choose(places: Place[], anchor: Anchor, predictions: [number, number][]
   const along = (p: { dx: number; dy: number }): number => anchor.axis === 'x' ? p.dx : p.dy;
   const rivals = places.filter(p => p.score >= best.score - RIVAL);
   if (rivals.every(p => Math.abs(along(p) - along(best)) <= scale)) return best;
-  const away = (p: Place): number => Math.min(...predictions.map(([dx, dy]) => Math.hypot(p.dx - dx, p.dy - dy)));
-  const [near, next] = rivals.map(place => ({ place, away: away(place) })).sort((a, b) => a.away - b.away);
+  const [near, next] = rivals.map(place => ({ place, away: away(place, predictions) })).sort((a, b) => a.away - b.away);
   return near!.away <= 8 * scale && near!.away * 4 <= next!.away ? near!.place : undefined;
 }
 
@@ -282,7 +348,9 @@ function estimate(capture: Gray, layer: Rect, ink: Rect, [px, py]: [number, numb
   const seen = inkOf(capture, window);
   // Ink that reaches the border of the window is cut, or is a neighbor: its center says nothing.
   const whole = seen && seen.y > window.y && seen.y + seen.height < window.y + window.height;
-  if (!whole || Math.abs(seen.height - ink.height) > ink.height * TEXT_HEIGHT) return undefined;
+  // The center is off by half the difference of the heights, such as with a line less: that must fit the tolerance.
+  const most = Math.min(ink.height * TEXT_HEIGHT, 2 * ESTIMATE_ERROR * scale);
+  if (!whole || Math.abs(seen.height - ink.height) > most) return undefined;
   return { dx: 0, dy: (seen.y + seen.height / 2 - ink.y - ink.height / 2) / scale, estimate: true };
 }
 
@@ -296,38 +364,74 @@ function isStacked(anchors: Anchor[], index: number): boolean {
     && Math.abs(other.y - box.y) > 1 && Math.abs(other.y - box.y) <= REACH);
 }
 
+/** A layer that fits a place of the capture. */
+interface Found {
+  index: number;
+  box: Box;
+  place: Place;
+  rect: Rect;
+  /** False while the place is far from every other one and no layer agrees with it: it can be a similar drawing. */
+  sure: boolean;
+}
+
+/** Node px between two boxes, 0 when they touch. */
+const between = (a: Box, b: Box): number => Math.hypot(Math.max(0, a.x - b.x - b.width, b.x - a.x - a.width),
+  Math.max(0, a.y - b.y - b.height, b.y - a.y - a.height));
+
+/**
+ * Marks as sure a new place and every unsure one that agrees with it: another drawing of a layer near it, such as
+ * the other side of the same box, that moved by the same offset.
+ */
+function confirm(found: Found[], one: Found, scale: number): void {
+  for (const other of found) {
+    if (other === one || covers(other.rect, one.rect) || between(other.box, one.box) > 2 * REACH) continue;
+    if (Math.hypot(other.place.dx - one.place.dx, other.place.dy - one.place.dy) <= scale + 1) one.sure = other.sure = true;
+  }
+}
+
 /** The offset of each anchor, or nothing for an anchor that the capture does not show clearly. */
 export function locate(design: Gray, capture: Gray, anchors: Anchor[], scale: number): (Fit | undefined)[] {
   const search = new Search(design, capture, scale);
   const out: (Fit | undefined)[] = anchors.map(() => undefined);
-  const found: { index: number; box: Box; place: Place; rect: Rect }[] = [];
+  const found: Found[] = [];
   // In the order of the screen: a change of space moves what comes after it.
   const order = anchors.map((_, i) => i).sort((a, b) => anchors[a]!.box.y - anchors[b]!.box.y || anchors[a]!.box.x - anchors[b]!.box.x);
   for (const index of order) {
     const anchor = anchors[index]!;
+    if (anchor.side && !hasEdge(design, anchor.box, anchor.side, scale)) continue;
     const layer = areaOf(design, anchor, scale);
     const rect = inkOf(design, layer);
     const template = rect && templateOf(design, rect);
-    if (!template) continue;
+    if (!template || search.slides(template, anchor.axis)) continue;
     const gap = (box: Box): number => Math.hypot(box.x + box.width / 2 - anchor.box.x - anchor.box.width / 2,
       box.y + box.height / 2 - anchor.box.y - anchor.box.height / 2);
     // The offsets of the nearest layers already found, then no offset at all.
-    const near = [...found].sort((a, b) => gap(a.box) - gap(b.box)).slice(0, 3);
-    const predictions = [...new Map([...near.map(n => [n.place.dx, n.place.dy] as [number, number]), [0, 0] as [number, number]]
-      .map(p => [p.join(), p])).values()];
-    const place = choose(search.places(template, predictions), anchor, predictions, scale);
-    if (place) found.push({ index, box: anchor.box, place, rect: template.rect });
+    const offsets = (layers: Found[]): [number, number][] => [...new Map(
+      [...[...layers].sort((a, b) => gap(a.box) - gap(b.box)).slice(0, 3).map(n => [n.place.dx, n.place.dy] as [number, number]), [0, 0] as [number, number]]
+        .map(p => [p.join(), p])).values()];
+    // An unsure place is searched around, but it does not choose between places that fit alike.
+    const sure = offsets(found.filter(f => f.sure));
+    const place = choose(search.places(template, offsets(found)), anchor, sure, scale);
+    if (place) {
+      const one: Found = { index, box: anchor.box, place, rect: template.rect, sure: away(place, sure) <= JUMP * scale };
+      found.push(one);
+      confirm(found, one, scale);
+    }
     // Only the height of a line says where a text is: its width follows the font.
-    else if (anchor.text && anchor.axis === 'y' && !isStacked(anchors, index)) out[index] = estimate(capture, layer, template.rect, predictions[0]!, scale);
+    else if (anchor.text && anchor.axis === 'y' && !isStacked(anchors, index)) out[index] = estimate(capture, layer, template.rect, sure[0]!, scale);
   }
-  // Two layers that are apart in the design cannot be in one place of the capture: the one that moved more is a guess.
+  // Two layers that are apart in the design cannot be in one place of the capture: the worse fit is a guess, and
+  // between equal fits, the one that moved more.
   const moved = (p: Place): number => Math.hypot(p.dx, p.dy);
+  const better = (a: Place, b: Place): number => Math.abs(a.score - b.score) > RIVAL / 2 ? b.score - a.score : moved(a) - moved(b);
   const taken: { rect: Rect; design: Rect }[] = [];
-  for (const { index, place, rect } of [...found].sort((a, b) => moved(a.place) - moved(b.place))) {
+  for (const { index, place, rect, sure } of [...found].sort((a, b) => better(a.place, b.place))) {
     const at = { ...rect, x: rect.x + place.dx, y: rect.y + place.dy };
     if (taken.some(t => covers(t.rect, at) && !covers(t.design, rect))) continue;
     taken.push({ rect: at, design: rect });
-    out[index] = { dx: place.dx / scale, dy: place.dy / scale };
+    // Another renderer lowers the score of a text, and then its place is not exact.
+    const rough = anchors[index]!.text && place.score < MIN_SCORE;
+    if (sure) out[index] = { dx: place.dx / scale, dy: place.dy / scale, ...(rough && { estimate: true }) };
   }
   return out;
 }

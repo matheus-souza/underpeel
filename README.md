@@ -239,7 +239,12 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - The spaces come first, grouped by container. `12 in the design, 8 on the screen (-4)` is a space between two layers that the capture has 4 px smaller. A change that moves the rest of the screen is one line.
 - Each space tolerates 1 px. `31 of 32 spacings checked` says how many spaces underpeel could measure on the capture. The others are unknown, not right.
 - `layers not found` counts the layers that the capture does not show clearly: another text, another drawing, or one of many equal ones.
-- `estimate` marks a text whose letters do not fit, as with another font. It is exact only to 2 px.
+- `estimate` marks a text whose letters do not fit, as with another font. It can be wrong: look at the capture before you change the code.
+- A space that underpeel is not sure of is not listed, and counts as not checked. Examples are a layer that moved far alone, a side without a visible edge and a layer under another one.
+- On the horizontal axis, a text says where it is only on the side that it is aligned to. A centered text says nothing there.
+- `2 flexible spacings also differ` counts the flexible spaces that a fixed difference hides. Fix the fixed one and run again.
+- `warning: everything is 24 px lower in the capture` means that the system bars are still there: cut them.
+- A large capture, above 8 million pixels at 2x or more, is checked at a lower density.
 - After the spaces comes the summary of the pixels. Each other line is a region: position and size in node pixels, then up to three layers under it.
 - `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
 - The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.

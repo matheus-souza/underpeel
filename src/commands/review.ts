@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
-import { locate, type Gray } from '../locate.ts';
+import { locate, shrink, type Gray } from '../locate.ts';
 import { cropPng, readGray } from '../png.ts';
 import { check, plan, type Check, type Difference } from '../spacing.ts';
 import { oneLine } from '../text.ts';
@@ -81,16 +81,22 @@ function cut({ width, height, data }: Gray, { top, bottom }: Crop): Gray {
   return { width, height: height - top - bottom, data: data.subarray(top * width, (height - bottom) * width) };
 }
 
+/** Pixels of the image of the design above which the check takes too long at the density of the capture. */
+const LARGE = 8e6;
+
 /** Measures on the capture each spacing of the node, against the image of the design at the same density. */
 async function checkSpacings(file: string, node: string, capture: string, crop: Crop, scale: number, ignore?: string[]): Promise<Check> {
   // The engine reads the file again in each call, so the calls go one at a time.
   const wanted = plan(await readNode(file, node), ignore?.flatMap(ids => ids.split(',')).map(id => id.trim()));
   if (!wanted.spacings.length) return check(wanted, []);
+  // A large capture is reduced by a whole number, to 1x or a little more: the offsets stay in node px.
+  const { width, height } = wanted.root.absoluteBoundingBox!;
+  const factor = width * height * scale * scale > LARGE ? Math.max(1, Math.floor(scale)) : 1;
   return withFolder(async dir => {
-    const { path } = await renderNode(file, wanted.root.id, join(dir, 'design.png'), scale, true);
+    const { path } = await renderNode(file, wanted.root.id, join(dir, 'design.png'), scale / factor, true);
     const design = readGray(await readFile(path));
     const screen = cut(readGray(await readFile(capture)), crop);
-    return check(wanted, locate(design, screen, wanted.anchors, scale));
+    return check(wanted, locate(design, factor > 1 ? shrink(screen, factor) : screen, wanted.anchors, scale / factor));
   });
 }
 
@@ -103,7 +109,7 @@ function differenceLine({ spacing: s, design, screen, change, estimate }: Differ
 }
 
 /** The spacings that differ, grouped by container, then what was not checked. The largest differences come first. */
-function formatSpacings({ total, checked, estimated, notFound, differences }: Check, limit: number): string[] {
+function formatSpacings({ total, checked, estimated, notFound, hidden: flexible, differences }: Check, limit: number): string[] {
   const shown = [...differences].sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, limit);
   const containers = new Map<string, { name: string; lines: Map<string, number> }>();
   for (const d of differences.filter(one => shown.includes(one))) {
@@ -117,11 +123,18 @@ function formatSpacings({ total, checked, estimated, notFound, differences }: Ch
     `${oneLine(group.name)} [${id}]`, ...[...group.lines].map(([text, count]) => `  ${text}${count > 1 ? ` ×${count}` : ''}`),
   ]);
   const hidden = differences.length - shown.length;
-  if (hidden) lines.push(`${hidden} more spacings differ: ${limit < MAX_REGIONS ? `use --limit ${Math.min(limit * 4, MAX_REGIONS)}` : 'fix these and run again'}`);
+  const more = hidden === 1 ? 'more spacing differs' : 'more spacings differ';
+  if (hidden) lines.push(`${hidden} ${more}: ${limit < MAX_REGIONS ? `use --limit ${Math.min(limit * 4, MAX_REGIONS)}` : 'fix these and run again'}`);
+  if (flexible) {
+    const spacings = flexible === 1 ? 'flexible spacing also differs' : 'flexible spacings also differ';
+    lines.push(`${flexible} ${spacings}, not listed while a fixed one differs`);
+  }
   if (total) {
-    const within = checked && !differences.length ? ', all within 1 px' : '';
-    const rough = estimated ? ` (${estimated} by estimate, within 2 px)` : '';
-    lines.push(`${checked} of ${total} spacings checked${within}${rough}`);
+    let rest = estimated ? ` (${estimated} by estimate)` : '';
+    if (checked && !differences.length) {
+      rest = estimated ? `, all within tolerance: 1 px, or 2 px for the ${estimated} by estimate` : ', all within 1 px';
+    }
+    lines.push(`${checked} of ${total} spacings checked${rest}`);
   }
   if (notFound) lines.push(`${notFound} ${notFound === 1 ? 'layer' : 'layers'} not found in the capture`);
   return lines;
@@ -145,7 +158,13 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
   const count = total === 1 ? '1 region differs' : `${total} regions differ`;
   const none = spacings?.differences.length ? 'no region differs' : 'no differences found';
   const summary = total === 0 ? none : `${count}, ${percent}% of pixels`;
-  const lines = [...spacings ? formatSpacings(spacings, limit) : [], summary + at, ...regions.map(formatRegion)];
+  // With the capture moved as a whole, every other line comes from that: the warning goes first.
+  const bars = spacings?.shifted && uncompared?.below ? spacings.shifted : 0;
+  const lines = [
+    ...bars ? [`warning: everything is ${bars} px lower in the capture, which is taller than the node: cut the system bars with --crop-top and --crop-bottom`] : [],
+    ...spacings ? formatSpacings(spacings, limit) : [],
+    summary + at, ...regions.map(formatRegion),
+  ];
   if (total === 0 && !spacings?.differences.length) lines.push(blindSpot(strict, spacings));
   if (uncompared?.below) lines.push(rowsBelow(uncompared.below, comparison, crop));
   if (uncompared?.missing) lines.push(`warning: the capture ends ${uncompared.missing} px before the node does`);

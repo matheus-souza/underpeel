@@ -117,6 +117,9 @@ test('a file that the luminance reader cannot trust is an error', () => {
   for (const header of [{ depth: 16 }, { interlace: 1 }, { type: 5 }, { depth: 4 }]) assert.throws(() => gray(header), /cannot read this PNG/);
   assert.throws(() => gray({ type: 3, rows: Buffer.from([0, 0]) }), /damaged PNG \(no palette\)/);
   assert.throws(() => gray({ type: 3, rows: Buffer.from([0, 4]), extra: [chunk('PLTE', Buffer.from([0, 0, 0]))] }), /out of the palette/);
+  for (const type of [0, 2]) {
+    assert.throws(() => gray({ type, rows: Buffer.alloc(type ? 4 : 2), extra: [chunk('tRNS', Buffer.from([0]))] }), /damaged PNG \(a transparency/);
+  }
   assert.throws(() => gray({ width: 100_000 }), /cannot read: the capture has a size/);
   assert.throws(() => gray({ rows: Buffer.alloc(2) }), /damaged PNG/);
 });

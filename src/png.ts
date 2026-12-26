@@ -142,6 +142,7 @@ export function readGray(png: Buffer): { width: number; height: number; data: Ui
   const palette = find(extra, 'PLTE'), clear = find(extra, 'tRNS');
   if (type === 3 && (!palette || palette.length % 3)) throw damaged('no palette');
   // The one gray or color that a PNG without alpha shows as transparent, as samples of 16 bits.
+  if (clear && (type === 0 || type === 2) && clear.length < channels * 2) throw damaged('a transparency that is too short');
   const key = clear && (type === 0 || type === 2) ? Array.from({ length: channels }, (_, i) => clear.readUInt16BE(i * 2)) : undefined;
   const out = new Uint8Array(width * height);
   const full = (1 << depth) - 1;

@@ -18,6 +18,7 @@ const args = join(dir, 'args');
 const seen = join(dir, 'seen.png');
 
 const designPng = join(dir, 'design.png');
+const exported = join(dir, 'exported');
 
 /** A node without spacings, unless a test gives another one. */
 const LEAF = { id: '1:1', name: 'Frame', type: 'FRAME', absoluteBoundingBox: { x: 0, y: 0, width: 100, height: 200 } };
@@ -37,7 +38,7 @@ nodes) cat <<'END'
 ${JSON.stringify({ document: node })}
 END
 ;;
-export) cp '${designPng}' "$4"; printf '{"path":"%s","width":1,"height":1}' "$4" ;;
+export) printf '%s\\n' "$@" > '${exported}'; cp '${designPng}' "$4"; printf '{"path":"%s","width":1,"height":1}' "$4" ;;
 *) printf '%s\\n' "$@" > '${args}'; cp "$4" '${seen}'
 ${answer}
 ;;
@@ -264,12 +265,12 @@ const HEIGHT = 16, ROWS = [20, 56, 92, 128];
 const column = {
   id: '1:1', name: 'List', type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 20, paddingTop: 20, paddingLeft: 20,
   absoluteBoundingBox: { x: 500, y: 300, width: 200, height: 400 },
-  children: ROWS.map((y, i) => ({ id: `2:${i}`, name: `Row ${i}`, type: 'TEXT', absoluteBoundingBox: { x: 520, y: 300 + y, width: 80, height: HEIGHT } })),
+  children: ROWS.map((y, i) => ({ id: `2:${i}`, name: `Row ${i}`, type: 'VECTOR', absoluteBoundingBox: { x: 520, y: 300 + y, width: 80, height: HEIGHT } })),
 };
 
 /** Draws each row as its own pattern, `down[i]` px below its place. */
-function screen(down: number[] = [], scale = 1, size = 400): Image {
-  const [width, height] = [200 * scale, Math.round(size * scale)];
+function screen(down: number[] = [], scale = 1, size = 400, across = 200): Image {
+  const [width, height] = [across * scale, Math.round(size * scale)];
   const data = Buffer.alloc(width * height * 4, 255);
   ROWS.forEach((y, row) => {
     const top = Math.round((y + (down[row] ?? 0)) * scale);
@@ -299,21 +300,36 @@ test('a capture equal to the design says how many spacings it checked', async ()
   assert.deepEqual(await spacings([]), SAME);
 });
 
+test('a large capture is checked at a lower density, in the same node px', async () => {
+  // 1000x1000 at 3x is 9 Mpx.
+  writeFileSync(designPng, encode(screen([], 1, 1000, 1000)));
+  const path = join(dir, 'large.png');
+  writeFileSync(path, encode(screen([0, 0, 2, 2], 3, 1000, 1000)));
+  fakeEngine({ scale: 3 }, { ...column, absoluteBoundingBox: { x: 500, y: 300, width: 1000, height: 1000 } });
+  const lines = (await reviewCommand.run(['a.fig', '1:1', path])).split('\n');
+  assert.equal(lines[1], '  y Row 1 → Row 2: 20 in the design, 22 on the screen (+2)');
+  const argv = (await import('node:fs/promises')).readFile(exported, 'utf8');
+  assert.match(await argv, /--scale\n1\n/);
+});
+
 test('a gap of 1 px more is tolerated, and 2 px more is one line', async () => {
   assert.deepEqual(await spacings([0, 0, 1, 1]), SAME);
   assert.deepEqual(await spacings([0, 0, 2, 2]), [
-    'List [1:1]', '  y Row 1 → Row 2: 20 in the design, 22 on the screen (+2)', '7 of 7 spacings checked', 'no region differs',
+    'List [1:1]', '  y Row 1 → Row 2: 20 in the design, 22 on the screen (+2)',
+    '1 flexible spacing also differs, not listed while a fixed one differs', '7 of 7 spacings checked', 'no region differs',
   ]);
 });
 
 test('a change that pushes the rest of the screen is one line, also past the search window', async () => {
-  for (const move of [-4, 4, 8, 40, 100]) {
+  const line = (from: number, move: number) => `  y Row ${from} → Row ${from + 1}: 20 in the design, ${20 + move} on the screen (${move > 0 ? '+' : ''}${move})`;
+  for (const move of [-4, 4, 8]) {
     const lines = await spacings([0, move, move * 2, move * 2]);
-    const sign = move > 0 ? '+' : '';
-    assert.deepEqual(lines.filter(l => l.startsWith('  ')), [
-      `  y Row 0 → Row 1: 20 in the design, ${20 + move} on the screen (${sign}${move})`,
-      `  y Row 1 → Row 2: 20 in the design, ${20 + move} on the screen (${sign}${move})`,
-    ].slice(0, move === 100 ? 0 : 2), `move ${move}: ${lines.join('; ')}`);
+    assert.deepEqual(lines.filter(l => l.startsWith('  ')), [line(0, move), line(1, move)], `move ${move}: ${lines.join('; ')}`);
+  }
+  // A large move counts when the layers below agree. Past the search window, it is not a measure.
+  for (const [move, expected] of [[40, [line(0, 40)]], [100, []]] as const) {
+    const lines = await spacings([0, move, move, move]);
+    assert.deepEqual(lines.filter(l => l.startsWith('  ')), expected, `move ${move}: ${lines.join('; ')}`);
   }
 });
 
@@ -330,14 +346,19 @@ test('--ignore takes out the spacings of a layer, and layers not found are count
   // The last row is out of this capture: a crop takes it.
   const cropped = await spacings([], ['--crop-bottom', '270']);
   assert.ok(cropped.includes('1 layer not found in the capture'), cropped.join('; '));
-  assert.ok(cropped.includes('5 of 7 spacings checked, all within 1 px'), cropped.join('; '));
-  assert.ok(cropped.includes('2 spacings were not checked, and it can miss light borders and small color differences: check those with underpeel measure'));
+  // The sides of the frame that the missing row also limits are unknown: it can be the one that moved.
+  assert.ok(cropped.includes('3 of 7 spacings checked, all within 1 px'), cropped.join('; '));
+  assert.ok(cropped.includes('4 spacings were not checked, and it can miss light borders and small color differences: check those with underpeel measure'));
 });
 
 test('the limit cuts the lines of spacings, and --json has them all', async () => {
   const lines = await spacings([0, 4, 16, 16], ['--limit', '1']);
-  assert.deepEqual(lines.slice(1, 3), ['  y Row 1 → Row 2: 20 in the design, 32 on the screen (+12)', '1 more spacings differ: use --limit 4']);
+  assert.deepEqual(lines.slice(1, 3), ['  y Row 1 → Row 2: 20 in the design, 32 on the screen (+12)', '1 more spacing differs: use --limit 4']);
+  assert.ok((await spacings([0, 2, 6, 12], ['--limit', '1'])).includes('2 more spacings differ: use --limit 4'));
   const reply = JSON.parse((await spacings([0, 4, 4, 4], ['--json'])).join(''));
+  // The free space at the bottom of the frame took what the gap gained.
+  assert.equal(reply.spacings.hidden, 1);
+  assert.ok((await spacings([0, 4, 4, 4])).includes('1 flexible spacing also differs, not listed while a fixed one differs'));
   assert.deepEqual([reply.spacings.checked, reply.spacings.total, reply.spacings.differences[0].change, reply.note], [7, 7, 4, undefined]);
   assert.match(JSON.parse((await spacings([], ['--json'])).join('')).note, /^it can miss shifts of 1 px/);
 });
@@ -369,7 +390,17 @@ test('an estimate has a wider tolerance, and the output says which lines and how
     return (await reviewCommand.run(['a.fig', '1:1', path])).split('\n');
   };
   const same = await run(0);
-  assert.match(same[0]!, /^7 of 7 spacings checked, all within 1 px \(\d by estimate, within 2 px\)$/);
-  assert.match(same.at(-1)!, /^it can miss shifts of 2 px/);
+  // Not checked: the right edge of a text aligned to the left, and the left edge, which the row with other letters also limits.
+  assert.match(same[0]!, /^5 of 7 spacings checked, all within tolerance: 1 px, or 2 px for the \d by estimate$/);
+  assert.match(same.at(-1)!, /^2 spacings were not checked/);
   assert.ok((await run(3)).includes('  y Row 0 → Row 1: 20 in the design, 23 on the screen (+3) estimate'));
+});
+
+test('a capture that starts above the node says so before the spacings', async () => {
+  const lines = await spacings([24, 24, 24, 24], [], { uncompared: { below: 48 } });
+  assert.equal(lines[0], 'warning: everything is 24 px lower in the capture, which is taller than the node: cut the system bars with --crop-top and --crop-bottom');
+  assert.ok(lines.some(l => l.includes('top → Row 0')), lines.join('; '));
+  // A change of one space moves only what comes after it, and a capture of the size of the node has no bars.
+  assert.ok(!(await spacings([0, 24, 24, 24], [], { uncompared: { below: 48 } }))[0]!.startsWith('warning'));
+  assert.ok(!(await spacings([8, 8, 8, 8]))[0]!.startsWith('warning'));
 });

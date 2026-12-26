@@ -239,7 +239,12 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - Os espaços vêm primeiro, agrupados por contêiner. `12 in the design, 8 on the screen (-4)` é um espaço entre duas camadas que a captura tem 4 px menor. Uma mudança que empurra o resto da tela gera uma linha.
 - Cada espaço tolera 1 px. `31 of 32 spacings checked` diz quantos espaços o underpeel mediu na captura. Os outros são desconhecidos, não certos.
 - `layers not found` conta as camadas que a captura não mostra com clareza: outro texto, outro desenho ou uma entre várias iguais.
-- `estimate` marca um texto cujas letras não encaixam, como em outra fonte. Ele só é exato até 2 px.
+- `estimate` marca um texto cujas letras não encaixam, como em outra fonte. Ele pode estar errado: olhe a captura antes de mudar o código.
+- Um espaço de que o underpeel não tem certeza não aparece, e conta como não conferido. Exemplos são uma camada que se moveu muito sozinha, um lado sem borda visível e uma camada embaixo de outra.
+- Na horizontal, um texto diz onde está só no lado em que está alinhado. Um texto centralizado não diz nada ali.
+- `2 flexible spacings also differ` conta os espaços flexíveis que uma diferença fixa esconde. Corrija a fixa e rode de novo.
+- `warning: everything is 24 px lower in the capture` quer dizer que as barras do sistema continuam ali: corte as barras.
+- Uma captura grande, acima de 8 milhões de pixels em 2x ou mais, é conferida em uma densidade menor.
 - Depois dos espaços vem o resumo dos pixels. Cada outra linha é uma região: posição e tamanho em pixels do nó e até três camadas embaixo dela.
 - `(text)` diz que todas as camadas ali são textos. A captura pode usar outra fonte, então olhe antes de mudar o código. `(image)` diz que todas são imagens.
 - A captura mostra só o nó, a partir do canto superior esquerdo. O underpeel tira a densidade da largura: uma captura três vezes mais larga é 3x.

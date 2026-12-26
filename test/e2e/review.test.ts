@@ -26,7 +26,7 @@ const unchanged = async (lines: Promise<string[]>, scale = '') => {
   for (const line of out.slice(0, -2)) assert.match(line, /^\d+ of \d+ spacings checked, all within 1 px|^\d+ layers? not found/);
 };
 /** The lines of the region comparison, after those of the spacings. */
-const regionsOf = (lines: string[]) => lines.slice(lines.findIndex(l => / differ(s)?, |^no (region differs|differences found)/.test(l)));
+const regionsOf = (lines: string[]) => lines.slice(lines.findIndex(l => /regions? differs?, |^no (region differs|differences found)/.test(l)));
 const review = (capture: string, ...args: string[]) => cli('review', SAMPLE, FOOTER, capture, ...args);
 
 assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
@@ -85,7 +85,7 @@ test('--ignore leaves a layer out', async () => {
 });
 
 test('--json without a region says what the comparison misses', async () => {
-  assert.match(JSON.parse((await review(same, '--json')).join('')).note, /^it can miss shifts of 1 px/);
+  assert.match(JSON.parse((await review(same, '--json')).join('')).note, /^3 spacings were not checked/);
   assert.equal(JSON.parse((await review(moved, '--json')).join('')).note, undefined);
 });
 
@@ -149,12 +149,13 @@ test('the whole document as a node is an error that says what to do', async () =
 /** Lines of the spacings that differ. */
 const changes = (lines: string[]) => lines.filter(l => / in the design, /.test(l)).map(l => l.trim());
 
-test('the capture of the design checks every spacing, at any density', async () => {
+// The 3 that are left out end at the right of texts aligned to the left, where no edge shows.
+test('the capture of the design checks the same spacings at any density', async () => {
   for (const scale of ['1', '2', '2.625', '3']) {
     const path = join(dir, `all${scale}.png`);
     await cli('render', SAMPLE, FOOTER, path, '--scale', scale);
     const lines = await review(path, '--scale', scale);
-    assert.match(lines[0]!, /^(\d+) of \1 spacings checked, all within 1 px$/, `scale ${scale}: ${lines.join('; ')}`);
+    assert.equal(lines[0], '29 of 32 spacings checked, all within 1 px', `scale ${scale}: ${lines.join('; ')}`);
   }
 });
 
@@ -165,10 +166,10 @@ test('a space that grew is one line with both values, on each axis', async () =>
     const image = decode(await readFile(path));
     const px = (n: number) => Math.round(n * scale);
     for (const d of [2, 4, 8, 40]) {
-      // The columns after the first one move right.
-      const right = await save('right.png', move(image, px(560), 0, px(500), image.height, px(d), 0));
+      // The icons after the first one move right: more space after the logo, less before the next column.
+      const right = await save('right.png', move(image, px(66), px(86), px(134), px(34), px(d), 0));
       const x = changes(await review(right, '--scale', String(scale)));
-      assert.deepEqual([x.length, x.every(l => l.startsWith('x ') && l.endsWith(`(+${d})`))], [1, true], `${scale}x right ${d}: ${x}`);
+      assert.deepEqual(x.map(l => l.replace(/:.*\(/, ' (')), [`x Title → Text Link List (-${d})`, `x X Logo → Logo Instagram (+${d})`], `${scale}x right ${d}`);
       // The first column below its second item moves down.
       const down = await save('down.png', move(image, px(300), px(112), px(230), px(215), 0, px(d)));
       const y = changes(await review(down, '--scale', String(scale)));
