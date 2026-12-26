@@ -7,8 +7,11 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { mcpCommand } from '../src/commands/mcp.ts';
 import { createServer } from '../src/mcp.ts';
 
-/** The list stays in the context of the agent all the time. Raise this only with a good reason. */
-const MAX_LIST_BYTES = 2500;
+/**
+ * The list stays in the context of the agent all the time. Raise this only with a good reason. It went from 2500 to
+ * 3000 bytes for the tool `tree` and for the arguments that reach the rest of a long response: `from`, `own`, `part`.
+ */
+const MAX_LIST_BYTES = 3000;
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-mcp-'));
 /** A fake engine that writes its arguments and fails, so that each test can read them in the error. */
@@ -35,7 +38,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 
 test('there is one tool for each command that reads a .fig', async () => {
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(t => t.name), ['find', 'measure', 'audit', 'render', 'review']);
+  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'measure', 'audit', 'render', 'review']);
 });
 
 test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
@@ -75,6 +78,13 @@ test('review gets each argument, and its description says what it misses', async
   assert.match(review.description ?? '', /1 px shifts, light borders and small color differences/);
 });
 
+test('tree and the options of a long response reach the commands', async () => {
+  assert.equal((await call('tree', { file: 'a.fig' })).text, 'engine: tree a.fig --depth 1 --json');
+  assert.equal((await call('tree', { file: 'a.fig', node: '1:2', depth: 2 })).text, 'engine: nodes a.fig 1:2');
+  assert.equal((await call('measure', { file: 'a.fig', node: '1:2', own: true, part: true, from: 2 })).text, 'engine: nodes a.fig 1:2');
+  assert.match((await call('find', { file: 'a.fig', query: 'x', from: 0 })).text, /--from takes a number/);
+});
+
 test('a value that starts with a dash is never an option', async () => {
   assert.equal((await call('find', { file: 'a.fig', query: '--json' })).text, 'engine: search a.fig  --json --limit 10');
   assert.equal((await call('measure', { file: '--all.fig', node: '1:2' })).text, 'engine: nodes ./--all.fig 1:2');
@@ -90,7 +100,7 @@ test('a usage error and a wrong argument come back as errors of the tool', async
   assert.deepEqual(usage, { text: 'the output must end in .png, .jpg, .webp or .svg', isError: true });
   assert.ok((await call('measure', { file: 'a.fig' })).isError);
   assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
-  assert.equal((await client.listTools()).tools.length, 5);
+  assert.equal((await client.listTools()).tools.length, 6);
 });
 
 test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {

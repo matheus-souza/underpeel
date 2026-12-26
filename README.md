@@ -133,15 +133,21 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 |---|---|
 | `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
 | `underpeel find ... --type component` | Finds only components, variant sets and instances. Lists components and variant sets first |
+| `underpeel tree <file.fig>` | Lists the pages of the file |
+| `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
+| `underpeel measure ... --own`, `--part` | Measures one line of the map of a large response. See [Large files](#large-files) |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale. Without a scale, lists the values that the design uses |
 | `underpeel audit ... --all` | Without a scale, shows every value |
 | `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
-| `underpeel mcp` | Serves `find`, `measure`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
+| `underpeel <command> ... --from N` | Shows the next part of a response that is not complete |
+| `underpeel <command> ... --out <file>` | Writes the whole response to a new file, and prints the path, the size and the summary |
+| `underpeel <command> --help` | Shows the help of one command |
+| `underpeel mcp` | Serves `find`, `tree`, `measure`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -169,6 +175,51 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 - The values go from the most frequent to the rarest. The output stops at 20 values and says how many it leaves out.
 - `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum. The parts are the gap and the padding on each side. Nested paddings on one side show as one part.
 - `gap variables in this file` are the number variables that the design limits to gap, in every mode. Negative values and variables with an open scope are left out. They are of the whole file, not of the node. The line is not there when the file has none. When the engine cannot read them, the line says `not read` and why.
+
+## Large files
+
+No response passes 16,000 bytes, so that no agent cuts it: the text, `--json` and MCP. Go down the tree, and ask for one part at a time. `tree` without a node lists the pages, and with a node it lists the children:
+
+```console
+$ underpeel tree design.fig 348:13000
+Sections [348:13000]: CANVAS, 1594 nodes inside, 226 hidden left out
+78:25153 SECTION Card Grid Sections 1835x8922, 665 inside
+373:12938 SECTION Page Sections 1835x4962, 402 inside
+373:12778 SECTION Panel Sections 1835x3213, 54 inside
+78:25151 SECTION Hero Sections 1835x3884, 119 inside
+348:12987 INSTANCE _Component Note 320x165, 5 inside
+348:13002 SECTION Footer 1895x1159, 136 inside
+4317:13641 SECTION AI 1835x1821, 108 inside
+348:13003 SECTION Header 1860x1780, 97 inside
+```
+
+A `measure` that does not fit becomes a map, with one line for each part and the size of its response:
+
+```console
+$ underpeel measure design.fig 348:13000 --all
+Sections [348:13000]: 228 of 1473 spacings include space from inside a child
+incomplete: the detail is 38109 bytes, over 16000. Measure one line at a time: add the flags after its id to the same command.
+[78:25153] --part  Card Grid Sections: 536 spacings, 7401 bytes
+[373:12938] --part  Page Sections: 428 spacings, 9026 bytes
+[373:12778] --part  Panel Sections: 50 spacings, 2016 bytes
+[78:25151] --part  Hero Sections: 180 spacings, 5108 bytes
+[348:12987] --part  _Component Note: 6 spacings, 385 bytes
+[348:13002] --part  Footer: 64 spacings, 1460 bytes
+[4317:13641] --part  AI: 113 spacings, 9757 bytes
+[348:13003] --part  Header: 96 spacings, 4834 bytes
+```
+
+To get a line, add the flags after its id to the same command:
+
+```bash
+underpeel measure design.fig 373:12778 --all --part
+```
+
+- `--part` measures a node as a part of a larger one: without paint, it has no edges of its own, as in the whole. `--own` keeps only the spaces of the node itself. The parts add up to the whole.
+- A part that is still too large gives its own map.
+- Other long responses, such as `find`, `audit`, `review` and `tree`, come in whole lines. The last line says what to add: `--from N`.
+- With `--json`, the response stays valid JSON, with an `incomplete` field.
+- `--out <file>` writes it all to a new file. It never writes over a file that exists. `render` writes its image to its own path, so it has no `--from` or `--out`.
 
 ## How to read the output
 

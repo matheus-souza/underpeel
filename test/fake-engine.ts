@@ -1,0 +1,70 @@
+/** A fake engine for the unit tests: big answers to every command, made from the arguments. */
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DesignNode } from '../src/node.ts';
+
+const long = (i: number): string => `Layer ${i} ${'é'.repeat(60)}`;
+const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
+const fill = [{ visible: true }];
+
+/** A column of texts. Its declared gap is off any scale that has only 0. */
+const column = (id: string, x: number, rows: number, painted: boolean): DesignNode => ({
+  id, name: `Column ${id}`, type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 7, paddingTop: 3,
+  ...(painted ? { fills: fill } : {}),
+  absoluteBoundingBox: box(x, 0, 100, rows * 17 + 3),
+  children: Array.from({ length: rows }, (_, i) => (
+    { id: `${id};${i}`, name: long(i), type: 'TEXT', absoluteBoundingBox: box(x, 3 + i * 17, 90, 10) })),
+});
+
+/** A page with three columns: one painted, one without paint and one without auto layout, and a hidden layer. */
+export const PAGE: DesignNode = {
+  id: '1:0', name: 'Page', type: 'CANVAS',
+  children: [
+    column('2:1', 0, 150, true),
+    column('2:2', 200, 150, false),
+    { ...column('2:3', 400, 3, false), layoutMode: undefined },
+    { id: '2:4', name: 'Hidden', type: 'FRAME', visible: false, absoluteBoundingBox: box(0, 0, 1, 1) },
+    { id: '2:5', name: 'Two\nlines', type: 'TEXT', absoluteBoundingBox: box(900, 0, 10, 10) },
+  ],
+};
+
+/** A page with more columns than one map holds. */
+export const MANY: DesignNode = {
+  id: 'many', name: 'Many', type: 'CANVAS',
+  children: Array.from({ length: 400 }, (_, i) => column(`5:${i}`, i * 200, 2, true)),
+};
+
+const find = (node: DesignNode, id: string): DesignNode | undefined =>
+  node.id === id ? node : node.children?.map(c => find(c, id)).find(Boolean);
+
+function reply(args: string[]): object {
+  const [command, , id] = args;
+  switch (command) {
+    case 'nodes': return { document: id === 'wide' ? column('wide', 0, 900, true) : find(PAGE, id!) ?? find(MANY, id!) };
+    case 'tree': return { id: '0:0', type: 'DOCUMENT', children: [
+      { id: '1:0', name: 'Page', type: 'CANVAS' }, { id: '1:9', name: 'Internal', type: 'CANVAS', visible: false },
+    ] };
+    case 'search': return { results: Array.from({ length: 200 }, (_, i) => (
+      { ref: { nodeId: `3:${i}` }, type: 'TEXT', name: long(i), path: [{ name: 'doc' }, { name: long(i) }, { name: 'x' }] })) };
+    case 'variables': return { variables: [] };
+    case 'compare-image': return {
+      screenshot: { width: 100, height: 100 }, frame: { width: 100, height: 100 }, scale: 1, mismatch: 0.5, regionCount: 50,
+      regions: Array.from({ length: 50 }, (_, i) => ({ x: i, y: i, width: 1, height: 1, text: false, image: false,
+        nodes: [0, 1, 2].map(n => ({ id: `4:${i};${n}`, type: 'TEXT', name: long(i) })) })),
+    };
+    default: throw new Error(`fake engine: ${args.join(' ')}`);
+  }
+}
+
+/** Writes the engine to a new folder, and points underpeel at it. */
+export function useFakeEngine(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'underpeel-fake-'));
+  const path = join(dir, 'engine');
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${import.meta.filename}' "$@"\n`);
+  chmodSync(path, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = path;
+  return dir;
+}
+
+if (process.argv[1] === import.meta.filename) console.log(JSON.stringify(reply(process.argv.slice(2))));

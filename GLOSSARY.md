@@ -23,3 +23,6 @@
 - **Região**: área onde a captura difere do nó. No código: `region`.
 - **Referência**: valor de padding ou gap publicado no código de um design system. A validação compara a medida com ele. No código: `reference`.
 - **Diferença conhecida**: referência que o design não segue, com o valor do design e o motivo provável. No código: `known`.
+- **Teto**: maior resposta de um comando, em bytes. Fica abaixo do menor limite de retorno dos agentes. No código: `MAX_BYTES`.
+- **Mapa**: resposta que entra no lugar de uma medida maior que o teto. Lista uma linha por parte. No código: `map`.
+- **Parte**: linha do mapa que se pede sozinha: o próprio nó ou um filho dele. No código: `Part`.

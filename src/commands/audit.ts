@@ -6,7 +6,7 @@ import { readGapVariables, readNode } from '../engine.ts';
 import { measure } from '../measure.ts';
 import { oneLine } from '../text.ts';
 
-export const auditCommand: Command = {
+export const auditCommand: Command<string> = {
   usage: ['audit <file.fig> <node> [--config FILE] [--all] [--json]   spacings off the scale in underpeel.json, or the values used'],
   async run(args) {
     const { values, positionals } = parseArgs({
