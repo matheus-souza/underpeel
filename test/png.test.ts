@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
-import { cropPng } from '../src/png.ts';
+import { cropPng, readGray } from '../src/png.ts';
 
 const SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
 
@@ -92,4 +92,34 @@ test('a wrong checksum or a missing end is a damaged file', () => {
 
 test('a crop that leaves no row is an error', () => {
   assert.throws(() => cropPng(png({ height: 2, rows: Buffer.alloc(8) }), 1, 1), /2 px.*only 2 px high/);
+});
+
+const gray = (header: Header): number[] => [...readGray(png(header)).data];
+
+test('reads the luminance of RGB and RGBA, over white', () => {
+  assert.deepEqual(gray({ width: 2, rows: Buffer.from([0, 255, 0, 0, 0, 0, 255]) }), [76, 29]);
+  assert.deepEqual(gray({ width: 2, type: 6, rows: Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 255]) }), [255, 0]);
+  const { pixels, rows } = filtered(4);
+  assert.equal(readGray(png({ width: 2, height: 5, type: 6, rows })).data.length, pixels.length * 2);
+});
+
+test('reads palette with transparency and gray, at the depths that the engine writes', () => {
+  const palette = chunk('PLTE', Buffer.from([0, 0, 0, 255, 0, 0]));
+  assert.deepEqual(gray({ width: 2, type: 3, rows: Buffer.from([0, 0, 1]), extra: [palette, chunk('tRNS', Buffer.from([0]))] }), [255, 76]);
+  assert.deepEqual(gray({ width: 3, depth: 1, type: 3, rows: Buffer.from([0, 0b01000000]), extra: [palette] }), [0, 76, 0]);
+  assert.deepEqual(gray({ width: 2, depth: 4, type: 0, rows: Buffer.from([0, 0x0f]) }), [0, 255]);
+  assert.deepEqual(gray({ width: 2, type: 0, rows: Buffer.from([0, 0, 9]), extra: [chunk('tRNS', Buffer.from([0, 0]))] }), [255, 9]);
+  assert.deepEqual(gray({ type: 2, rows: Buffer.from([0, 1, 2, 3]), extra: [chunk('tRNS', Buffer.from([0, 1, 0, 2, 0, 3]))] }), [255]);
+  assert.deepEqual(gray({ type: 4, rows: Buffer.from([0, 0, 127]) }), [128]);
+});
+
+test('a file that the luminance reader cannot trust is an error', () => {
+  for (const header of [{ depth: 16 }, { interlace: 1 }, { type: 5 }, { depth: 4 }]) assert.throws(() => gray(header), /cannot read this PNG/);
+  assert.throws(() => gray({ type: 3, rows: Buffer.from([0, 0]) }), /damaged PNG \(no palette\)/);
+  assert.throws(() => gray({ type: 3, rows: Buffer.from([0, 4]), extra: [chunk('PLTE', Buffer.from([0, 0, 0]))] }), /out of the palette/);
+  for (const type of [0, 2]) {
+    assert.throws(() => gray({ type, rows: Buffer.alloc(type ? 4 : 2), extra: [chunk('tRNS', Buffer.from([0]))] }), /damaged PNG \(a transparency/);
+  }
+  assert.throws(() => gray({ width: 100_000 }), /cannot read: the capture has a size/);
+  assert.throws(() => gray({ rows: Buffer.alloc(2) }), /damaged PNG/);
 });

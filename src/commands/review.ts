@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { assertLocal, compareImage, MAX_REGIONS, type Comparison, type Region } from '../engine.ts';
-import { cropPng } from '../png.ts';
+import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
+import { locate, shrink, type Gray } from '../locate.ts';
+import { cropPng, readGray } from '../png.ts';
+import { check, plan, type Check, type Difference } from '../spacing.ts';
 import { oneLine } from '../text.ts';
 import { parseScale } from './render.ts';
 
@@ -14,10 +16,6 @@ const DEFAULT_LIMIT = 5;
 const MANY_REGIONS = 3;
 /** The most that system bars take from the height of a capture. */
 const MAX_BARS = 0.15;
-/** No region is not proof. These are the differences that the comparison does not see, measured on real renders. */
-const BLIND = 'it can miss 1 px shifts, light borders and small color differences';
-const STRICT_BLIND = 'it can miss 1 px shifts, very light borders and backgrounds';
-
 export interface Crop { top: number; bottom: number }
 
 /** The rows below the node, and what to do about them. A number shows only when system bars can explain it. */
@@ -44,25 +42,32 @@ function rows(option: string, value: string | undefined): number {
   return Number(value);
 }
 
-/** Calls `use` with a copy of the capture without the rows of `crop`. The copy never outlives the call. */
-async function withCrop<T>(capture: string, { top, bottom }: Crop, use: (path: string) => Promise<T>): Promise<T> {
-  if (!top && !bottom) return use(capture);
-  const cropped = cropPng(await readFile(capture), top, bottom);
-  const dir = mkdtempSync(join(tmpdir(), 'underpeel-crop-'));
-  // A signal skips `finally`, and cannot come between these two steps: nothing here awaits. Once the copy is gone, the signal goes on and ends the process.
+/** Calls `use` with a new folder. The folder never outlives the call. */
+async function withFolder<T>(use: (dir: string) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'underpeel-review-'));
+  // A signal skips `finally`, and cannot come between these two steps: nothing here awaits. Once the folder is gone, the signal goes on and ends the process.
   const stop = (signal: NodeJS.Signals): void => {
     rmSync(dir, { recursive: true, force: true });
     process.kill(process.pid, signal);
   };
   process.once('SIGINT', stop).once('SIGTERM', stop);
   try {
-    const path = join(dir, 'capture.png');
-    await writeFile(path, cropped);
-    return await use(path);
+    return await use(dir);
   } finally {
     process.off('SIGINT', stop).off('SIGTERM', stop);
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** Calls `use` with a copy of the capture without the rows of `crop`. The copy never outlives the call. */
+async function withCrop<T>(capture: string, { top, bottom }: Crop, use: (path: string) => Promise<T>): Promise<T> {
+  if (!top && !bottom) return use(capture);
+  const cropped = cropPng(await readFile(capture), top, bottom);
+  return withFolder(async dir => {
+    const path = join(dir, 'capture.png');
+    await writeFile(path, cropped);
+    return use(path);
+  });
 }
 
 /** True when both paths reach one file, through symbolic links, hard links or linked folders. */
@@ -71,17 +76,99 @@ async function sameFile(a: string, b: string): Promise<boolean> {
   return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
 }
 
-const blindSpot = (strict = false): string => `${strict ? STRICT_BLIND : BLIND}: check the values with underpeel measure`;
+/** The capture without the rows of `crop`, as `withCrop` gives it to the engine. */
+function cut({ width, height, data }: Gray, { top, bottom }: Crop): Gray {
+  return { width, height: height - top - bottom, data: data.subarray(top * width, (height - bottom) * width) };
+}
 
-/** A summary line and one line per region. The line about more regions says how to see them. */
-export function formatReview(comparison: Comparison, limit: number, crop: Crop, strict = false): string {
+/** Pixels of the image of the design above which the check takes too long at the density of the capture. */
+const LARGE = 8e6;
+
+/** Measures on the capture each spacing of the node, against the image of the design at the same density. */
+async function checkSpacings(file: string, node: string, capture: string, crop: Crop, scale: number, ignore?: string[]): Promise<Check> {
+  // The engine reads the file again in each call, so the calls go one at a time.
+  const wanted = plan(await readNode(file, node), ignore?.flatMap(ids => ids.split(',')).map(id => id.trim()));
+  if (!wanted.spacings.length) return check(wanted, []);
+  // A large capture is reduced by a whole number, to 1x or a little more: the offsets stay in node px.
+  const { width, height } = wanted.root.absoluteBoundingBox!;
+  const factor = width * height * scale * scale > LARGE ? Math.max(1, Math.floor(scale)) : 1;
+  return withFolder(async dir => {
+    const { path } = await renderNode(file, wanted.root.id, join(dir, 'design.png'), scale / factor, true);
+    const design = readGray(await readFile(path));
+    const screen = cut(readGray(await readFile(capture)), crop);
+    return check(wanted, locate(design, factor > 1 ? shrink(screen, factor) : screen, wanted.anchors, scale / factor));
+  });
+}
+
+const signed = (n: number): string => `${n > 0 ? '+' : ''}${n}`;
+const num = (n: number): number => Math.round(n * 10) / 10 + 0;
+
+function differenceLine({ spacing: s, design, screen, change, estimate }: Difference): string {
+  const where = s.kind === 'edge' ? `${s.side} → ${oneLine(s.to.name)}` : `${s.axis} ${s.lines ? 'lines ' : ''}${oneLine(s.from.name)} → ${oneLine(s.to.name)}`;
+  return `${where}: ${num(design)} in the design, ${num(screen)} on the screen (${signed(num(change))})${estimate ? ' estimate' : ''}`;
+}
+
+/** The spacings that differ, grouped by container, then what was not checked. The largest differences come first. */
+function formatSpacings({ total, checked, estimated, notFound, hidden: flexible, differences }: Check, limit: number): string[] {
+  const shown = [...differences].sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, limit);
+  const containers = new Map<string, { name: string; lines: Map<string, number> }>();
+  for (const d of differences.filter(one => shown.includes(one))) {
+    const { id, name } = d.spacing.container;
+    const group = containers.get(id) ?? { name, lines: new Map<string, number>() };
+    const text = differenceLine(d);
+    group.lines.set(text, (group.lines.get(text) ?? 0) + 1);
+    containers.set(id, group);
+  }
+  const lines = [...containers].flatMap(([id, group]) => [
+    `${oneLine(group.name)} [${id}]`, ...[...group.lines].map(([text, count]) => `  ${text}${count > 1 ? ` ×${count}` : ''}`),
+  ]);
+  const hidden = differences.length - shown.length;
+  const more = hidden === 1 ? 'more spacing differs' : 'more spacings differ';
+  if (hidden) lines.push(`${hidden} ${more}: ${limit < MAX_REGIONS ? `use --limit ${Math.min(limit * 4, MAX_REGIONS)}` : 'fix these and run again'}`);
+  if (flexible) {
+    const spacings = flexible === 1 ? 'flexible spacing also differs' : 'flexible spacings also differ';
+    lines.push(`${flexible} ${spacings}, not listed while a fixed one differs`);
+  }
+  if (total) {
+    const unknown = total - checked;
+    let rest = estimated ? ` (${estimated} by estimate)` : '';
+    // "All" is only true when no spacing is left out.
+    if (checked && !differences.length) {
+      if (unknown) rest = `, no difference above 1 px${estimated ? ` (2 px for the ${estimated} by estimate)` : ''} in them`;
+      else rest = estimated ? `, all within tolerance: 1 px, or 2 px for the ${estimated} by estimate` : ', all within 1 px';
+    }
+    lines.push(`${checked} of ${total} spacings checked${rest}${unknown ? `; ${unknown} unknown` : ''}`);
+  }
+  if (notFound) lines.push(`${notFound} ${notFound === 1 ? 'layer' : 'layers'} not found in the capture`);
+  return lines;
+}
+
+/** What "no difference" leaves open. Spacings that were checked cover shifts above 1 px, and only those. */
+function blindSpot(strict = false, spacings?: Check): string {
+  const colors = strict ? 'very light borders and backgrounds' : 'light borders and small color differences';
+  const { checked = 0, estimated = 0, total = 0 } = spacings ?? {};
+  if (!checked) return `it can miss 1 px shifts, ${colors}: check the values with underpeel measure`;
+  if (checked === total) return `it can miss shifts of ${estimated ? 2 : 1} px, ${colors}: check the values with underpeel measure`;
+  const left = total - checked;
+  return `${left} ${left === 1 ? 'spacing was' : 'spacings were'} not checked, and it can miss ${colors}: check those with underpeel measure`;
+}
+
+/** The spacings, a summary line and one line per region. The line about more regions says how to see them. */
+export function formatReview(comparison: Comparison, limit: number, crop: Crop, strict = false, spacings?: Check): string {
   const { scale, mismatch, total, regions, uncompared, diff, warnings } = comparison;
   const percent = mismatch < 0.001 ? '<0.1' : (mismatch * 100).toFixed(1);
   const at = scale === 1 ? '' : `, scale ${scale}`;
   const count = total === 1 ? '1 region differs' : `${total} regions differ`;
-  const summary = total === 0 ? 'no differences found' : `${count}, ${percent}% of pixels`;
-  const lines = [summary + at, ...regions.map(formatRegion)];
-  if (total === 0) lines.push(blindSpot(strict));
+  const none = spacings?.differences.length ? 'no region differs' : 'no differences found';
+  const summary = total === 0 ? none : `${count}, ${percent}% of pixels`;
+  // With the capture moved as a whole, a bar can be the cause of the lines: the warning goes first, and they stay.
+  const bars = spacings?.shifted && uncompared?.below ? spacings.shifted : 0;
+  const lines = [
+    ...bars ? [`warning: everything is ${bars} px lower in the capture, which is taller than the node: if it has a status bar, cut it with --crop-top; if not, check the space at the top`] : [],
+    ...spacings ? formatSpacings(spacings, limit) : [],
+    summary + at, ...regions.map(formatRegion),
+  ];
+  if (total === 0 && !spacings?.differences.length) lines.push(blindSpot(strict, spacings));
   if (uncompared?.below) lines.push(rowsBelow(uncompared.below, comparison, crop));
   if (uncompared?.missing) lines.push(`warning: the capture ends ${uncompared.missing} px before the node does`);
   lines.push(...warnings.map(w => `warning: ${oneLine(w)}`));
@@ -94,14 +181,14 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
 }
 
 export const reviewCommand: Command<string> = {
-  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json]   screen against design'],
+  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design'],
   async run(args) {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true,
       options: {
         diff: { type: 'string' }, ignore: { type: 'string', multiple: true }, 'full-page': { type: 'boolean' }, strict: { type: 'boolean' },
         scale: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' },
-        'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' },
+        'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' }, spacing: { type: 'boolean' },
       },
     });
     const [file, node, capture, extra] = positionals;
@@ -120,9 +207,22 @@ export const reviewCommand: Command<string> = {
       throw new UsageError('--diff cannot overwrite the capture or the .fig file');
     }
     await access(capture).catch(() => { throw new Error(`capture not found: ${capture}`); });
-    const comparison = await withCrop(capture, crop, path =>
+    let comparison = await withCrop(capture, crop, path =>
       compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], strict: values.strict, diff }));
-    if (values.json) return JSON.stringify(comparison.total ? comparison : { ...comparison, note: blindSpot(values.strict) });
-    return formatReview(comparison, limit, crop, values.strict);
+    let spacings: Check | undefined;
+    // Experimental: it costs time and misses many spacings, so only who asks gets it.
+    if (values.spacing) {
+      try {
+        spacings = await checkSpacings(file, node, capture, crop, comparison.scale, ignore);
+      } catch (error) {
+        // The regions are still true, so a capture that only the engine can read keeps them.
+        comparison = { ...comparison, warnings: [...comparison.warnings, `spacings not checked: ${(error as Error).message}`] };
+      }
+    }
+    if (values.json) {
+      const clean = !comparison.total && !spacings?.differences.length;
+      return JSON.stringify({ ...comparison, ...(spacings?.total && { spacings }), ...(clean && { note: blindSpot(values.strict, spacings) }) });
+    }
+    return formatReview(comparison, limit, crop, values.strict, spacings);
   },
 };

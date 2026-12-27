@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { promisify } from 'node:util';
-import { decode, encode, moveDown, resize, type Image } from './png.ts';
+import { decode, encode, move, moveDown, resize, type Image } from './png.ts';
 
 const SAMPLE = 'samples/simple-design-system.fig';
 const FOOTER = '175:4454';
@@ -137,4 +137,42 @@ test('--strict sees a missing light divider that the default comparison does not
 test('the whole document as a node is an error that says what to do', async () => {
   await assert.rejects(cli('review', SAMPLE, '0:0', same), (e: { code?: number; stderr?: string }) =>
     e.code === 1 && /use the id of a frame, from `underpeel find`/.test(e.stderr ?? ''));
+});
+
+/** Lines of the spacings that differ. */
+const changes = (lines: string[]) => lines.filter(l => / in the design, /.test(l)).map(l => l.trim());
+
+// The 3 that are left out end at the right of texts aligned to the left, where no edge shows.
+test('--spacing checks the same spacings of the capture of the design at any density', async () => {
+  for (const scale of ['1', '2', '2.625', '3']) {
+    const path = join(dir, `all${scale}.png`);
+    await cli('render', SAMPLE, FOOTER, path, '--scale', scale);
+    const lines = await review(path, '--scale', scale, '--spacing');
+    assert.equal(lines[0], '29 of 32 spacings checked, no difference above 1 px in them; 3 unknown', `scale ${scale}: ${lines.join('; ')}`);
+  }
+});
+
+test('--spacing gives a space that grew with both values, on each axis', async () => {
+  for (const scale of [1, 2, 2.625, 3]) {
+    const path = join(dir, `shift${scale}.png`);
+    await cli('render', SAMPLE, FOOTER, path, '--scale', String(scale));
+    const image = decode(await readFile(path));
+    const px = (n: number) => Math.round(n * scale);
+    const found = async (capture: Image) => changes(await review(await save('spaced.png', capture), '--scale', String(scale), '--spacing'));
+    for (const d of [2, 4, 8, 40]) {
+      // The icons after the first one move right: more space after the logo, less before the next column.
+      const x = await found(move(image, px(66), px(86), px(134), px(34), px(d), 0));
+      assert.deepEqual(x.map(l => l.replace(/:.*\(/, ' (')), [`x Title → Text Link List (-${d})`, `x X Logo → Logo Instagram (+${d})`], `${scale}x right ${d}`);
+      // The first column below its second item moves down.
+      const y = await found(move(image, px(300), px(112), px(230), px(215), 0, px(d)));
+      assert.deepEqual([y.length, y.every(l => l.startsWith('y ') && l.endsWith(`(+${d})`))], [1, true], `${scale}x down ${d}: ${y}`);
+    }
+  }
+});
+
+// A known limit: only the left of these texts can say where a column is, and alike columns confirm nothing.
+test('--spacing misses columns of text that moved right, and says what is unknown', async () => {
+  const lines = await review(await save('columns.png', move(screen, 560, 0, 500, screen.height, 40, 0)), '--spacing');
+  assert.deepEqual(changes(lines), []);
+  assert.ok(lines.some(l => /^\d+ of 32 spacings checked, no difference above 1 px in them; \d+ unknown$/.test(l)), lines.join('; '));
 });
