@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { readNode } from '../src/engine.ts';
+import { Cancelled, readNode, renderNode, stopEngines } from '../src/engine.ts';
+import { acquire, orphanIn } from '../src/lock.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-process-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 const inherited = { ...process.env };
 /** Every engine that a test started, so that a failure does not leave one behind. */
 const started: number[] = [];
@@ -158,4 +161,170 @@ test('when the MCP client cancels a call, its engine stops and the next call run
   assert.equal(alive(engines(log)[0]!.pid), false);
   server.stdin.end();
   assert.equal(await closed, 0);
+});
+
+const linux = { skip: process.platform !== 'linux' };
+const DOCUMENT = `echo '{"document":{"id":"1:2","name":"A","type":"FRAME"}}'`;
+const ADVICE = 'Close other programs, or use a copy of the .fig with only this page (in Figma, File > Save local copy)';
+
+test('the engine runs under the memory limit, and a lower limit that is already there stays', linux, async () => {
+  const log = join(dir, 'limit.log');
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'limit'), `ulimit -S -v >> '${log}'\n${DOCUMENT}`);
+  process.env['UNDERPEEL_MEMORY'] = '700';
+  await readNode('a.fig', '1:2');
+  delete process.env['UNDERPEEL_MEMORY'];
+  await readNode('a.fig', '1:2');
+  const [set, own] = readFileSync(log, 'utf8').trim().split('\n').map(Number);
+  assert.equal(set, 700 * 1024);
+  assert.ok(own! >= 512 * 1024);
+  // underpeel inside a shell that has a lower limit, soft and then hard. Node needs much address space, so the
+  // engine here is a shell, and the limit is far above what Node takes.
+  for (const flag of ['-S', '']) {
+    const code = `import('./src/engine.ts').then(e => e.readNode('a.fig', '1:2'))`;
+    const out = join(dir, `lower${flag}.log`);
+    const engine = script(join(dir, 'lower'), `ulimit -S -v >> "$OUT"\n${DOCUMENT}`);
+    const shell = spawn('/bin/sh', ['-c', `ulimit ${flag} -v 61440000 && exec "$0" -e "$1"`, process.execPath, code], {
+      stdio: 'inherit', env: { ...inherited, UNDERPEEL_ENGINE: engine, UNDERPEEL_MEMORY: '100000', OUT: out },
+    });
+    assert.equal(await new Promise(resolve => shell.once('close', resolve)), 0);
+    assert.equal(readFileSync(out, 'utf8').trim(), '61440000');
+  }
+});
+
+test('an argument reaches the engine as it is, and is never text of the shell', async () => {
+  const log = join(dir, 'arguments.log');
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'arguments'),
+    `printf '%s\\0' "$@" > '${log}'\necho '{"path":"a.png","width":1,"height":1}'`);
+  const file = `a b "c" 'd' $(exit 3) \`id\` $HOME;\n*.fig`;
+  await renderNode(file, '$1', 'out "$@".png');
+  assert.deepEqual(readFileSync(log, 'utf8').split('\0'), ['export', file, '$1', 'out "$@".png', '']);
+});
+
+test('an engine that ends for lack of memory says how much it could use and what to do', linux, async () => {
+  process.env['UNDERPEEL_MEMORY'] = '700';
+  const failing = (body: string) => {
+    process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'failing'), body);
+    return readNode('a.fig', '1:2');
+  };
+  const ran = { message: `the engine ran out of memory (it could use 700 MB).\n${ADVICE}, or set UNDERPEEL_MEMORY (MB)` };
+  for (const said of ['memory allocation of 372 bytes failed', 'figlens: a.fig: out of memory',
+    'thread panicked at ringbuffer.rs:\nAllocating new space for the ringbuffer failed']) {
+    await assert.rejects(failing(`printf '${said.replace('\n', '\\n')}\\n' >&2\nexit 134`), ran);
+  }
+  await assert.rejects(failing('echo "memory allocation of 8 bytes failed" >&2\nkill -ABRT $$'), ran);
+  await assert.rejects(failing('kill -KILL $$'), {
+    message: `the system stopped the engine, probably for lack of memory (it could use 700 MB).\n${ADVICE}, or set UNDERPEEL_MEMORY (MB)`,
+  });
+  await assert.rejects(failing('echo "figlens: no such node" >&2\nexit 134'), { message: 'no such node' });
+});
+
+test('a wrong UNDERPEEL_MEMORY is an error, and no engine starts', async () => {
+  const log = join(dir, 'wrong.log');
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'wrong'), stuck(log));
+  process.env['UNDERPEEL_MEMORY'] = '2GB';
+  await assert.rejects(readNode('a.fig', '1:2'), /UNDERPEEL_MEMORY takes a whole number of MB of 128 or more, not "2GB"/);
+  assert.equal(existsSync(log), false);
+});
+
+test('four processes at once never have two engines alive', { timeout: 60_000 }, async () => {
+  const inside = join(dir, 'inside'), log = join(dir, 'four.log');
+  const engine = script(join(dir, 'four'),
+    `mkdir '${inside}' || echo overlap >> '${log}'\nsleep 0.2\nrmdir '${inside}'\necho run >> '${log}'\necho '{"children":[]}'`);
+  const codes = await Promise.all([1, 2, 3, 4].map(() => new Promise(resolve => {
+    spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'], { stdio: 'ignore', env: { ...inherited, UNDERPEEL_ENGINE: engine } })
+      .once('close', resolve);
+  })));
+  assert.deepEqual(codes, [0, 0, 0, 0]);
+  assert.equal(readFileSync(log, 'utf8'), 'run\n'.repeat(4));
+});
+
+test('the wait for the turn has its own time limit, and then the engine has all of its own', async () => {
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'slow'), `sleep 0.7\n${DOCUMENT}`);
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '1';
+  const release = await acquire(join(dir, 'underpeel'), 1, () => false) as () => void;
+  await assert.rejects(readNode('a.fig', '1:2'), {
+    message: 'another underpeel process used the engine for more than 1 s: run the command again after it, '
+      + 'or set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds',
+  });
+  setTimeout(release, 600);
+  assert.equal((await readNode('a.fig', '1:2')).id, '1:2');
+});
+
+test('a cancel while a call waits for the turn ends it, and no engine starts', async () => {
+  const log = join(dir, 'waiting.log');
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'waiting'), stuck(log));
+  const release = await acquire(join(dir, 'underpeel'), 1, () => false) as () => void;
+  const call = readNode('a.fig', '1:2');
+  setTimeout(stopEngines, 100);
+  await assert.rejects(call, Cancelled);
+  release();
+  assert.equal(existsSync(log), false);
+});
+
+test('the turn is free after a time limit, a signal and a failure', { timeout: 60_000 }, async () => {
+  const log = join(dir, 'free.log');
+  const engine = script(join(dir, 'free'), stuck(log));
+  const free = async () => {
+    const release = await acquire(join(dir, 'underpeel'), 0, () => false);
+    assert.ok(typeof release === 'function');
+    release();
+  };
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.3';
+  await assert.rejects(readNode('a.fig', '1:2'), /did not answer/);
+  await free();
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    const before = engines(log).length;
+    const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'], { stdio: 'ignore', env: { ...inherited, UNDERPEEL_ENGINE: engine } });
+    const closed = new Promise(resolve => cli.once('close', resolve));
+    await until(() => engines(log).length > before, 'the engine started');
+    cli.kill(signal);
+    await closed;
+    const turns = readdirSync(join(dir, 'underpeel'));
+    assert.deepEqual(turns.map(name => readFileSync(join(dir, 'underpeel', name), 'utf8')), ['free']);
+  }
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'broken'), 'exit 1');
+  await assert.rejects(readNode('a.fig', '1:2'));
+  await free();
+});
+
+test('an engine that cannot start is an error that names it', async () => {
+  process.env['UNDERPEEL_ENGINE'] = '/no/engine';
+  await assert.rejects(readNode('a.fig', '1:2'), /^Error: (the engine cannot start: \/no\/engine|spawn \/no\/engine ENOENT)/);
+});
+
+test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped after its time limit', { timeout: 30_000, ...linux }, async () => {
+  const log = join(dir, 'orphan.log');
+  const engine = script(join(dir, 'orphan'), stuck(log));
+  const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'],
+    { stdio: ['ignore', 'ignore', 'inherit'], env: { ...inherited, UNDERPEEL_ENGINE: engine } });
+  const closed = new Promise(resolve => cli.once('close', resolve));
+  await until(() => engines(log).length === 1, 'the engine started');
+  const [orphan] = engines(log);
+  cli.kill('SIGKILL');
+  await closed;
+  const folder = join(dir, 'underpeel');
+  assert.equal(await acquire(folder, 0.3, () => false), 'late');
+  assert.equal(alive(orphan!.pid), true);
+  assert.equal(orphanIn(folder), orphan!.pid);
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.3';
+  await assert.rejects(readNode('a.fig', '1:2'), new RegExp(`still runs, as process ${orphan!.pid}: stop that process`));
+  delete process.env['UNDERPEEL_ENGINE_TIMEOUT'];
+  const turn = join(folder, readdirSync(folder).find(name => name.startsWith('turn.'))!);
+  const names = JSON.parse(readFileSync(turn, 'utf8')) as { start: string; until: number }[];
+  const past = (start: string): void =>
+    writeFileSync(turn, JSON.stringify([names[0], { ...names[1], start, until: Date.now() - 1 }]));
+  // The same id with another start is another program: it is never stopped.
+  past('1');
+  const other = await acquire(folder, 5, () => false);
+  assert.ok(typeof other === 'function');
+  assert.equal(alive(orphan!.pid), true);
+  other();
+  rmSync(join(folder, readdirSync(folder).find(name => name.startsWith('turn.'))!));
+  past(names[1]!.start);
+  const release = await acquire(join(dir, 'underpeel'), 5, () => false);
+  assert.ok(typeof release === 'function');
+  await until(() => !alive(orphan!.pid), 'the engine was stopped');
+  release();
 });

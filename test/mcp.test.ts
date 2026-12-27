@@ -18,6 +18,8 @@ import { createServer } from '../src/mcp.ts';
 const MAX_LIST_BYTES = 4100;
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-mcp-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 /** A fake engine that writes its arguments and fails, so that each test can read them in the error. */
 const engine = join(dir, 'engine');
 writeFileSync(engine, '#!/bin/sh\necho "engine: $*" >&2\nexit 1\n');

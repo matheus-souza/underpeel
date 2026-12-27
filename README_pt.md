@@ -58,7 +58,7 @@ Atrás de um proxy, defina `HTTPS_PROXY`, como em qualquer comando `curl`.
 underpeel measure design.fig "<frame link>"
 ```
 
-O pacote traz o motor, então o underpeel funciona sem internet. Com o npm, a primeira execução baixa o motor e confere o SHA-256. Um arquivo grande pede memória: cerca de 0,5 GB para um de 8 MB e 4 GB para um de 57 MB.
+O pacote traz o motor, então o underpeel funciona sem internet. Com o npm, a primeira execução baixa o motor e confere o SHA-256. Um arquivo grande pede memória: cerca de 0,5 GB para um de 8 MB e 4 GB para um de 57 MB. Quando a memória não basta, só o motor para: veja [Arquivos grandes](#arquivos-grandes).
 
 **Avise o seu agente**
 
@@ -557,6 +557,17 @@ underpeel measure design.fig 373:12778 --all --part
 - Com `--json`, a resposta continua JSON válido, com um campo `incomplete`.
 - `--out <file>` grava tudo em um arquivo novo. Ele nunca escreve sobre um arquivo que existe. O `render` grava a imagem no caminho dele, por isso não tem `--from` nem `--out`.
 
+### Memória
+
+O motor mantém o arquivo inteiro na memória. Por isso o underpeel protege o resto do computador:
+
+- Só um motor roda por vez para cada usuário, entre todos os processos do underpeel. Os outros esperam, e avisam no stderr depois de 2 s. Um processo que terminou não segura a vez. Quando o underpeel é morto, o motor dele segura a vez até terminar.
+- No Linux e no WSL, o motor tem um teto de memória (`ulimit -v`). Ele é a memória livre menos uma reserva de 512 MB ou 10% da memória, o que for maior. O teto nunca fica abaixo de 640 MB mais 8 MB por núcleo, que leem um arquivo de 8 MB.
+- Um arquivo que precisa de mais dá um erro, e só o motor para. Feche outros programas, salve uma cópia só com a página que você precisa (`File > Save local copy` no Figma) ou aumente o teto.
+- `UNDERPEEL_MEMORY` define o teto, em MB. O teto conta o espaço de endereços, que é uns 130 MB maior que a memória em uso, e mais com mais núcleos. O menor valor é 128, e um valor abaixo de 650 não roda todos os comandos num arquivo de 8 MB.
+- `underpeel doctor` mostra a memória livre e o teto.
+- O macOS não aplica esse teto. Lá vale só a primeira regra.
+
 ## Como ler a saída
 
 | Parte | Significado |
@@ -690,7 +701,8 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 ## Limites
 
 - O underpeel lê uma cópia salva. Salve outra quando o design mudar.
-- O motor tem 120 s para cada resposta, e depois o underpeel o encerra. `UNDERPEEL_ENGINE_TIMEOUT` define outro número de segundos.
+- O motor tem 120 s para cada resposta, e depois o underpeel o encerra. `UNDERPEEL_ENGINE_TIMEOUT` define outro número de segundos. Uma chamada que espera outro motor tem o mesmo tempo, à parte.
+- `UNDERPEEL_MEMORY` define o teto de memória do motor, em MB. Veja [Arquivos grandes](#arquivos-grandes).
 - O motor para uma busca em 15 s. O `find` então avisa na primeira linha, ou falha quando não tem resultado. Rode de novo com a CPU livre.
 - O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
 - A medida de um texto usa a caixa da linha, e não o contorno das letras.

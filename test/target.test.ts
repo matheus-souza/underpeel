@@ -18,6 +18,8 @@ import { parseLink, target } from '../src/target.ts';
 import { pathArgument } from '../src/text.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-target-')));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = root;
 const start = process.cwd();
 after(() => {
   process.chdir(start);

@@ -255,6 +255,8 @@ test('what the engine does not read is said', () => {
 });
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-compare-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 after(() => rmSync(dir, { recursive: true, force: true }));
 const log = join(dir, 'log');
 const styled = (id: string, color: string) => ({
@@ -271,7 +273,8 @@ const NODES = ${JSON.stringify(NODES)};
 if (command === 'variables') console.log(JSON.stringify({ variables: [{ id: 'v:1', name: 'Text/Default' }, { id: 'v:2', name: 'Text/Muted' }] }));
 else for (const id of rest.slice(1)) console.log(JSON.stringify({ nodeId: id, document: NODES[id], styles: { '7:1': { name: 'Brand' } } }));
 `);
-writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
+// Node does not start under the memory limit of the engine.
+writeFileSync(engine, `#!/bin/sh\nulimit -S -v unlimited\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
 chmodSync(engine, 0o755);
 
 test('the command reads all the nodes at once, and then the styles and the variables', async () => {
