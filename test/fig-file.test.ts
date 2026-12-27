@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import { inflate, readCanvas } from '../src/fig/canvas.ts';
-import { cutFile } from '../src/fig/cut-file.ts';
+import { cutFile, WORTH_CUTTING, worthCutting } from '../src/fig/cut-file.ts';
 import { CUT_ENTRY } from '../src/fig/entry.ts';
 import { FigFormatError } from '../src/fig/error.ts';
 import { readAt, readZip, writeZip } from '../src/fig/zip.ts';
@@ -53,6 +53,14 @@ test('the new file has the cut canvas.fig, and the other entries byte by byte', 
       assert.deepEqual(chunks[2], extra[0]);
     }
   }
+});
+
+test('only a large canvas.fig is worth a cut', () => {
+  for (const [size, worth] of [[WORTH_CUTTING - 1, false], [WORTH_CUTTING, true]] as const) {
+    assert.equal(worthCutting(writeFig(path(), [entry('canvas.fig', Buffer.alloc(size))])), worth);
+  }
+  assert.equal(worthCutting(writeFig(path(), [entry('meta.json', Buffer.alloc(WORTH_CUTTING))])), false);
+  assert.equal(worthCutting(join(dir, 'none.fig')), false);
 });
 
 test('a Figma link is a node too', () => {
