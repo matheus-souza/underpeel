@@ -32,7 +32,7 @@ export const reserve = (total: number): number => Math.max(512, Math.ceil(total 
 export const overhead = (cores: number): number => 32 + 8 * cores;
 
 export const limitFor = ({ total, free }: Memory, cores: number): number =>
-  Math.max(floor(cores), free - reserve(total) + overhead(cores));
+  Math.max(Math.min(floor(cores), total), free - reserve(total) + overhead(cores));
 
 /**
  * `meminfo` is /proc/meminfo. `group` is the memory limit of the cgroup, with 0 or a huge number without one, and

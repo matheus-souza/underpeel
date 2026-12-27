@@ -79,13 +79,40 @@ function alive({ pid, start, until, ns }: Owner, proc: string): boolean {
   return !(Date.now() >= until);
 }
 
+/** The processes that the turn names, or none when it is free or says something else. */
+function ownersIn(content: string): Owner[] {
+  try {
+    const owners: unknown = JSON.parse(content);
+    return Array.isArray(owners) ? owners as Owner[] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The engine of an underpeel that was killed. Nothing else stops it. */
+function orphanOf([owner, engine]: Owner[], proc: string): Owner | undefined {
+  return owner && engine && !alive(owner, proc) && alive(engine, proc) ? engine : undefined;
+}
+
 function busy(file: string, proc: string): boolean {
   const content = readFileSync(file, 'utf8');
   if (!content) return Date.now() - statSync(file).mtimeMs < CREATING;
-  try {
-    return (JSON.parse(content) as Owner[]).some(owner => alive(owner, proc));
-  } catch {
+  const owners = ownersIn(content);
+  const orphan = orphanOf(owners, proc);
+  // Past its time limit, it is stuck. Its start time and namespace say that the id is still the one of that engine.
+  if (orphan?.start && Date.now() >= orphan.until && orphan.ns === namespaceOf(proc) && startOf(orphan.pid, proc) === orphan.start) {
+    process.kill(orphan.pid, 'SIGKILL');
     return false;
+  }
+  return owners.some(owner => alive(owner, proc));
+}
+
+/** The process id of the engine that holds the turn after its underpeel was killed. */
+export function orphanIn(folder: string, proc = '/proc'): number | undefined {
+  try {
+    return orphanOf(ownersIn(readFileSync(join(folder, `turn.${Math.max(...numbers(folder))}`), 'utf8')), proc)?.pid;
+  } catch {
+    return undefined;
   }
 }
 
@@ -95,6 +122,17 @@ const numbers = (folder: string): number[] => readdirSync(folder).flatMap(name =
 });
 
 const draftIn = (folder: string): string => join(folder, `draft.${process.pid}.${++drafts}`);
+
+/** Changes the content of the turn in one step: an empty file would hold the turn. A failure changes nothing. */
+function replace(folder: string, file: string, content: string): void {
+  const draft = draftIn(folder);
+  try {
+    writeFileSync(draft, content);
+    renameSync(draft, file);
+  } catch {
+    rmSync(draft, { force: true });
+  }
+}
 
 /** Creates the file with its content, and returns false when it is there already. */
 function create(folder: string, file: string, content: string, link: (from: string, to: string) => void): boolean {
@@ -173,21 +211,12 @@ export async function acquire(
       const file = mine;
       const release = Object.assign((): void => {
         held.delete(release);
-        try {
-          writeFileSync(file, 'free');
-        } catch {
-          // The folder is gone, and the turn with it.
-        }
+        // When it fails, the folder is gone, and the turn with it.
+        replace(folder, file, 'free');
       }, {
         engine(pid: number): void {
-          const draft = draftIn(folder);
-          try {
-            writeFileSync(draft, JSON.stringify([owner, describe(pid, seconds, proc)]));
-            // The file is never empty or half written.
-            renameSync(draft, file);
-          } catch {
-            // The turn keeps only its owner.
-          }
+          // When it fails, the turn keeps only its owner.
+          replace(folder, file, JSON.stringify([owner, describe(pid, seconds, proc)]));
         },
       });
       held.add(release);

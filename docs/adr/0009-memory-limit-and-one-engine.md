@@ -20,6 +20,6 @@ The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Withou
 
 - macOS does not apply `ulimit -v`. There, only the turn protects.
 - `systemd-oomd` watches the memory pressure of a whole group, such as a terminal. It can still end the group, when the other programs of the group use most of the memory.
-- An underpeel that is killed with `SIGKILL` leaves its engine alive, with no time limit. The engine keeps the turn until it ends, and underpeel does not kill it. An engine that never ends blocks the turn until a person ends it.
+- An underpeel that is killed with `SIGKILL` leaves its engine alive, with no time limit. The engine keeps the turn until it ends. Past the time limit, the next underpeel stops it, when `/proc` proves that the process is still that engine. Before that, the error gives its process id. On macOS the turn ends with its time, and the engine is not stopped.
 - A process of another PID namespace, such as a container that shares the cache folder, cannot be checked. Its turn holds until it gives it back, or until the time limit of the engine and 30 s. In that time, a turn of a live owner is never taken.
 - Different users, and containers that do not share the cache folder, do not share the turn. A cache folder that several computers share is not covered.

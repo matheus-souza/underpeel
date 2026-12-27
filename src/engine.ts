@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acquire, releaseAll } from './lock.ts';
+import { acquire, orphanIn, releaseAll } from './lock.ts';
 import { memoryLimit } from './memory.ts';
 import type { DesignNode } from './node.ts';
 
@@ -173,9 +173,15 @@ async function run(args: string[]): Promise<string> {
   const engine = await binary();
   // One engine at a time for each user: each one holds the whole file in memory.
   const seconds = timeLimit();
-  const release = await acquire(join(cacheFolder(), 'underpeel'), seconds, () => stops !== before);
+  const folder = join(cacheFolder(), 'underpeel');
+  const release = await acquire(folder, seconds, () => stops !== before);
   if (release === 'cancelled') return cancel();
   if (release === 'late') {
+    const orphan = orphanIn(folder);
+    if (orphan !== undefined) {
+      throw new Error(`the engine of an underpeel that was killed still runs, as process ${orphan}: stop that process, `
+        + 'or run the command again in a moment. underpeel stops it after its time limit');
+    }
     throw new Error(`another underpeel process used the engine for more than ${seconds} s: run the command again after it, `
       + 'or set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds');
   }
