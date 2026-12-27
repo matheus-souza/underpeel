@@ -557,9 +557,28 @@ underpeel measure design.fig 373:12778 --all --part
 - With `--json`, the response stays valid JSON, with an `incomplete` field.
 - `--out <file>` writes it all to a new file. It never writes over a file that exists. `render` writes its image to its own path, so it has no `--from` or `--out`.
 
+### The cut
+
+For most reads, underpeel does not give the whole file to the engine. It gives a **cut**: a temporary `.fig` with the nodes that the command asks for, what is inside and above them, and what they use. The answer is the same.
+
+| Command | Whole file | With the cut |
+|---|---|---|
+| `measure` | 0.6 s, 420 MB | 0.2 s, 90 MB |
+| `props` | 1.1 s, 420 MB | 0.3 s, 90 MB |
+| `compare`, three screens | 2.0 s, 450 MB | 1.1 s, 135 MB |
+
+These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
+
+- `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` and `tree` read a cut.
+- `find` reads the whole file. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. Without the memory for that, the results come with a warning.
+- A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
+- When there is no cut, or the engine fails on it, the engine reads the whole file.
+- The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
+- `UNDERPEEL_CUT=off` turns the cut off.
+
 ### Memory
 
-The engine holds the whole file in memory. So underpeel protects the rest of the computer:
+The engine holds in memory all of the file that it reads. So underpeel protects the rest of the computer:
 
 - Only one engine runs at a time for each user, among all underpeel processes. The others wait, and say so on stderr after 2 s. A process that ended does not keep its turn. When underpeel is killed, its engine keeps the turn until it ends.
 - On Linux and WSL, the engine has a memory limit (`ulimit -v`). It is the free memory, less a reserve of 512 MB or 10% of the memory, whichever is larger. The limit is never below 640 MB plus 8 MB for each core, which reads a file of 8 MB.
@@ -703,6 +722,7 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - underpeel reads a saved copy. Save a new one when the design changes.
 - The engine has 120 s for each answer, and then underpeel stops it. `UNDERPEEL_ENGINE_TIMEOUT` sets another number of seconds. A call that waits for another engine has the same time, apart.
 - `UNDERPEEL_MEMORY` sets the memory limit of the engine, in MB. See [Large files](#large-files).
+- `UNDERPEEL_CUT=off` gives the engine the whole file in every read. See [The cut](#the-cut).
 - The engine stops a search after 15 s. `find` then warns in the first line, or fails when it has no result. Run it again with a free CPU.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.

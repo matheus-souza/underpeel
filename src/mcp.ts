@@ -11,6 +11,7 @@ import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { screensCommand } from './commands/screens.ts';
 import { treeCommand } from './commands/tree.ts';
+import { removeCuts } from './cuts.ts';
 import { stopEngines } from './engine.ts';
 import { respond } from './reply.ts';
 import { clip } from './limit.ts';
@@ -257,6 +258,8 @@ export function createServer(): McpServer {
           return await respond(tool.command, toArgs(name, tool, input));
         } finally {
           signal.removeEventListener('abort', stopEngines);
+          // The copies of the file last for one call.
+          removeCuts();
         }
       }) }],
     }));
