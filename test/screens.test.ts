@@ -380,12 +380,21 @@ test('a component without content and with the same variant is equal, and anothe
   assert.deepEqual(answer(section('S', [screen(0, 'On'), screen(400, 'Off')])).screens[1]!.equal, [3, 4]);
 });
 
+test('another variant or component inside a component makes it not equal', () => {
+  const actions = (...inside: DesignNode[]) => instance('Actions', { children: inside });
+  const line = (...inside: DesignNode[]) =>
+    textOf(section('S', [plain(0, text('a'), text('b'), actions(button('Save'))), plain(400, text('a'), text('b'), actions(...inside))]));
+  assert.match(line(button('Save')), /3 of 3 parts equal/);
+  assert.match(line(button('Save', 'Disabled')), /2 of 3 parts equal, not equal: "Actions"/);
+  assert.match(line(button('Save'), instance('Heart')), /2 of 3 parts equal, not equal: "Actions"/);
+});
+
 test('the line says what is not equal, with two names and the number of the others', () => {
   const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(t => text(t));
   const base = plain(0, ...rows, button('Save'), text('old'));
   const changed = plain(400, ...rows, button('Save', 'Disabled'), text('one\ntwo'), text('three'), text('x'.repeat(60)));
   const output = textOf(section('S', [base, changed]));
-  assert.match(output, /8 of 13 parts equal, other content: "Button", extra: "one two", "three" \+1, missing: "old"/);
+  assert.match(output, /8 of 13 parts equal, not equal: "Button", extra: "one two", "three" \+1, missing: "old"/);
 });
 
 test('a frame of the size of a screen with a fill is one screen, and a split is said to be a guess', () => {

@@ -27,7 +27,7 @@ export interface Screen {
   warnings: string[];
 }
 
-/** A component with other content or another variant, and what one of the two screens does not have. */
+/** A component with another content or variant, also inside it, and what one of the two screens does not have. */
 export interface Differences { other: string[]; extra: string[]; missing: string[] }
 
 export type Reason = 'variants of one set' | 'same name base' | 'same structure';
@@ -185,7 +185,8 @@ interface Piece {
   what: string;
   /** What the output calls it. */
   name: string;
-  variant: string;
+  /** The component and those inside it, each with its variant, sorted. They tell if two are equal, not if they are alike. */
+  uses: string[];
   /** The texts and the images inside a component, sorted. */
   content: string[];
 }
@@ -195,18 +196,20 @@ const imagesOf = (node: DesignNode): string[] =>
 
 const componentOf = (node: DesignNode): string => node.componentKey ?? node.component ?? node.name;
 
+const variantOf = (node: DesignNode): string[] => Object.entries(node.componentProperties ?? {})
+  .flatMap(([property, { type, value }]) => type === 'VARIANT' ? [`${property}=${String(value)}`] : []).sort();
+
 /** The pieces of a screen. A component is one, with all that it holds: its size says nothing about the screen. */
 function piecesOf(node: DesignNode): Piece[] {
   return visible(node).flatMap(child => {
     if (child.type === 'INSTANCE') {
-      const variant = Object.entries(child.componentProperties ?? {}).flatMap(([property, { type, value }]) =>
-        type === 'VARIANT' ? [`${property}=${String(value)}`] : []).join();
+      const uses = subtree(child).filter(n => n.type === 'INSTANCE').map(n => JSON.stringify([componentOf(n), ...variantOf(n)]));
       const content = subtree(child).flatMap(n => [...n.type === 'TEXT' ? [`text ${n.characters?.trim() ?? ''}`] : [], ...imagesOf(n)]);
-      return [{ what: `component ${componentOf(child)}`, name: child.component ?? child.name, variant, content: content.sort() }];
+      return [{ what: `component ${componentOf(child)}`, name: child.component ?? child.name, uses: uses.sort(), content: content.sort() }];
     }
     const own = child.type === 'TEXT'
-      ? [{ what: `text ${child.characters?.trim() ?? ''}`, name: child.characters?.trim() ?? '', variant: '', content: [] }]
-      : imagesOf(child).map(what => ({ what, name: 'image', variant: '', content: [] }));
+      ? [{ what: `text ${child.characters?.trim() ?? ''}`, name: child.characters?.trim() ?? '', uses: [], content: [] }]
+      : imagesOf(child).map(what => ({ what, name: 'image', uses: [], content: [] }));
     return [...own, ...piecesOf(child)];
   });
 }
@@ -225,10 +228,10 @@ interface Tally { size: number; kinds: Map<string, Kind> }
 function tally(screen: DesignNode): Tally {
   const pieces = piecesOf(screen);
   const kinds = new Map<string, Kind>();
-  for (const { what, name, variant, content } of pieces) {
+  for (const { what, name, uses, content } of pieces) {
     const kind = kinds.get(what) ?? { name, items: [], words: new Set<string>() };
     kinds.set(what, kind);
-    kind.items.push({ key: JSON.stringify([variant, content]), content });
+    kind.items.push({ key: JSON.stringify([uses, content]), content });
     for (const word of content) kind.words.add(word);
   }
   return { size: pieces.length, kinds };
@@ -633,7 +636,7 @@ function line(s: Screen): string {
     `  ${s.id} ${title}${s.width === undefined ? '' : ` ${s.width}x${s.height}`}`,
     ...(s.otherWidth ? ['other width'] : []),
     ...(s.equal ? [`${s.equal[0]} of ${s.equal[1]} parts equal`] : []),
-    ...(s.differs ? [...listOfNames('other content', s.differs.other), ...listOfNames('extra', s.differs.extra), ...listOfNames('missing', s.differs.missing)] : []),
+    ...(s.differs ? [...listOfNames('not equal', s.differs.other), ...listOfNames('extra', s.differs.extra), ...listOfNames('missing', s.differs.missing)] : []),
     ...(s.ready ? ['ready for dev'] : []),
     ...(s.annotations ? [count(s.annotations, 'annotation')] : []),
     ...s.warnings,
