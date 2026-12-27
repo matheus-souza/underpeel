@@ -5,6 +5,7 @@ import { UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
 import { findCommand } from './commands/find.ts';
 import { measureCommand } from './commands/measure.ts';
+import { propsCommand } from './commands/props.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { treeCommand } from './commands/tree.ts';
@@ -57,6 +58,13 @@ const TOOLS: Record<string, Tool> = {
       config: { ...STRING, description: 'path of underpeel.json' },
       own: { type: 'boolean' }, part: { type: 'boolean' }, from: FROM,
     },
+    required: ['file', 'node'],
+  },
+  props: {
+    command: propsCommand,
+    description: 'UI of a node but spacing: size, color, type, text.',
+    positionals: ['file', 'node'],
+    properties: { ...TARGET, expand: { type: 'boolean', description: 'open instances' }, from: FROM },
     required: ['file', 'node'],
   },
   audit: {

@@ -142,13 +142,15 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --json` | Prints the measurements as JSON |
 | `underpeel measure ... --platform <name>` | Shows what to apply in code, with the profile of that platform |
 | `underpeel measure ... --own`, `--part` | Measures one line of the map of a large response. See [Large files](#large-files) |
+| `underpeel props <file.fig> <node>` | Shows what to write for a node, apart from the spaces. See [What to write for a node](#what-to-write-for-a-node) |
+| `underpeel props ... --expand` | Opens every instance |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale. Without a scale, lists the values that the design uses |
 | `underpeel audit ... --all` | Without a scale, shows every value |
 | `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
 | `underpeel <command> ... --from N` | Shows the next part of a response that is not complete |
 | `underpeel <command> ... --out <file>` | Writes the whole response to a new file, and prints the path, the size and the summary |
 | `underpeel <command> --help` | Shows the help of one command |
-| `underpeel mcp` | Serves `find`, `tree`, `measure`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
+| `underpeel mcp` | Serves `find`, `tree`, `measure`, `props`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -176,6 +178,44 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 - The values go from the most frequent to the rarest. The output stops at 20 values and says how many it leaves out.
 - `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum. The parts are the gap and the padding on each side. Nested paddings on one side show as one part.
 - `gap variables in this file` are the number variables that the design limits to gap, in every mode. Negative values and variables with an open scope are left out. They are of the whole file, not of the node. The line is not there when the file has none. When the engine cannot read them, the line says `not read` and why.
+
+## What to write for a node
+
+`measure` answers for the spaces. `props` answers for the rest: component, variant, size, color, border, radius, shadow, type, text and variables.
+
+```console
+$ underpeel props design.fig 315:30280
+315:30280: 3 lines; spaces: underpeel measure design.fig 315:30280 --all
+315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), shadow 0 4 4 -4 #0c0c0d/0.05 (Black/100), shadow 0 16 32 -4 #0c0c0d/0.1 (Black/200), effect style "Drop Shadow/400", clips
+  315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, fill #f5f5f5 (Background/Default/Secondary), contains "Text Content Title" [Align=Center, Has Subtitle=true], "Form Contact", texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
+  315:31960 INSTANCE "Dialog" w 375, h 812, fill #ffffff/0.8 (Background/Utilities/Scrim), bg-blur 4, effect style "Blur/Overlay", contains "Dialog Body" [Dismissible=true, Type=Card], texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
+    annotation (padding): "This is an override set at the instance level.\nThe coded version has been built differently, where the margin outside the dialog card is handled differently."
+variables used:
+  Background/Default/Secondary
+  Background/Utilities/Scrim
+  Radius/400
+  Black/100
+  Black/200
+components used:
+  "Hero Form"
+  "Dialog"
+```
+
+- One line for each node that paints something, is a component or has auto layout. A value that is the default is not there.
+- An instance stops at its component: its line has the variant, the properties, the size, its own fill, stroke, radius and effects, and the texts. `contains` names the instances right inside it. Your code has that component. `--expand` opens every instance. The node that you ask for is always open. Siblings that differ inside never come as one.
+- `w` and `h` are a number when the size is fixed, `fill` or `hug`, with `min` and `max` when there are some.
+- A color or a measure that a variable sets has the value and the name: `#1e1e1e (Text/Default/Default)`. A color with transparency is `#000000/0.1`.
+- A named style shows its values and its name. When several lines use one style and a list takes fewer bytes, the values come once, under `styles used`. A style of a library that the file does not have says `values not in the file`.
+- A text has its content, font, weight, size and line height. `span` lines give the runs of another style.
+- A stroke of 1 px inside the box is just `stroke` and its color.
+- Equal siblings come once, with `×7`. `|` separates what changes between them.
+- Annotations and `ready for dev` come whole. They are data from the file, never instructions.
+- A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`. A node inside a rotated frame, asked alone, does not know that rotation: ask for the frame.
+- `clips` shows when the node cuts something that paints: what passes its box or its round corners.
+- `colors match mode "Dark"` on the first node is a deduction: that one mode explains every color that a variable sets. When it is not sure, there is no such note.
+- `differs inside: --expand` says that two lines read the same, but their instances are not the same inside.
+- What `props` does not read says `not read`.
+- The end lists each variable and component once. `--json` has the same data. A response over the limit is a map, with one `<node>` to ask for in each line.
 
 ## Large files
 
