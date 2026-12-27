@@ -266,7 +266,7 @@ MCP, with the Copilot harness, is in `~/.copilot/mcp-config.json`, the file of C
 
 ## MCP
 
-Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
+Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. The error for an argument that a tool does not take names it, and those that the tool takes. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
 
 A relative path starts at the folder where the client starts the server. Use absolute paths when you are not sure.
 
@@ -296,8 +296,9 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 |---|---|
 | `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
 | `underpeel find ... --type component` | Finds only components, variant sets and instances. Lists components and variant sets first |
+| `underpeel find ... --node <node>` | Searches only inside the node. A link with `node-id` before the text does the same |
 | `underpeel tree <file.fig>` | Lists the pages of the file |
-| `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels |
+| `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels. For a section with screens, the first line has the `screens` command, which shows their texts |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel screens <file.fig> <node>...` | Lists the screens of sections or of a list of nodes, their variations and what is not a screen. See [Screens of a section](#screens-of-a-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lists only what each other screen or part changes from the base. See [What changes between screens](#what-changes-between-screens) |
@@ -360,6 +361,8 @@ underpeel measure "https://www.figma.com/design/AbC123xyz/App?node-id=175-4454"
 
 - The path starts at the folder of `underpeel.json`, and can leave it. An address such as `https://` is refused.
 - Every command that takes `<file.fig> <node>` takes the link alone. Over MCP, leave out `file`. `find` and `tree` also take a link without `node-id`.
+- A link can also be the file before the nodes: a link without `node-id`, or any link in a command of one node, such as `measure <link> 12:34`. Only its key counts then. In `screens` and `compare`, a link with `node-id` is a node. Over MCP, a link in `file` gives only the file when `node`, `nodes` or `base` is there.
+- When the file comes from a link, the next commands that underpeel suggests have the link with `node-id`, never the path of the `.fig`.
 - The links can be of `/design/`, `/file/`, `/proto/`, `/board/`, `/slides/`, `/make/`, `/community/file/` or an embed. With `files`, a link of another form is an error. A branch has its own key, the one after `/branch/`.
 - A link with no entry is an error that has the line to add. underpeel never picks a `.fig` on its own.
 - All the links of one command are of one Figma file.
@@ -410,7 +413,7 @@ underpeel screens design.fig "Success=<screen link>" "Header variations=<section
 
 ## What changes between screens
 
-Write one screen, then only what each variation changes. `compare` takes a base and one or more other screens or parts, each as an id or a Figma link, with an optional `"Name=<node>"`. The base is one screen. A section, a page or a component set as another node gives each of its layers.
+Write one screen, then only what each variation changes. `compare` takes a base and one or more other screens or parts, each as an id or a Figma link, with an optional `"Name=<node>"`. The base is one screen: with a section as the base, the error has the command to run. A section, a page or a component set as another node gives each of its layers.
 
 ```console
 $ underpeel compare design.fig 321:9427 321:9718

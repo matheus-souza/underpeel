@@ -54,10 +54,23 @@ test('screens takes the link alone, says the date of the copy, and its next comm
 test('measure and props take the link alone, with the answer of the file and the id', async () => {
   for (const command of ['measure', 'props']) {
     const output = await cli(command, FOOTER);
-    assert.equal(output, await cli(command, file, '175:4454'), command);
+    // The same answer, with the link in the suggested command in place of the path.
+    const given = await cli(command, file, '175:4454');
+    assert.equal(output, given.replace(`${file} 175:4454`, "'https://www.figma.com/design/SdsKey/Simple-Design-System?node-id=175-4454'"), command);
     assert.equal(await mcp(command, { node: FOOTER }), output, command);
   }
   assert.match(await cli('measure', FOOTER), /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap/);
+});
+
+test('the engine searches inside the node, and compare and tree take a section to screens', async () => {
+  const footer = await mcp('find', { file: link('175-4454'), query: 'Explore' });
+  assert.match(footer, /^I175:4454;\S+ TEXT /);
+  assert.equal(await mcp('find', { file: link('227-17739').replace(/\?.*/, ''), node: '175-4454', query: 'Explore' }), footer);
+  assert.match(await mcp('find', { node: FLOW, query: 'Explore' }), /^no results for "Explore" inside 227:17739/);
+  assert.match(await mcp('tree', { file: link('227-17739').replace(/\?.*/, ''), node: '227-17739', depth: 3 }), /^first: underpeel screens 'https:/);
+  await assert.rejects(cli('compare', FLOW, '321:9427', '321:9718'),
+    { code: 1, stderr: /run: underpeel compare 'https:\/\/www\.figma\.com\/design\/SdsKey\/Simple-Design-System\?node-id=321-9427' 321:9718\n$/ });
+  assert.match(await cli('compare', link('321-9427'), '321:9718'), /^base 321:9427 /);
 });
 
 test('a link of another file is an error, never an answer', async () => {
