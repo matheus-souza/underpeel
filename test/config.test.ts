@@ -39,6 +39,11 @@ test('reads profiles in the format of the spec', async () => {
   assert.deepEqual((await loadConfig(undefined, folder(config))).config, config);
 });
 
+test('files can point out of the folder', async () => {
+  const config = { files: { Ab12: '../designs/app.fig' } };
+  assert.deepEqual((await loadConfig(undefined, folder(config))).config, config);
+});
+
 test('an unknown field or an invalid value fails with the path of the field', async () => {
   const cases: [unknown, RegExp][] = [
     ['{', /invalid JSON/],
@@ -49,6 +54,11 @@ test('an unknown field or an invalid value fails with the path of the field', as
     [{ scale: [4, '8'] }, /: scale\[1\]: expected a number of 0 or more/],
     [{ scale: [-4] }, /: scale\[0\]: expected a number of 0 or more/],
     ['{"scale":[1e999]}', /: scale\[0\]: expected a number of 0 or more/],
+    [{ files: [] }, /: files: expected an object/],
+    [{ files: { 'figma.com/design/k': 'a.fig' } }, /: files\.figma\.com\/design\/k: expected the key of a Figma file/],
+    [{ files: { k: 1 } }, /: files\.k: expected a path to a \.fig/],
+    [{ files: { k: '' } }, /: files\.k: expected a path to a \.fig/],
+    [{ files: { k: 'https://example.com/a.fig' } }, /underpeel\.json: underpeel reads and writes only local files: https:/],
     [{ profiles: [] }, /: profiles: expected an object/],
     [{ profiles: { android: 1 } }, /: profiles\.android: expected an object/],
     [{ profiles: { android: { Button: null } } }, /: profiles\.android\.Button: expected an object/],

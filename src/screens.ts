@@ -2,7 +2,8 @@
 import { isHidden } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import { bare } from './props.ts';
-import { oneLine, quote } from './text.ts';
+import { oneLine, quote, pathArgument } from './text.ts';
+import type { Saved } from './saved.ts';
 
 export interface Entry { document: DesignNode; /** The name that the person gave to this node. */ label?: string }
 
@@ -664,8 +665,8 @@ function listed(list: Screen[], groups: Group[], kind: string): string[] {
   ];
 }
 
-/** `file` goes into the next commands. */
-export function formatScreens(answer: Screens, file: string): string {
+/** `file` goes into the next commands. `copy` says how old the local .fig is: the link shows the cloud version. */
+export function formatScreens(answer: Screens, file: string, copy?: Saved): string {
   const asked = answer.nodes.map(({ id, name, label }) => {
     const title = label ?? name;
     return `${id}${title === undefined ? '' : ` ${said(title)}`}`;
@@ -673,16 +674,17 @@ export function formatScreens(answer: Screens, file: string): string {
   const [group] = answer.groups;
   const next = group?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
   // The base comes first in its group: a few screens are enough to show the command.
-  const compared = group ? `underpeel compare ${oneLine(file)} ${group.screens.slice(0, 4).map(argument).join(' ')}; ` : '';
+  const compared = group ? `underpeel compare ${pathArgument(file)} ${group.screens.slice(0, 4).map(argument).join(' ')}; ` : '';
   return [
     `${asked.join(', ')}: ${count(answer.screens.length, 'screen')}, ${count(answer.parts.length, 'part')}, `
-      + `${answer.other.length} other, ${answer.hidden} hidden`,
+      + `${answer.other.length} other, ${answer.hidden} hidden`
+      + (copy ? `, ${copy.source === 'file date' ? 'file date' : 'copy saved'} ${copy.date}` : ''),
     ...answer.boards.map(b => `${b.id}${b.name === undefined ? '' : ` ${said(b.name)}`} read as a section (guess)`),
     ...listed(answer.screens, answer.groups, ''),
     ...listed(answer.parts, answer.groups, 'parts, '),
     ...(answer.other.length ? ['other:', ...answer.other.map(o => `  ${o.id} ${o.type}`
       + `${o.name === undefined ? '' : ` ${said(o.name)}`}${o.texts.length ? `: ${o.texts.map(said).join(' | ')}` : ''}`)] : []),
     ...(answer.components.length ? ['components used:', ...answer.components.map(component)] : []),
-    ...(next === undefined ? [] : [`next: ${compared}underpeel props ${oneLine(file)} ${argument(next)}; underpeel measure ${oneLine(file)} ${argument(next)} --all`]),
+    ...(next === undefined ? [] : [`next: ${compared}underpeel props ${pathArgument(file)} ${argument(next)}; underpeel measure ${pathArgument(file)} ${argument(next)} --all`]),
   ].join('\n');
 }

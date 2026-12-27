@@ -4,6 +4,7 @@ import { listPages, readNode } from '../engine.ts';
 import { isHidden } from '../measure.ts';
 import type { DesignNode } from '../node.ts';
 import { oneLine } from '../text.ts';
+import { target } from '../target.ts';
 
 /** The document: its pages are listed without reading the whole file. */
 const DOCUMENT = '0:0';
@@ -38,8 +39,9 @@ export const treeCommand: Command<string> = {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true, options: { depth: { type: 'string' }, json: { type: 'boolean' } },
     });
-    const [file, node, extra] = positionals;
-    if (!file || extra !== undefined) throw new UsageError('tree needs a file');
+    const { file, asked, rest } = await target(positionals, { whole: true });
+    const node = asked[0]?.node;
+    if (!file || rest.length) throw new UsageError('tree needs a file');
     const depth = Number(values.depth ?? 1);
     if (!Number.isInteger(depth) || depth < 1) throw new UsageError('--depth takes a number of 1 or more');
     if (node === undefined || node === DOCUMENT) {

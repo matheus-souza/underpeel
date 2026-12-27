@@ -153,6 +153,31 @@ test('a remote address is refused before the engine starts', async () => {
   assert.match((await call('measure', { file: 'a.fig', node: 'https://www.figma.com/design/k/n?node-id=1-2' })).text, /^engine/);
 });
 
+test('file is optional when the node is a link that underpeel.json knows', async () => {
+  const start = process.cwd();
+  writeFileSync(join(dir, 'app.fig'), '');
+  writeFileSync(join(dir, 'underpeel.json'), '{"files": {"k": "app.fig"}}');
+  process.chdir(dir);
+  const node = 'https://www.figma.com/design/k/n?node-id=1-2';
+  try {
+    for (const [name, args, sent] of [
+      ['tree', { node }, 'nodes app.fig 1:2'], ['find', { file: node, query: 'x' }, 'search app.fig x --limit 10'],
+      ['screens', { nodes: [`A=${node}`] }, 'nodes app.fig --ids 1:2'], ['compare', { base: node, others: [node] }, 'nodes app.fig --ids 1:2 1:2'],
+      ['measure', { node }, 'nodes app.fig 1:2'], ['props', { node }, 'nodes app.fig 1:2'], ['audit', { node }, 'nodes app.fig 1:2'],
+      ['render', { node, out: 'o.png' }, 'export app.fig 1:2 o.png'],
+    ] as const) {
+      assert.equal((await call(name, args)).text, `engine: ${sent}`, name);
+    }
+    assert.equal((await call('review', { node, capture: 'app.fig' })).text, 'engine: compare-image app.fig 1:2 app.fig --limit 5');
+    assert.match((await call('measure', { node: '1:2' })).text, /^a node id needs a \.fig/);
+    assert.match((await call('measure', { node: node.replace('/k/', '/z/') })).text, /add "z": "path\/to\/copy\.fig" to "files"$/);
+    assert.match((await call('tree', {})).text, /^tree needs a file$/);
+  } finally {
+    process.chdir(start);
+    rmSync(join(dir, 'underpeel.json'));
+  }
+});
+
 test('mcp takes no argument', async () => {
   await assert.rejects(mcpCommand.run(['--port', '80']), /mcp takes no arguments/);
 });

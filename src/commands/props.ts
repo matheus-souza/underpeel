@@ -3,7 +3,8 @@ import { UsageError, type Command } from '../command.ts';
 import { readNode, readNodeAndNames, readStyleNodes, readVariables } from '../engine.ts';
 import { bytes, isOver, MAX_BYTES } from '../limit.ts';
 import { countLines, degreesOf, formatProps, props, summary, type Context, type NodeProps, type Props } from '../props.ts';
-import { oneLine, quote } from '../text.ts';
+import { pathArgument, quote } from '../text.ts';
+import { target } from '../target.ts';
 import type { DesignNode } from '../node.ts';
 
 const find = (node: DesignNode, id: string): DesignNode | undefined =>
@@ -31,8 +32,9 @@ export const propsCommand: Command = {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true, options: { expand: { type: 'boolean' }, json: { type: 'boolean' } },
     });
-    const [file, node, extra] = positionals;
-    if (!file || !node || extra !== undefined) throw new UsageError('props needs a file and a node');
+    const { file, asked, rest } = await target(positionals);
+    const node = asked[0]?.node;
+    if (!file || !node || rest.length) throw new UsageError('props needs a file and a node');
     const { document, styles, components } = await readNodeAndNames(file, node);
     const context: Context = { styles, components, variables: {} };
     const above = await turnOfInstance(file, document.id);
@@ -69,7 +71,7 @@ export const propsCommand: Command = {
     const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file).split('\n').slice(1);
     return { full, map: [
       summary(answer, file),
-      `incomplete: ${reason}. Ask one part at a time: props ${oneLine(file)} <id>`,
+      `incomplete: ${reason}. Ask one part at a time: props ${pathArgument(file)} <id>`,
       ...line,
       ...parts.map(p => `[${p.id}] ${p.type}${p.name === undefined ? '' : ` ${quote(p.name)}`}: ${p.lines} line${p.lines === 1 ? '' : 's'}, ${p.bytes} bytes`),
     ].join('\n') };
