@@ -87,13 +87,13 @@ const SAME_NAME = 0.5;
 const BAR_WEIGHT = 0.1;
 
 /** Nodes that only hold screens. */
-const HOLDERS = new Set(['DOCUMENT', 'CANVAS', 'SECTION', 'COMPONENT_SET']);
+export const HOLDERS = new Set(['DOCUMENT', 'CANVAS', 'SECTION', 'COMPONENT_SET']);
 /** A name that Figma gives by itself. */
-const GENERIC = /^(frame|group|rectangle|component|instance|section)( \d+)?$/i;
+const GENERIC = /^(frame|group|rectangle|component|instance|section|vector|ellipse|line|polygon|star|union|subtract|intersect|exclude)( \d+)?$/i;
 /** The name of a new frame of a device, such as `iPhone 14 - 1`, `Android Compact - 2` or `Desktop - 1`. */
 const DEVICE = /^(iphone|ipad|android|desktop|macbook|surface|apple watch|tv)( [\w.&+"]+)*( - [\d.]+")? - \d+$/i;
 
-const meaningful = (name: string): string | undefined => {
+export const meaningful = (name: string): string | undefined => {
   const own = name.trim();
   return own && !GENERIC.test(own) && !DEVICE.test(own) ? own : undefined;
 };
@@ -670,7 +670,10 @@ export function formatScreens(answer: Screens, file: string): string {
     const title = label ?? name;
     return `${id}${title === undefined ? '' : ` ${said(title)}`}`;
   });
-  const next = answer.groups[0]?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
+  const [group] = answer.groups;
+  const next = group?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
+  // The base comes first in its group: a few screens are enough to show the command.
+  const compared = group ? `underpeel compare ${oneLine(file)} ${group.screens.slice(0, 4).map(argument).join(' ')}; ` : '';
   return [
     `${asked.join(', ')}: ${count(answer.screens.length, 'screen')}, ${count(answer.parts.length, 'part')}, `
       + `${answer.other.length} other, ${answer.hidden} hidden`,
@@ -680,6 +683,6 @@ export function formatScreens(answer: Screens, file: string): string {
     ...(answer.other.length ? ['other:', ...answer.other.map(o => `  ${o.id} ${o.type}`
       + `${o.name === undefined ? '' : ` ${said(o.name)}`}${o.texts.length ? `: ${o.texts.map(said).join(' | ')}` : ''}`)] : []),
     ...(answer.components.length ? ['components used:', ...answer.components.map(component)] : []),
-    ...(next === undefined ? [] : [`next: underpeel props ${oneLine(file)} ${argument(next)}; underpeel measure ${oneLine(file)} ${argument(next)} --all`]),
+    ...(next === undefined ? [] : [`next: ${compared}underpeel props ${oneLine(file)} ${argument(next)}; underpeel measure ${oneLine(file)} ${argument(next)} --all`]),
   ].join('\n');
 }

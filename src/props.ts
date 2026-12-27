@@ -558,9 +558,11 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
  * `inside` false, only what the lines show: the inside of the closed instances is left out.
  */
 function shape(l: NodeProps, inside = true): string {
-  return JSON.stringify([l.type, l.count, l.instance ? l.name : null, inside ? l.interior : null, l.attributes, l.notes,
-    l.spans !== undefined, l.properties?.map(p => p.text ? p.name : [p.name, p.value]), l.texts !== undefined,
-    l.children.map(child => shape(child, inside))]);
+  // Written once: a string inside a string would double its escapes at each level.
+  const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.attributes,
+    n.notes, n.spans !== undefined, n.properties?.map(p => p.text ? p.name : [p.name, p.value]), n.texts !== undefined,
+    n.children.map(parts)];
+  return JSON.stringify(parts(l));
 }
 
 /**
@@ -622,8 +624,11 @@ function group(nodes: NodeProps[]): NodeProps[] {
  * The lines of a node, as far as its components: the code already has what is inside an instance. `expand` opens
  * every instance. The node that was asked is always open.
  */
-/** `above` is the rotation of what holds the node, in degrees, when the caller knows it. */
-export function props(root: DesignNode, context: Context, expand = false, above = 0): Props {
+/**
+ * `above` is the rotation of what holds the node, in degrees, when the caller knows it. With `each`, every node has its
+ * own entry with all its values: equal siblings are not joined, and styles are not listed apart.
+ */
+export function props(root: DesignNode, context: Context, expand = false, above = 0, each = false): Props {
   const variables = new Variables(context.variables, context.modes);
   const parts: Props['parts'] = [];
   const missing = new Set<string>();
@@ -636,7 +641,7 @@ export function props(root: DesignNode, context: Context, expand = false, above 
     const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn));
     if (isRoot) parts.push(...children.map(({ id, type, name: own }) => ({ id, type, ...(typeof own === 'string' ? { name: own } : {}) })));
     if (!isRoot && !hasLine(filled.node) && !filled.unread.size) return children;
-    return [{ ...describe(filled, context, variables, styled, closed, turn), children: group(children) }];
+    return [{ ...describe(filled, context, variables, styled, closed, turn), children: each ? children : group(children) }];
   };
   const nodes = walk(root, above);
   nodes[0]!.attributes.push(...variables.mode());
@@ -651,7 +656,7 @@ export function props(root: DesignNode, context: Context, expand = false, above 
     l.children.forEach(child => count(child, total));
   };
   nodes.forEach(l => count(l, 1));
-  const styles = shareStyles(nodes, styled);
+  const styles = each ? [] : shareStyles(nodes, styled);
   const forget = (l: NodeProps): void => {
     delete l.interior;
     l.children.forEach(forget);
@@ -696,7 +701,8 @@ function head(l: NodeProps): string {
   ].join(' ');
 }
 
-function lines(l: NodeProps, indent: string): string[] {
+/** The text of an entry and of its children. */
+export function lines(l: NodeProps, indent: string): string[] {
   const rest = [...l.attributes, ...(l.texts === undefined ? [] : [`texts ${values(l.texts).map(t => t.map(v => quote(v)).join(', ')).join(' | ')}`])];
   const text = l.text === undefined ? '' : `: ${either(l.text, quote)}`;
   const runs = l.spans === undefined ? '' : `, ${values(l.spans).map(s => s.join('; ')).join(' | ')}`;

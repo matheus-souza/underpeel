@@ -45,4 +45,7 @@
 - **Guess**: what underpeel deduces and the file does not say. The output marks it with `(guess)`. In code: `guess`.
 - **Base**: screen of a group that the others are variations of: the first one that the person gives, or else the top left one. In code: `base`.
 - **Other width**: screen of a group whose width differs from the base. It is not a state. In code: `otherWidth`.
+- **Variation**: screen or part that `compare` compares with a base. Its changes are `changes` (`~`), `enters` (`+`) and `leaves` (`-`). In code: `Change`.
+- **Match**: pair of layers of two trees that are one: by equal content first, then by order, type, position, area and shape. In code: `match`, `Layer`.
+- **Replaced layer**: layer of the base that a part stands for: by component (fact), or by name and structure (guess). In code: `candidates`.
 - **Label**: name that the person gives to a node, as `Name=<node>`. It replaces the name in the file. In code: `label`.

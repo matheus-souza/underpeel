@@ -124,35 +124,44 @@ export async function readNode(file: string, node: string): Promise<DesignNode> 
   return (await readReply(file, node)).document;
 }
 
-export interface NodeAndNames {
-  document: DesignNode;
+export interface Names {
   /** The named styles that the nodes use, by id. */
   styles: Record<string, { name: string }>;
   /** Component names by id: an instance swap gives only the id. */
   components: Record<string, string>;
 }
+export interface NodeAndNames extends Names { document: DesignNode }
+
+const componentNames = ({ components = {}, componentSets = {} }: EngineReply): Record<string, string> =>
+  Object.fromEntries(Object.entries(components).map(([id, c]) => [id, componentSets[c.componentSetId ?? '']?.name ?? c.name]));
 
 /** `readNode`, with the names that the nodes refer to by id. */
 export async function readNodeAndNames(file: string, node: string): Promise<NodeAndNames> {
-  const { document, styles = {}, components = {}, componentSets = {} } = await readReply(file, node);
-  const names = Object.entries(components)
-    .map(([id, c]) => [id, componentSets[c.componentSetId ?? '']?.name ?? c.name] as const);
-  return { document, styles, components: Object.fromEntries(names) };
+  const reply = await readReply(file, node);
+  return { document: reply.document, styles: reply.styles ?? {}, components: componentNames(reply) };
 }
 
 /**
  * Reads many nodes with one read of the file, in the order of `nodes`, each an id or a Figma link. The engine takes
  * an argument that starts with a dash as an option: the caller gives only ids and links.
  */
-export async function readNodes(file: string, nodes: string[]): Promise<DesignNode[]> {
+export async function readNodesAndNames(file: string, nodes: string[]): Promise<Names & { documents: DesignNode[] }> {
   const output = await run(['nodes', file, '--ids', ...nodes]);
-  return output.trim().split('\n').map(line => {
+  const styles: Names['styles'] = {}, components: Names['components'] = {};
+  const documents = output.trim().split('\n').map(line => {
     const reply = JSON.parse(line) as EngineReply & { error?: string };
     if (reply.error) throw new Error(ownWords(reply.error));
     if (!reply.document?.id) throw new Error('the engine returned no document for this node');
     nameComponents(reply.document, reply);
+    Object.assign(styles, reply.styles);
+    Object.assign(components, componentNames(reply));
     return reply.document;
   });
+  return { documents, styles, components };
+}
+
+export async function readNodes(file: string, nodes: string[]): Promise<DesignNode[]> {
+  return (await readNodesAndNames(file, nodes)).documents;
 }
 
 export interface Page { id: string; name: string }

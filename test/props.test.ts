@@ -373,3 +373,10 @@ test('siblings that only their inside keeps apart say so', () => {
   // What already shows on the line needs no note.
   assert.doesNotMatch(lines(frame([card('1:2', {}), node('1:3', 'INSTANCE', { component: 'Card', opacity: 0.5 })])).join('\n'), /differs inside/);
 });
+
+test('a tree of 40 levels has its lines', () => {
+  const deep = Array.from({ length: 40 }, (_, i) => i).reduce<DesignNode>(
+    (inside, i) => ({ id: `3:${i}`, type: 'FRAME', name: `Level ${i}`, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], children: [inside] }),
+    { id: '1:2', type: 'TEXT', name: '', characters: 'Deep' });
+  assert.equal(formatProps(props(deep, { styles: {}, components: {}, variables: {} }, true), 'f.fig').includes('Deep'), true);
+});

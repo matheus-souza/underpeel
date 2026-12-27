@@ -12,9 +12,10 @@ import { createServer } from '../src/mcp.ts';
  * 3000 bytes for the tool `tree` and for the arguments that reach the rest of a long response: `from`, `own`, `part`.
  * It went to 3400 bytes for the tool `props`: a tool takes about 350 bytes in its name, schema and the shared `file` and
  * `node` descriptions, and shorter descriptions of the other tools cannot make that room. It went to 3800 bytes for the
- * tool `screens`, for the same reason: its schema has a list of nodes, after the other descriptions got shorter.
+ * tool `screens`, for the same reason: its schema has a list of nodes, after the other descriptions got shorter. It went
+ * to 4100 bytes for the tool `compare`, which also takes a list of nodes, after its own description got minimal.
  */
-const MAX_LIST_BYTES = 3800;
+const MAX_LIST_BYTES = 4100;
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-mcp-'));
 /** A fake engine that writes its arguments and fails, so that each test can read them in the error. */
@@ -41,7 +42,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 
 test('there is one tool for each command that reads a .fig', async () => {
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'screens', 'measure', 'props', 'audit', 'render', 'review']);
+  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'screens', 'compare', 'measure', 'props', 'audit', 'render', 'review']);
 });
 
 test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
@@ -61,6 +62,10 @@ test('each argument reaches the command', async () => {
   assert.equal((await call('props', { file: 'a.fig', node: '1:2', expand: true })).text, 'engine: nodes a.fig 1:2');
   assert.equal((await call('screens', { file: 'a.fig', nodes: ['1:2', 'Empty=3:4'] })).text, 'engine: nodes a.fig --ids 1:2 3:4');
   assert.deepEqual(await call('screens', { file: 'a.fig', nodes: ['--out'] }), { text: 'a node is an id or a Figma link', isError: true });
+  assert.equal((await call('compare', { file: 'a.fig', base: '1:2', others: ['Empty=3:4', '5:6'] })).text, 'engine: nodes a.fig --ids 1:2 3:4 5:6');
+  for (const args of [{ base: '--json', others: ['3:4'] }, { base: '1:2', others: ['--out'] }]) {
+    assert.deepEqual(await call('compare', { file: 'a.fig', ...args }), { text: 'a node is an id or a Figma link', isError: true });
+  }
   assert.match((await call('render', { file: 'a.fig', node: '1:2', out: 'o.png', scale: 2 })).text, /^engine: export a\.fig 1:2 o\.png --scale 2$/);
   const config = join(dir, 'underpeel.json');
   writeFileSync(config, '{"scale": [0, 8]}');
@@ -108,7 +113,7 @@ test('a usage error and a wrong argument come back as errors of the tool', async
   assert.deepEqual(usage, { text: 'the output must end in .png, .jpg, .webp or .svg', isError: true });
   assert.ok((await call('measure', { file: 'a.fig' })).isError);
   assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
-  assert.equal((await client.listTools()).tools.length, 8);
+  assert.equal((await client.listTools()).tools.length, 9);
 });
 
 test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {
