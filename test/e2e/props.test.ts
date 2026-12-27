@@ -81,8 +81,8 @@ function check(layer: NodeProps, node: DesignNode, closed: boolean, styles: Map<
   if (closed) return;
   const paints = styleNodes.get(fillStyle(node) ?? '')?.fills ?? node.fills ?? [];
   const fills = paints.filter(f => f.visible !== false && f.type === 'SOLID').map(f => hex(f.color!));
-  const written = layer.attributes.map(a => styles.get(a) ?? a).join(', ');
-  assert.deepEqual([...written.matchAll(/(?:^|, )fill (#[0-9a-f]{6})/g)].map(m => m[1]), fills, at);
+  const expanded = layer.attributes.map(a => styles.get(a) ?? a).join(', ');
+  assert.deepEqual([...expanded.matchAll(/(?:^|, )fill (#[0-9a-f]{6})/g)].map(m => m[1]), fills, at);
   const radius = node.rectangleCornerRadii?.[0] ?? node.cornerRadius;
   if (radius) assert.ok(has(new RegExp(`^radius ${round(radius)}\\b`)), `${at}: no radius ${radius}`);
   if (node.type !== 'TEXT') return;
