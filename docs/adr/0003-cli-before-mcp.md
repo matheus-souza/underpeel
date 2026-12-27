@@ -1,10 +1,10 @@
 # The CLI is the main interface
 
-Claude Code, GitHub Copilot CLI e Kiro CLI executam comandos e leem Agent Skills. Um CLI atende os três e também scripts e CI. Um servidor MCP coloca a definição das ferramentas no contexto do agente.
+Claude Code, GitHub Copilot CLI and Kiro CLI run commands and read Agent Skills. One CLI serves the three, and also scripts and CI. An MCP server puts the definition of its tools in the context of the agent.
 
-O underpeel entrega primeiro o CLI, com uma skill curta. Um MCP só entra se um cliente necessário não executar comandos. Nesse caso, ele chama os mesmos módulos.
+underpeel delivers the CLI first, with a short skill. An MCP server enters only if a client that we need does not run commands. In that case, it calls the same modules.
 
-## Consequências
+## Consequences
 
-- A saída padrão é texto compacto. `--json` atende scripts.
-- Contêineres com linhas iguais aparecem uma vez, com a contagem.
+- The default output is compact text. `--json` serves scripts.
+- Containers with equal lines appear once, with the count.

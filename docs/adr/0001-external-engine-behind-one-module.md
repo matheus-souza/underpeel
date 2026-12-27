@@ -1,16 +1,16 @@
 # Figlens is the engine, behind a single module
 
-O `.fig` não tem formato público. Ler o arquivo e resolver instâncias exige manutenção constante. O figlens (MIT) já faz isso e aplica a geometria que o Figma grava em `derivedSymbolData`. Por isso não precisamos de Yoga nem de Taffy.
+The `.fig` format is not public. Reading the file and resolving instances needs constant maintenance. figlens (MIT) already does it, and applies the geometry that Figma stores in `derivedSymbolData`. So we need neither Yoga nor Taffy.
 
-O underpeel fixa a versão exata do figlens. Só o módulo `engine` conhece o figlens. Os outros módulos recebem nós com nomes da API REST do Figma.
+underpeel pins the exact version of figlens. Only the `engine` module knows figlens. The other modules receive nodes with the names of the Figma REST API.
 
-## Alternativas
+## Alternatives
 
-- **openfig-core**: lê e expõe os overrides, mas deixa a resolução das instâncias conosco. É o plano B.
-- **openfig-mcp**: resolve instâncias, mas a saída é HTML e CSS.
-- **fig-mcp**: procura `itemSpacing` e `paddingTop`, que não existem no `.fig`, e estima o gap pela média.
+- **openfig-core**: reads and exposes the overrides, but leaves the resolution of instances to us. It is plan B.
+- **openfig-mcp**: resolves instances, but its output is HTML and CSS.
+- **fig-mcp**: looks for `itemSpacing` and `paddingTop`, which do not exist in the `.fig`, and estimates the gap by the average.
 
-## Consequências
+## Consequences
 
-- O figlens tem poucos meses e praticamente um mantenedor. Uma troca de motor altera só o módulo `engine`.
-- Uma versão nova do figlens entra só depois dos testes de ponta a ponta.
+- figlens is a few months old and has practically one maintainer. A change of engine touches only the `engine` module.
+- A new version of figlens enters only after the end-to-end tests.

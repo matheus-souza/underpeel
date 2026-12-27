@@ -1,80 +1,80 @@
 # The value for code leaves out the free space
 
-O código reproduz o tamanho e o alinhamento que o design tem. Eles geram o espaço livre (`free`) de novo. Se o valor escrito inclui o `free`, a tela soma esse espaço duas vezes.
+The code reproduces the size and the alignment that the design has. They make the free space (`free`) again. If the written value includes the `free`, the screen adds that space twice.
 
-`apply` é o valor que se escreve no código:
+`apply` is the value to write in code:
 
-1. A base é o espaço visual menos todas as partes `free`, dos filhos e da borda. É a soma de padding, gap e posição. A regra vale também para `free` negativo, que vem de conteúdo que sai da caixa.
-2. Um desconto de perfil ocupa primeiro o `free` positivo do próprio lado. Da base sai só `max(0, desconto − max(0, free))`.
-3. Com `--platform`, `apply` aparece em toda linha. Sem `--platform`, aparece quando difere do espaço visual, ou quando há parte de componente.
+1. The base is the visual spacing minus all `free` parts, of the children and of the edge. It is the sum of padding, gap and position. The rule also holds for negative `free`, which comes from content that leaves the box.
+2. A profile discount first takes the positive `free` of its own side. Only `max(0, discount − max(0, free))` leaves the base.
+3. With `--platform`, `apply` appears on every line. Without `--platform`, it appears when it differs from the visual spacing, or when there is component padding.
 
-Os descontos e o `free` não mudam o espaço visual nem as partes. O `audit` e a validação continuam com o espaço visual.
+The discounts and the `free` do not change the visual spacing or the parts. `audit` and the validation keep using the visual spacing.
 
-Na borda, o `free` do contêiner sai da base, mas não absorve o desconto. O recuo que o componente tem no código fica dentro da caixa do filho. O espaço livre do contêiner fica fora dessa caixa.
+At the edge, the `free` of the container leaves the base, but does not absorb the discount. The inset that the component has in code is inside the box of the child. The free space of the container is outside that box.
 
-## Padding que não cabe na caixa
+## Padding that does not fit in the box
 
-O padding declarado não passa da distância entre a caixa e a caixa seguinte. Um botão de 40 com 16 de padding e texto a 11 da borda tem 11 de padding. Sem essa regra, o `free` negativo volta para `apply`, e o valor escrito estraga a tela.
+The declared padding does not pass the distance from the box to the next box. A button of 40 with a padding of 16 and a text at 11 from the edge has a padding of 11. Without this rule, the negative `free` goes back into `apply`, and the written value breaks the screen.
 
-- A regra vale em cada nível, no filho e na borda do contêiner.
-- Uma diferença de até 0,5 px é ruído das caixas: o valor declarado fica.
-- Quando o conteúdo sai da caixa, o padding é 0 e a sobra negativa continua `free`.
-- O `audit` não julga essa linha, porque o tamanho da caixa define o espaço.
-- Quando a caixa do componente do desconto está apertada, o desconto tira no máximo o padding dela. Um quadro apertado em volta não limita o desconto.
+- The rule holds at each level, in the child and at the edge of the container.
+- A difference of up to 0.5 px is noise of the boxes: the declared value stays.
+- When the content leaves the box, the padding is 0 and the negative rest is still `free`.
+- `audit` does not judge this line, because the size of the box sets the space.
+- When the box of the component of the discount is squeezed, the discount takes at most its padding. A squeezed frame around it does not limit the discount.
 
-## Parte de componente
+## Component padding
 
-Sem perfil, o underpeel não sabe como o código faz a caixa do componente. O valor entre caixas está certo sempre que o código reproduz a caixa, pelo padding ou pelo tamanho. Por isso ele é o valor recomendado.
+Without a profile, underpeel does not know how the code makes the box of the component. The value between boxes is right whenever the code reproduces the box, by its padding or its size. So it is the recommended value.
 
 `28 = 12 padding in component Button + 16 gap → apply 16 between boxes, 28 without them`
 
-- A parte de componente é o padding dentro da caixa do componente mais externo daquele lado.
-- O valor entre caixas é o espaço visual menos o `free` e menos a parte de componente. Uma `position` segue a mesma conta.
-- `without them` serve só para um código sem a caixa: nem o padding, nem o tamanho.
-- A linha não tem `without them` quando o tamanho define o recuo: padding que não cabe, ou diferença de tamanho dentro do componente.
-- O `free` não é marcado, porque nunca entra no valor escrito.
-- Entre camadas à mesma distância, com o mesmo padding e recuo, vale a de menor parte de componente.
-- No `--json` sem perfil, `apply` é o valor recomendado, e `applyWithoutBoxes` é o outro. `apply` aparece sempre que há parte de componente.
-- Com `--platform`, a linha não tem a marca: o perfil responde.
+- Component padding is the padding inside the box of the outermost component on that side.
+- The value between boxes is the visual spacing minus the `free` and minus the component padding. A `position` follows the same calculation.
+- `without them` serves only code without the box: neither the padding nor the size.
+- The line has no `without them` when the size sets the inset: padding that does not fit, or a size difference inside the component.
+- The `free` has no mark, because it never enters the written value.
+- Between layers at the same distance, with the same padding and inset, the one with less component padding wins.
+- In `--json` without a profile, `apply` is the recommended value, and `applyWithoutBoxes` is the other one. `apply` appears whenever there is component padding.
+- With `--platform`, the line has no mark: the profile answers.
 
-A primeira versão recomendava o valor com as caixas (`→ apply 28, 16 between boxes`). No calendário, um botão de 40 px sem padding mais o `apply` 23 mostra 45 px; o certo é 1.
+The first version recommended the value with the boxes (`→ apply 28, 16 between boxes`). In the calendar, a button of 40 px without padding plus the `apply` 23 shows 45 px; the right value is 1.
 
-## Linhas que mudam
+## Lines that change
 
-Contagem nos dois arquivos de `samples/`. O espaço visual não muda em nenhuma linha.
+Count in the two files of `samples/`. The visual spacing does not change on any line.
 
-| Arquivo | Espaços | Mudam | Padding não cabe | Parte de componente | Os dois |
+| File | Spacings | Change | Padding does not fit | Component padding | Both |
 |---|---|---|---|---|---|
 | Simple Design System | 10972 | 332 | 73 | 292 | 33 |
 | Auto Layout Playground | 4472 | 114 | 108 | 36 | 30 |
 
-- Uma linha com padding que não cabe mostra o padding real, sem o `free` negativo.
-- Uma linha com parte de componente ganha a marca `in component` e o valor entre caixas.
-- Das 328 linhas com parte de componente, 145 têm só o valor entre caixas.
+- A line with padding that does not fit shows the real padding, without the negative `free`.
+- A line with component padding gets the mark `in component` and the value between boxes.
+- Of the 328 lines with component padding, 145 have only the value between boxes.
 
-## Filho de posição absoluta na borda
+## Child placed by position at the edge
 
-Um filho absoluto pode estar mais perto da borda que o conteúdo do fluxo, como o botão de fechar de um diálogo. Uma só linha por lado esconde o padding do conteúdo. Por isso, em um contêiner com Auto Layout:
+An absolute child can be closer to the edge than the content in the flow, such as the close button of a dialog. A single line per side hides the padding of the content. So, in a container with Auto Layout:
 
-- Cada lado tem uma linha para o filho do fluxo mais próximo.
-- O filho absoluto tem uma linha própria quando está mais de 0,5 px mais perto, ou quando não há filho do fluxo.
-- A distância da borda até a caixa dele é a parte `position`. O design a declara: ela entra em `apply` e não é `free` nem `padding`.
-- O JSON leva `position` só nessa linha. A cadeia do perfil de cada linha olha só os filhos do mesmo grupo.
-- O `audit` não julga essa linha, porque posição não é padding nem gap.
+- Each side has a line for the closest child in the flow.
+- The absolute child has its own line when it is more than 0.5 px closer, or when there is no child in the flow.
+- The distance from the edge to its box is the `position` part. The design declares it: it enters `apply` and is neither `free` nor `padding`.
+- The JSON has `position` only on that line. The profile chain of each line looks only at the children of the same group.
+- `audit` does not judge this line, because a position is neither padding nor gap.
 
-O recuo que um contêiner sem pintura passa ao pai não muda: vale o filho mais próximo, absoluto ou não.
+The inset that a container without paint passes to its parent does not change: the closest child counts, absolute or not.
 
-Entre filhos à mesma distância, vale o de maior padding e, depois, o de maior recuo interno. A ordem das camadas não muda o resultado.
+Between children at the same distance, the one with more padding wins and, after that, the one with the larger inset. The order of the layers does not change the result.
 
-## Alternativas
+## Alternatives
 
-- **`→ apply 28, 16 between boxes`**: o primeiro número erra em toda caixa de tamanho fixo.
-- **`→ apply 16 with its box, 28 without`**: com dois componentes na linha, "its" é ambíguo.
-- **A skill manda o agente subtrair o `free`**: cada leitor refaz a conta, e o perfil pode tirar o mesmo espaço duas vezes.
-- **Tirar o desconto inteiro depois do `free`**: uma caixa de ícone maior que o desenho perde o espaço duas vezes. Em `12 = 8 gap + 4 free in Icon`, com `right: 4`, o resultado é 4 em vez de 8.
+- **`→ apply 28, 16 between boxes`**: the first number is wrong for every box with a fixed size.
+- **`→ apply 16 with its box, 28 without`**: with two components on the line, "its" is ambiguous.
+- **The skill tells the agent to subtract the `free`**: each reader repeats the calculation, and the profile can take the same space twice.
+- **Take the whole discount after the `free`**: an icon box larger than its drawing loses the space twice. In `12 = 8 gap + 4 free in Icon`, with `right: 4`, the result is 4 instead of 8.
 
-## Consequências
+## Consequences
 
-- O `auto gap` e o `derived gap` continuam em `apply`: são gap, não `free`.
-- Um desconto que o `free` absorve não gera conflito. Há conflito só quando o desconto leva o resultado abaixo de zero.
-- A cadeia pode ter o `free` fora do componente que tem perfil. A regra não separa esse caso e trata todo o `free` do lado como absorção.
+- `auto gap` and `derived gap` stay in `apply`: they are gap, not `free`.
+- A discount that the `free` absorbs does not create a conflict. There is a conflict only when the discount takes the result below zero.
+- The chain can have the `free` outside the component that has a profile. The rule does not separate this case and treats all the `free` of the side as absorption.

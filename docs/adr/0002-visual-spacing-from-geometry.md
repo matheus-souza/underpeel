@@ -1,26 +1,26 @@
 # Visual spacing comes from geometry, and padding only explains it
 
-O underpeel calcula o espaço visual com as caixas finais dos nós pintados. Os valores declarados de padding e gap explicam a soma, mas não a produzem.
+underpeel calculates the visual spacing from the final boxes of the painted nodes. The declared values of padding and gap explain the sum, but do not produce it.
 
-Só o valor declarado não basta. Um filho com largura fixa ou alinhamento cria espaço que nenhum campo declara. A saída mostra essa parte como `free`, no recuo interno e na borda do contêiner.
+The declared value alone is not enough. A child with a fixed width or an alignment creates space that no field declares. The output shows this part as `free`, in the inset and at the edge of the container.
 
-Cada gap entre irmãos diz de onde vem (`gapSource`):
+Each gap between siblings says where it comes from (`gapSource`):
 
-- `declared`: a distância entre as caixas bate com o `itemSpacing`, com tolerância de 0,5 px. Entre linhas de um `WRAP`, com o `counterAxisSpacing` ou, sem ele, com o `itemSpacing`.
-- `auto`: há Auto Layout, mas o tamanho ou o alinhamento define a distância. `SPACE_BETWEEN` é sempre `auto`.
-- `derived`: não há Auto Layout. O design não declara o gap.
+- `declared`: the distance between the boxes matches the `itemSpacing`, with a tolerance of 0.5 px. Between lines of a `WRAP`, it matches the `counterAxisSpacing` or, without one, the `itemSpacing`.
+- `auto`: there is Auto Layout, but the size or the alignment sets the distance. `SPACE_BETWEEN` is always `auto`.
+- `derived`: there is no Auto Layout. The design does not declare the gap.
 
-`isDeclared` é verdadeira quando padding e gap declarados formam todo o espaço visual, sem valor negativo. Só esse espaço é uma decisão de espaçamento.
+`isDeclared` is true when declared padding and gap make the whole visual spacing, without a negative value. Only that space is a spacing decision.
 
-## Consequências
+## Consequences
 
-- Um nó pintado encerra a medida na própria caixa. O padding interno de um cartão com fundo não entra na conta do vizinho.
-- A caixa de um texto inclui a altura de linha. A medida não usa o contorno das letras.
-- Uma linha de `WRAP` vale como uma caixa. O deslocamento de um filho dentro dela é `free`.
-- Sem Auto Layout, um par são dois irmãos que se sobrepõem em um eixo, sem um terceiro entre eles. Um irmão que cobre os dois é fundo e não conta.
-- O padding aparece como o design o declara. Conteúdo que passa da caixa gera `free` negativo, e o espaço deixa de ser `declared`.
-- O motor entrega as caixas finais sem a rotação. Dois irmãos que se sobrepõem no eixo do contêiner, mas não no outro, ficam fora da medida.
-- A medida ignora as distâncias dentro de um desenho, feito só de formas e grupos. Também ignora seção, página, conjunto de componentes e operação booleana.
-- Um contêiner sem Auto Layout com mais de 8 linhas `derived` diferentes mostra um resumo dos valores. `--all` e `--json` mostram todos os pares.
-- O motor não entrega o `counterAxisSpacing`. Uma distância entre linhas diferente do `itemSpacing` aparece como `auto`.
-- A medida ignora o `GRID`.
+- A painted node ends the measure at its own box. The inner padding of a card with a background does not count for its neighbor.
+- The box of a text includes the line height. The measure does not use the outline of the letters.
+- A line of a `WRAP` counts as one box. The offset of a child inside it is `free`.
+- Without Auto Layout, a pair is two siblings that overlap on one axis, without a third one between them. A sibling that covers both is a background and does not count.
+- Padding appears as the design declares it. Content that passes the box creates negative `free`, and the space is no longer `declared`.
+- The engine gives the final boxes without the rotation. Two siblings that overlap on the axis of the container, but not on the other one, stay out of the measure.
+- The measure ignores the distances inside a drawing, made only of shapes and groups. It also ignores sections, pages, component sets and boolean operations.
+- A container without Auto Layout and with more than 8 different `derived` lines shows a summary of the values. `--all` and `--json` show every pair.
+- The engine does not give the `counterAxisSpacing`. A distance between lines that differs from the `itemSpacing` appears as `auto`.
+- The measure ignores `GRID`.
