@@ -14,3 +14,4 @@ underpeel pins the exact version of figlens. Only the `engine` module knows figl
 
 - figlens is a few months old and has practically one maintainer. A change of engine touches only the `engine` module.
 - A new version of figlens enters only after the end-to-end tests.
+- The `engine` module runs the figlens binary, not its launcher. The launcher runs the binary as its own child, which a kill does not reach. underpeel calls the launcher only to download the binary.

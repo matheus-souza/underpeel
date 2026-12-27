@@ -1,16 +1,11 @@
-import { execFile } from 'node:child_process';
+import { execFile, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DesignNode } from './node.ts';
 
 const MAX_OUTPUT = 512 * 1024 * 1024;
-
-function command(): [string, string[]] {
-  const custom = process.env['UNDERPEEL_ENGINE'];
-  if (custom) return [custom, []];
-  const manifest = createRequire(import.meta.url).resolve('@runkids/figlens/package.json');
-  return [process.execPath, [join(dirname(manifest), 'bin', 'figlens.js')]];
-}
 
 /** The engine error messages name its own program and commands. */
 const ownWords = (message: string): string => message
@@ -22,16 +17,81 @@ export function assertLocal(path = ''): void {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) throw new Error(`underpeel reads and writes only local files: ${path}`);
 }
 
+/** In seconds. A large file takes about 30 s on a good machine, and much more on a busy one. */
+const TIME_LIMIT = 120;
+
+function timeLimit(): number {
+  const text = process.env['UNDERPEEL_ENGINE_TIMEOUT'];
+  if (!text) return TIME_LIMIT;
+  const seconds = Number(text);
+  // A timer of Node takes at most 2^31 - 1 milliseconds.
+  if (!(seconds > 0 && seconds <= 2_147_483)) throw new Error(`UNDERPEEL_ENGINE_TIMEOUT takes a number of seconds, not "${text}"`);
+  return seconds;
+}
+
+const running = new Set<ChildProcess>();
+
+/** Kills every engine that runs now. An engine that is stuck can ignore a softer signal. */
+export function stopEngines(): void {
+  for (const child of running) child.kill('SIGKILL');
+}
+
+process.on('exit', stopEngines);
+// A signal for underpeel alone does not reach the engine. After the engines, underpeel ends by the same signal.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.once(signal, () => {
+    stopEngines();
+    process.kill(process.pid, signal);
+  });
+}
+
+/** Runs one program within the time limit. `late` is the message for a program that passed it. */
+function execute(file: string, args: string[], late: (seconds: number) => string): Promise<string> {
+  const seconds = timeLimit();
+  return new Promise((resolve, reject) => {
+    const options = { maxBuffer: MAX_OUTPUT, timeout: Math.ceil(seconds * 1000), killSignal: 'SIGKILL' } as const;
+    const child = execFile(file, args, options, (error, stdout, stderr) => {
+      running.delete(child);
+      if (!error) resolve(stdout);
+      // `killed` is also true for too much output, which has a code.
+      else if (error.killed && error.code === null) reject(new Error(late(seconds)));
+      else reject(new Error(ownWords(stderr.trim() || error.message)));
+    });
+    running.add(child);
+  });
+}
+
+/**
+ * The launcher of the engine runs the binary as a child of its own, which a kill of the launcher does not reach. So
+ * underpeel runs the binary, and calls the launcher only to download it.
+ */
+async function binary(): Promise<string> {
+  const custom = process.env['UNDERPEEL_ENGINE'];
+  if (custom) return custom;
+  const load = createRequire(import.meta.url);
+  const manifest = load.resolve('@runkids/figlens/package.json');
+  const root = dirname(manifest);
+  const { version } = load(manifest) as { version: string };
+  const { asset, cachedBinary } = load(join(root, 'target.js')) as {
+    asset(platform: string, arch: string, version: string): { companion: string };
+    cachedBinary(cache: string, platform: string, arch: string, version: string): string;
+  };
+  // The same cache folder as the launcher.
+  const cache = process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
+  const path = cachedBinary(join(cache, 'figlens'), process.platform, process.arch, version);
+  const { companion } = asset(process.platform, process.arch, version);
+  if (!existsSync(path) || !existsSync(join(dirname(path), companion))) {
+    await execute(process.execPath, [join(root, 'bin', 'figlens.js'), '--help'], seconds =>
+      `the download of the engine did not finish in ${seconds} s: run it again, or set UNDERPEEL_ENGINE_TIMEOUT to a larger number`);
+  }
+  return path;
+}
+
 /** The second argument is always the .fig file. */
 async function run(args: string[]): Promise<string> {
   assertLocal(args[1]);
-  const [bin, prefix] = command();
-  return new Promise((resolve, reject) => {
-    execFile(bin, [...prefix, ...args], { maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
-      if (error) reject(new Error(ownWords(stderr.trim() || error.message)));
-      else resolve(stdout);
-    });
-  });
+  return execute(await binary(), args, seconds =>
+    `the engine did not answer in ${seconds} s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds`);
 }
 
 interface EngineNode extends DesignNode { componentId?: string | null; children?: EngineNode[] }
@@ -99,6 +159,8 @@ export interface Found {
   excluded: number;
   /** False when the engine stopped before it read everything. */
   complete: boolean;
+  /** Seconds after which the engine stopped the search, when its time was the reason. */
+  deadline?: number;
 }
 
 /** The highest limit that `findNodes` takes. */
@@ -112,7 +174,10 @@ async function search(file: string, query: string, limit: number, types?: string
   const reply = JSON.parse(await run(args)) as {
     results?: { ref: { nodeId: string }; type: string; name: string; path: { name: string }[] }[];
     hasMore?: boolean;
-    coverage?: { complete?: boolean; excluded?: { hidden?: number; internal?: number } };
+    coverage?: {
+      complete?: boolean; excluded?: { hidden?: number; internal?: number };
+      reasons?: { code: string }[]; limits?: { deadlineMs?: number };
+    };
   };
   if (!reply.results) throw new Error('the engine returned no search results');
   return {
@@ -121,6 +186,7 @@ async function search(file: string, query: string, limit: number, types?: string
     more: reply.hasMore === true,
     excluded: (reply.coverage?.excluded?.hidden ?? 0) + (reply.coverage?.excluded?.internal ?? 0),
     complete: reply.coverage?.complete !== false,
+    ...(reply.coverage?.reasons?.some(r => r.code === 'deadline') && { deadline: (reply.coverage.limits?.deadlineMs ?? 15_000) / 1000 }),
   };
 }
 
@@ -137,6 +203,7 @@ export async function findNodes(file: string, query: string, limit: number, type
     more: definitions.more || instances.more || results.length > limit,
     excluded: definitions.excluded + instances.excluded,
     complete: definitions.complete && instances.complete,
+    ...((definitions.deadline ?? instances.deadline) !== undefined && { deadline: definitions.deadline ?? instances.deadline }),
   };
 }
 
