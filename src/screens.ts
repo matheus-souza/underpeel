@@ -2,7 +2,7 @@
 import { isHidden } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import { bare } from './props.ts';
-import { oneLine, quote, pathArgument } from './text.ts';
+import { idArgument, nodeArguments, oneLine, quote } from './text.ts';
 import type { Saved } from './saved.ts';
 
 export interface Entry { document: DesignNode; /** The name that the person gave to this node. */ label?: string }
@@ -618,7 +618,6 @@ export function screens(entries: Entry[]): Screens {
 
 const said = (text: string): string => quote(oneLine(text));
 const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
-const argument = (id: string): string => /^[\w:-]+$/.test(id) ? id : quote(id);
 
 /** The longest name of a difference on a line, in characters. */
 const MAX_NAME = 40;
@@ -665,8 +664,11 @@ function listed(list: Screen[], groups: Group[], kind: string): string[] {
   ];
 }
 
-/** `file` goes into the next commands. `copy` says how old the local .fig is: the link shows the cloud version. */
-export function formatScreens(answer: Screens, file: string, copy?: Saved): string {
+/**
+ * `file`, or else `link`, goes into the next commands. `copy` says how old the local .fig is: the link shows the cloud
+ * version.
+ */
+export function formatScreens(answer: Screens, file: string, copy?: Saved, link?: string): string {
   const asked = answer.nodes.map(({ id, name, label }) => {
     const title = label ?? name;
     return `${id}${title === undefined ? '' : ` ${said(title)}`}`;
@@ -674,7 +676,9 @@ export function formatScreens(answer: Screens, file: string, copy?: Saved): stri
   const [group] = answer.groups;
   const next = group?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
   // The base comes first in its group: a few screens are enough to show the command.
-  const compared = group ? `underpeel compare ${pathArgument(file)} ${group.screens.slice(0, 4).map(argument).join(' ')}; ` : '';
+  const compared = group ? `underpeel compare ${[
+    nodeArguments(file, group.base, link), ...group.screens.slice(1, 4).map(idArgument),
+  ].join(' ')}; ` : '';
   return [
     `${asked.join(', ')}: ${count(answer.screens.length, 'screen')}, ${count(answer.parts.length, 'part')}, `
       + `${answer.other.length} other, ${answer.hidden} hidden`
@@ -685,6 +689,8 @@ export function formatScreens(answer: Screens, file: string, copy?: Saved): stri
     ...(answer.other.length ? ['other:', ...answer.other.map(o => `  ${o.id} ${o.type}`
       + `${o.name === undefined ? '' : ` ${said(o.name)}`}${o.texts.length ? `: ${o.texts.map(said).join(' | ')}` : ''}`)] : []),
     ...(answer.components.length ? ['components used:', ...answer.components.map(component)] : []),
-    ...(next === undefined ? [] : [`next: ${compared}underpeel props ${pathArgument(file)} ${argument(next)}; underpeel measure ${pathArgument(file)} ${argument(next)} --all`]),
+    ...(next === undefined ? [] : [
+      `next: ${compared}underpeel props ${nodeArguments(file, next, link)}; underpeel measure ${nodeArguments(file, next, link)} --all`,
+    ]),
   ].join('\n');
 }

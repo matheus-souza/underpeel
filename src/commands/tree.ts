@@ -3,7 +3,8 @@ import { UsageError, type Command } from '../command.ts';
 import { listPages, readNode } from '../engine.ts';
 import { isHidden } from '../measure.ts';
 import type { DesignNode } from '../node.ts';
-import { oneLine } from '../text.ts';
+import { screens } from '../screens.ts';
+import { nodeArguments, oneLine } from '../text.ts';
 import { target } from '../target.ts';
 
 /** The document: its pages are listed without reading the whole file. */
@@ -39,7 +40,7 @@ export const treeCommand: Command<string> = {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true, options: { depth: { type: 'string' }, json: { type: 'boolean' } },
     });
-    const { file, asked, rest } = await target(positionals, { whole: true });
+    const { file, asked, rest, link } = await target(positionals, { whole: true });
     const node = asked[0]?.node;
     if (!file || rest.length) throw new UsageError('tree needs a file');
     const depth = Number(values.depth ?? 1);
@@ -53,8 +54,12 @@ export const treeCommand: Command<string> = {
     const root = await readNode(file, node);
     const found = rows(root, depth);
     const top = row(root), left = hidden(root);
-    if (values.json) return JSON.stringify({ ...top, ...(left ? { hidden: left } : {}), children: found });
+    // A tree has no text: an agent that goes on from here picks a screen by its size.
+    const first = root.type === 'SECTION' && screens([{ document: root }]).screens.length > 0
+      ? `underpeel screens ${nodeArguments(file, root.id, link)}` : undefined;
+    if (values.json) return JSON.stringify({ ...(first && { first }), ...top, ...(left ? { hidden: left } : {}), children: found });
     return [
+      ...(first ? [`first: ${first}   (compares these screens and shows their texts: a tree does not)`] : []),
       `${oneLine(root.name)} [${root.id}]: ${root.type}${size(top)}, ${count(top.nodes, 'node')} inside${left ? `, ${left} hidden left out` : ''}`,
       ...found.map(r => `${'  '.repeat(r.depth - 1)}${r.id} ${r.type} ${oneLine(r.name)}${size(r)}, ${r.nodes} inside`),
     ].join('\n');

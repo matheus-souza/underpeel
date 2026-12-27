@@ -1,0 +1,132 @@
+/** The calls that Copilot CLI made by instinct in a real test: each one works, or its error has the right call. */
+import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { compareCommand } from '../src/commands/compare.ts';
+import { findCommand } from '../src/commands/find.ts';
+import { measureCommand } from '../src/commands/measure.ts';
+import type { Command } from '../src/command.ts';
+import { createServer } from '../src/mcp.ts';
+import { respond } from '../src/reply.ts';
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-copilot-')));
+const start = process.cwd();
+/** A section with three dialogs of one structure and one other screen, and an engine that reads them. */
+const engine = join(root, 'engine');
+writeFileSync(join(root, 'engine.mjs'), `
+const box = (x, y, width, height) => ({ x, y, width, height });
+const text = (id, characters, x, y) => ({ id, name: characters, type: 'TEXT', characters, absoluteBoundingBox: box(x, y, 100, 20) });
+const dialog = (id, x, title) => ({ id, name: 'Frame ' + x, type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 8,
+  absoluteBoundingBox: box(x, 0, 768, 480),
+  children: [text(id + '1', title, x, 0), text(id + '2', 'Accept', x, 30), text(id + '3', 'Cancel', x, 60), text(id + '4', 'Settings', x, 90), text(id + '5', 'Privacy', x, 120)] });
+const section = { id: '227:17739', name: 'Examples', type: 'SECTION', absoluteBoundingBox: box(0, 0, 4000, 1000),
+  children: [dialog('321:9427', 0, 'Cookies'), dialog('321:9718', 900, 'Cookies policy')] };
+const page = { id: '1:1', name: 'Only notes', type: 'SECTION', children: [text('1:2', 'note', 0, 0)] };
+const all = node => [node, ...(node.children ?? []).flatMap(all)];
+const get = id => all(section).concat(all(page)).find(n => n.id === id.replaceAll('-', ':'));
+const args = process.argv.slice(2);
+if (args[0] === 'nodes' && args[2] === '--ids') for (const id of args.slice(3)) console.log(JSON.stringify({ document: get(id) }));
+else if (args[0] === 'nodes') console.log(JSON.stringify({ document: get(args[2]) }));
+else { console.error('engine: ' + args.join(' ')); process.exit(1); }
+`);
+writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(root, 'engine.mjs')}' "$@"\n`);
+chmodSync(engine, 0o755);
+process.env['UNDERPEEL_ENGINE'] = engine;
+writeFileSync(join(root, 'app.fig'), '');
+writeFileSync(join(root, 'underpeel.json'), '{"files": {"SdsKey1": "app.fig"}}');
+process.chdir(root);
+
+const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+const client = new Client({ name: 'test', version: '1.0.0' });
+await createServer().connect(serverSide);
+await client.connect(clientSide);
+after(async () => {
+  await client.close();
+  process.chdir(start);
+  rmSync(root, { recursive: true, force: true });
+});
+
+const FILE = 'https://www.figma.com/design/SdsKey1/App';
+const link = (node: string) => `${FILE}?node-id=${node}`;
+const SECTION = link('227-17739');
+
+async function mcp(name: string, args: Record<string, unknown>): Promise<string> {
+  const [first] = (await client.callTool({ name, arguments: args })).content;
+  assert.ok(first?.type === 'text');
+  return first.text;
+}
+const cli = (command: Command, ...args: string[]) => respond(command, args).then(String, (e: Error) => e.message);
+
+test('1: tree with the link as "file" and the node works, and sends a section to screens', async () => {
+  const output = await mcp('tree', { file: FILE, node: '227-17739', depth: 3 });
+  assert.equal(output.split('\n')[0], `first: underpeel screens '${SECTION}'   (compares these screens and shows their texts: a tree does not)`);
+  assert.match(output, /\nExamples \[227:17739\]: SECTION /);
+});
+
+test('2: tree with the link of a section as the node sends to screens, also with a .fig and in JSON', async () => {
+  assert.match(await mcp('tree', { node: SECTION, depth: 3 }), /^first: underpeel screens 'https:/);
+  assert.match(await mcp('tree', { file: 'app.fig', node: '227:17739' }), /^first: underpeel screens app\.fig 227:17739 /);
+  assert.doesNotMatch(await mcp('tree', { file: 'app.fig', node: '321:9427' }), /first:/);
+  assert.doesNotMatch(await mcp('tree', { file: 'app.fig', node: '1:1' }), /first:/);
+});
+
+test('3 and 4: find searches inside the node, with the link as "file" or as the node', async () => {
+  const inside = 'engine: search app.fig Dialog --node 227:17739 --type COMPONENT,COMPONENT_SET --limit 20';
+  assert.equal(await mcp('find', { file: FILE, node: '227-17739', query: 'Dialog', type: 'component', limit: 20 }), inside);
+  assert.equal(await mcp('find', { node: SECTION, query: 'cookie', limit: 20 }), 'engine: search app.fig cookie --node 227:17739 --limit 20');
+  assert.equal(await cli(findCommand, 'app.fig', 'cookie', '--node', '227-17739'), 'engine: search app.fig cookie --node 227:17739 --limit 10');
+  assert.equal(await cli(findCommand, 'cookie', '--node', SECTION), 'engine: search app.fig cookie --node 227:17739 --limit 10');
+  // The document is the whole file.
+  assert.equal(await cli(findCommand, link('0-0'), 'cookie'), 'engine: search app.fig cookie --limit 10');
+  assert.match(await cli(findCommand, 'cookie', '--node', '1:2'), /^a node id needs a \.fig/);
+});
+
+test('5 and 6: screens names the argument that it does not take, and ids without a file give the call', async () => {
+  assert.match(await mcp('screens', { node: '227-17739', nodes: ['227:18235'] }), /unknown argument "node", did you mean "nodes"\?/);
+  assert.match(await mcp('screens', { nodes: ['227:18235', '315:30280'] }), /call screens \{"file":"<\.fig path or Figma link>","nodes":\["227:18235","315:30280"\]\}/);
+});
+
+test('7 to 10: links, and a relative .fig as "file", work', async () => {
+  const links = ['321-9427', '321-9718', '321-9427', '321-9718'].map(link);
+  assert.match(await mcp('screens', { nodes: links }), /^321:9427, 321:9718, /);
+  assert.match(await mcp('compare', { file: 'app.fig', base: '321:9427', others: ['321:9718'] }), /^base 321:9427 /);
+  assert.match(await mcp('props', { file: 'app.fig', node: '321:9427' }), /spaces: underpeel measure app\.fig 321:9427 --all/);
+  assert.match(await mcp('measure', { file: 'app.fig', node: '321:9427' }), /^321:9427|Frame 0/);
+});
+
+test('rule 5: with the file from a link, the next commands have the link and never the path', async () => {
+  const screens = await mcp('screens', { nodes: [SECTION] });
+  assert.ok(screens.endsWith(`\nnext: underpeel compare '${link('321-9427')}' 321:9718; `
+    + `underpeel props '${link('321-9427')}'; underpeel measure '${link('321-9427')}' --all`), screens);
+  const props = await mcp('props', { node: link('321-9427') });
+  assert.ok(props.split('\n')[0]!.endsWith(`spaces: underpeel measure '${link('321-9427')}' --all`), props);
+  assert.doesNotMatch(`${screens}\n${props}`, /app\.fig/);
+});
+
+test('a: compare with the link of a section before the ids gives the whole command', async () => {
+  const said = await cli(compareCommand, SECTION, '321:9427', '321:9718');
+  const command = `underpeel compare '${link('321-9427')}' 321:9718`;
+  assert.equal(said, `the base is one screen, not a section. For the link as the file and 321:9427 as the base, run: ${command}`);
+  assert.match(await cli(compareCommand, link('321-9427'), '321:9718'), /^base 321:9427 /);
+  assert.match(await cli(compareCommand, SECTION, 'A=321:9427', 'B=321:9718'),
+    /run: underpeel compare 'A=https:\/\/www\.figma\.com\/design\/SdsKey1\/App\?node-id=321-9427' B=321:9718$/);
+});
+
+test('a section as the base gives the base that screens suggests', async () => {
+  const suggests = (command: string) => `the base is one screen, not a section. \`screens\` suggests the base 321:9427 (guess), run: underpeel compare ${command}`;
+  assert.equal(await cli(compareCommand, SECTION, '321:9718'), suggests(`'${link('321-9427')}' 321:9718`));
+  assert.equal(await cli(compareCommand, SECTION, '321:9427'), suggests(`'${link('321-9427')}' 321:9718`));
+  assert.equal(await cli(compareCommand, 'app.fig', '227:17739', 'B=321:9718'), suggests('app.fig 321:9427 B=321:9718'));
+  assert.equal(await mcp('compare', { file: FILE, base: '227:17739', others: ['321:9718'] }), suggests(`'${link('321-9427')}' 321:9718`));
+  assert.equal(await cli(compareCommand, 'app.fig', '1:1', '321:9718'),
+    'the base is one screen, not a section: list its screens with `underpeel screens app.fig 1:1`');
+});
+
+test('b: a link without node-id, or before the node of a command with one node, is the file', async () => {
+  assert.match(await cli(compareCommand, FILE, '321:9427', '321:9718'), /^base 321:9427 /);
+  assert.equal(await cli(measureCommand, SECTION, '321:9427'), await cli(measureCommand, 'app.fig', '321:9427'));
+  assert.equal(await cli(measureCommand, FILE, '321:9427'), await cli(measureCommand, 'app.fig', '321:9427'));
+});

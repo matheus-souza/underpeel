@@ -32,7 +32,7 @@ export const propsCommand: Command = {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true, options: { expand: { type: 'boolean' }, json: { type: 'boolean' } },
     });
-    const { file, asked, rest } = await target(positionals);
+    const { file, asked, rest, link } = await target(positionals);
     const node = asked[0]?.node;
     if (!file || !node || rest.length) throw new UsageError('props needs a file and a node');
     const { document, styles, components } = await readNodeAndNames(file, node);
@@ -51,7 +51,7 @@ export const propsCommand: Command = {
       answer = props(document, context, values.expand, above);
     }
     const render = (at: Props): string => {
-      if (!values.json) return formatProps(at, file);
+      if (!values.json) return formatProps(at, file, link);
       const { ids: _, missingStyles: __, parts: ___, ...data } = at;
       return JSON.stringify(data);
     };
@@ -68,10 +68,10 @@ export const propsCommand: Command = {
     if (values.json) {
       return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: top.id, name: top.name }, parts }) };
     }
-    const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file).split('\n').slice(1);
+    const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file, link).split('\n').slice(1);
     return { full, map: [
-      summary(answer, file),
-      `incomplete: ${reason}. Ask one part at a time: props ${pathArgument(file)} <id>`,
+      summary(answer, file, link),
+      `incomplete: ${reason}. Ask one part at a time: props ${pathArgument(link ?? file)} <id>`,
       ...line,
       ...parts.map(p => `[${p.id}] ${p.type}${p.name === undefined ? '' : ` ${quote(p.name)}`}: ${p.lines} line${p.lines === 1 ? '' : 's'}, ${p.bytes} bytes`),
     ].join('\n') };

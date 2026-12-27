@@ -1,7 +1,7 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
 import { isHidden } from './measure.ts';
 import type { Alias, Color, DesignNode, Paint, TextStyle } from './node.ts';
-import { oneLine, quote, pathArgument } from './text.ts';
+import { nodeArguments, oneLine, quote } from './text.ts';
 
 /** What the nodes refer to by id. */
 export interface Context {
@@ -714,16 +714,15 @@ export function lines(l: NodeProps, indent: string): string[] {
 }
 
 /** The first line of the answer. `file` goes into the command for the spaces. */
-export const summary = (answer: Props, file: string): string => {
+export const summary = (answer: Props, file: string, link?: string): string => {
   const count = countLines(answer.nodes);
-  const id = /^[\w:-]+$/.test(answer.id) ? answer.id : quote(answer.id);
-  return `${answer.id}: ${count} line${count === 1 ? '' : 's'}; spaces: underpeel measure ${pathArgument(file)} ${id} --all`;
+  return `${answer.id}: ${count} line${count === 1 ? '' : 's'}; spaces: underpeel measure ${nodeArguments(file, answer.id, link)} --all`;
 };
 
-export function formatProps(answer: Props, file: string): string {
+export function formatProps(answer: Props, file: string, link?: string): string {
   const { styles, variables, components } = answer;
   return [
-    summary(answer, file),
+    summary(answer, file, link),
     ...answer.nodes.flatMap(l => lines(l, '')),
     ...(styles.length ? ['styles used:', ...styles.map(([label, value]) => `  ${label}: ${value}`)] : []),
     ...(variables.length ? ['variables used:', ...variables.map(v => `  ${v}`)] : []),

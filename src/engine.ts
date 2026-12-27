@@ -212,10 +212,10 @@ export interface Found {
 export const MAX_RESULTS = 200;
 
 /** `types` is a list of node types, as the engine takes it. */
-async function search(file: string, query: string, limit: number, types?: string): Promise<Found> {
+async function search(file: string, query: string, limit: number, types?: string, node?: string): Promise<Found> {
   // The engine reads a query that starts with a dash as an option. It ignores spaces around the query.
   const text = query.startsWith('-') ? ` ${query}` : query;
-  const args = ['search', file, text, ...(types ? ['--type', types] : []), '--limit', String(limit)];
+  const args = ['search', file, text, ...(node ? ['--node', node] : []), ...(types ? ['--type', types] : []), '--limit', String(limit)];
   const reply = JSON.parse(await run(args)) as {
     results?: { ref: { nodeId: string }; type: string; name: string; path: { name: string }[] }[];
     hasMore?: boolean;
@@ -235,13 +235,16 @@ async function search(file: string, query: string, limit: number, types?: string
   };
 }
 
-/** Finds nodes by name or text, with instances expanded. `component` leaves out every other kind of node. */
-export async function findNodes(file: string, query: string, limit: number, type?: 'component'): Promise<Found> {
-  if (!type) return search(file, query, limit);
+/**
+ * Finds nodes by name or text, with instances expanded. `component` leaves out every other kind of node. With `node`,
+ * only inside that node.
+ */
+export async function findNodes(file: string, query: string, limit: number, type?: 'component', node?: string): Promise<Found> {
+  if (!type) return search(file, query, limit, undefined, node);
   // The engine ranks instances among the definitions, and hundreds of them can come first. Two searches
   // put every definition ahead. They run one after the other: each one holds the whole file in memory.
-  const definitions = await search(file, query, limit, 'COMPONENT,COMPONENT_SET');
-  const instances = await search(file, query, limit, 'INSTANCE');
+  const definitions = await search(file, query, limit, 'COMPONENT,COMPONENT_SET', node);
+  const instances = await search(file, query, limit, 'INSTANCE', node);
   const results = [...definitions.results, ...instances.results];
   return {
     results: results.slice(0, limit),

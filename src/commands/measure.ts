@@ -38,7 +38,7 @@ export const measureCommand: Command = {
         own: { type: 'boolean' }, part: { type: 'boolean' },
       },
     });
-    const { file, asked, rest, linked } = await target(positionals, { config: values.config || undefined });
+    const { file, asked, rest, link } = await target(positionals, { config: values.config || undefined });
     const node = asked[0]?.node;
     if (!file || !node || rest.length) throw new UsageError('measure needs a file and a node');
     if (values.platform === '') throw new UsageError('--platform needs a name');
@@ -73,8 +73,8 @@ export const measureCommand: Command = {
     const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
     if (values.json) {
       const { spacings: _, ...names } = result ?? { spacings: [] };
-      return { full, map: JSON.stringify({ incomplete: { reason }, ...(linked && { file }), node: { id: root.id, name: root.name }, parts: rows, ...names }) };
+      return { full, map: JSON.stringify({ incomplete: { reason }, ...(link !== undefined && { file: link }), node: { id: root.id, name: root.name }, parts: rows, ...names }) };
     }
-    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows, linked ? `measure ${pathArgument(file)} <id> <flags>` : undefined) };
+    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows, link === undefined ? undefined : `measure ${pathArgument(link)} <id> <flags>`) };
   },
 };

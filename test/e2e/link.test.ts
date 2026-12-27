@@ -40,9 +40,15 @@ test('screens takes the link alone, says the date of the copy, and its next comm
   const output = await cli('screens', FLOW);
   assert.match(output, /^227:17739 .*: 4 screens, .*, file date \d{4}-\d{2}-\d{2}\n/);
   assert.equal(await mcp('screens', { nodes: [FLOW] }), output);
-  const [, props, id] = /underpeel props (\S+) (\S+); underpeel measure/.exec(output)!;
-  assert.equal(props, file);
-  assert.match(await cli('props', props!, id!.replaceAll('"', '')), /spaces: underpeel measure /);
+  // The next commands have the link, never the path of the .fig: that one can be out of what the agent may read.
+  assert.ok(!output.includes(file));
+  const [, props] = /underpeel props '([^']+)'; underpeel measure/.exec(output)!;
+  assert.match(props!, /^https:\/\/www\.figma\.com\/design\/SdsKey\/Simple-Design-System\?node-id=\d+-\d+$/);
+  const answer = await cli('props', props!);
+  assert.ok(!answer.includes(file));
+  assert.match(answer, /spaces: underpeel measure '/);
+  const [, base, others] = /underpeel compare '([^']+)' ([^;]+);/.exec(output)!;
+  assert.match(await cli('compare', base!, ...others!.split(' ')), /^base /);
 });
 
 test('measure and props take the link alone, with the answer of the file and the id', async () => {

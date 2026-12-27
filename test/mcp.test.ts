@@ -189,7 +189,7 @@ test('file is optional when the node is a link that underpeel.json knows', async
   const node = 'https://www.figma.com/design/k/n?node-id=1-2';
   try {
     for (const [name, args, sent] of [
-      ['tree', { node }, 'nodes app.fig 1:2'], ['find', { file: node, query: 'x' }, 'search app.fig x --limit 10'],
+      ['tree', { node }, 'nodes app.fig 1:2'], ['find', { file: node, query: 'x' }, 'search app.fig x --node 1:2 --limit 10'],
       ['screens', { nodes: [`A=${node}`] }, 'nodes app.fig --ids 1:2'], ['compare', { base: node, others: [node] }, 'nodes app.fig --ids 1:2 1:2'],
       ['measure', { node }, 'nodes app.fig 1:2'], ['props', { node }, 'nodes app.fig 1:2'], ['audit', { node }, 'nodes app.fig 1:2'],
       ['render', { node, out: 'o.png' }, 'export app.fig 1:2 o.png'],
@@ -206,26 +206,38 @@ test('file is optional when the node is a link that underpeel.json knows', async
   }
 });
 
-test('a link in "file" never moves the node arguments', async () => {
+test('a link in "file" gives only the file: its node-id never moves the node arguments', async () => {
   const start = process.cwd();
   writeFileSync(join(dir, 'app.fig'), '');
-  writeFileSync(join(dir, 'underpeel.json'), '{"files": {"k": "app.fig"}}');
+  writeFileSync(join(dir, 'underpeel.json'), '{"files": {"k": "app.fig", "z": "app.fig"}}');
   process.chdir(dir);
-  const file = 'https://www.figma.com/design/k/n?node-id=1-2';
+  const file = 'https://www.figma.com/design/k/n?node-id=9-9';
+  const other = 'https://www.figma.com/design/z/n?node-id=1-2';
   try {
-    for (const [name, args] of [
-      ['compare', { base: '1:2', others: ['3:4'] }], ['screens', { nodes: ['1:2'] }], ['measure', { node: '1:2' }],
-      ['tree', { node: file }], ['render', { node: '1:2', out: 'o.png' }],
-    ] as const) {
-      for (const given of [file, `A=${file}`]) {
-        assert.deepEqual(await call(name, { file: given, ...args }),
-          { text: '"file" takes a .fig path, not a link: leave out file, and put the link in the node', isError: true }, name);
+    for (const given of [file, `A=${file}`, 'figma.com/design/k/n']) {
+      for (const [name, args, sent] of [
+        ['compare', { base: '1:2', others: ['3:4'] }, 'nodes app.fig --ids 1:2 3:4'],
+        ['screens', { nodes: ['1:2'] }, 'nodes app.fig --ids 1:2'],
+        ['measure', { node: '1:2' }, 'nodes app.fig 1:2'], ['props', { node: '1:2' }, 'nodes app.fig 1:2'],
+        ['audit', { node: '1:2' }, 'nodes app.fig 1:2'], ['tree', { node: '1:2' }, 'nodes app.fig 1:2'],
+        ['render', { node: '1:2', out: 'o.png' }, 'export app.fig 1:2 o.png'],
+        ['find', { node: '1:2', query: 'x' }, 'search app.fig x --node 1:2 --limit 10'],
+      ] as const) {
+        assert.equal((await call(name, { file: given, ...args })).text, `engine: ${sent}`, `${name} ${given}`);
       }
     }
     for (const [name, args, sent] of [
-      ['measure', {}, 'nodes app.fig 1:2'], ['tree', {}, 'nodes app.fig 1:2'], ['render', { out: 'o.png' }, 'export app.fig 1:2 o.png'],
+      ['measure', {}, 'nodes app.fig 9:9'], ['tree', {}, 'nodes app.fig 9:9'], ['screens', {}, 'nodes app.fig --ids 9:9'],
+      ['render', { out: 'o.png' }, 'export app.fig 9:9 o.png'],
     ] as const) {
       assert.equal((await call(name, { file, ...args })).text, `engine: ${sent}`, name);
+    }
+    for (const [name, args] of [
+      ['measure', { node: other }], ['screens', { nodes: [other] }], ['compare', { base: other, others: ['3:4'] }],
+      ['find', { node: other, query: 'x' }],
+    ] as const) {
+      assert.deepEqual(await call(name, { file, ...args }),
+        { text: 'one call takes links of one Figma file: run one call for each', isError: true }, name);
     }
     for (const args of [{ base: 'app.fig', others: ['1:2', '3:4'] }, { base: 'figma://design/k?node-id=1-2', others: ['3:4'] }]) {
       assert.match((await call('compare', args)).text, /^without "file", the node is a Figma link/);
@@ -234,6 +246,27 @@ test('a link in "file" never moves the node arguments', async () => {
     process.chdir(start);
     rmSync(join(dir, 'underpeel.json'));
   }
+});
+
+test('an argument that a tool does not take is named, with those that it takes', async () => {
+  const screens = await call('screens', { node: '227-17739', nodes: ['227:18235'] });
+  assert.ok(screens.isError);
+  assert.match(screens.text, /unknown argument "node", did you mean "nodes"\? \(this tool takes: file, nodes, from\)$/);
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture: 'c.png', cropTop: 1, zzz: 1 })).text,
+    /unknown argument "cropTop", did you mean "crop-top"\?; unknown argument "zzz" \(this tool takes: file, node, capture, /);
+});
+
+test('ids without "file" give the call to send again', async () => {
+  assert.deepEqual(await call('screens', { nodes: ['227:18235', '315-30280'] }), {
+    text: 'a node id needs a .fig: call screens {"file":"<.fig path or Figma link>","nodes":["227:18235","315-30280"]}, with the file of these nodes',
+    isError: true,
+  });
+  assert.match((await call('find', { node: '1:2', query: 'x' })).text, /call find \{"file":"<\.fig path or Figma link>","node":"1:2","query":"x"\}/);
+  assert.equal((await call('screens', {})).text, 'screens needs a file and a node');
+});
+
+test('the instructions say to start a section with screens, and to choose a screen by its text', () => {
+  assert.match(client.getInstructions() ?? '', /With a section link, the first call is screens, not tree: choose a screen by its text, never only by its size/);
 });
 
 test('mcp takes no argument', async () => {
