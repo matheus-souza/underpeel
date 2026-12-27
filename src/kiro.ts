@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -112,19 +113,69 @@ function parseJson(content: string): Parsed | string {
   };
 }
 
-const SCALAR = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,\[\]{}"'#&*!|>][^,\[\]{}"'#]*`;
-const FLOW = new RegExp(String.raw`^(resources:[ \t]*\[)((?:\s*(?:${SCALAR})\s*(?:,|(?=\])))*\s*)(\][ \t]*(?:#.*)?)$`);
-
 /** The text of one YAML scalar, or null when the item is something else, such as a map. */
 function scalar(value: string): string | null {
   const quoted = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]*(?:#.*)?$/.exec(value)?.[1];
   if (quoted?.startsWith('\'')) return quoted.slice(1, -1).replaceAll('\'\'', '\'');
   if (quoted) return quoted.slice(1, -1).replace(/\\(.)/g, '$1');
-  const plain = value.replace(/[ \t]+#.*$/, '').trim();
+  // `search` for one space before `#`: a run of spaces with no `#` must not make it slow.
+  const comment = value.search(/[ \t]#/);
+  const plain = (comment < 0 ? value : value.slice(0, comment)).trim();
   return /^["'[{&*!|>]|:(\s|$)/.test(plain) ? null : plain;
 }
 
 interface Resources { values: string[]; insert(entry: string): void }
+
+/** The quoted text that starts at `at`, or null. */
+function quotedAt(line: string, at: number): string | null {
+  const quote = line[at];
+  for (let i = at + 1; i < line.length; i++) {
+    if (quote === '"' && line[i] === '\\') i++;
+    else if (line[i] === quote) {
+      // In single quotes, two of them are one.
+      if (quote === '\'' && line[i + 1] === quote) i++;
+      else return line.slice(at, i + 1);
+    }
+  }
+  return null;
+}
+
+const space = (line: string, at: number): number => {
+  while (line[at] === ' ' || line[at] === '\t') at++;
+  return at;
+};
+
+/**
+ * A list of scalars in one line, as `resources: ["a", b]`, read from left to right. `close` is the place of the `]`.
+ * Anything else is null.
+ */
+function flowList(line: string): { values: string[]; open: number; close: number } | null {
+  const open = space(line, 'resources:'.length);
+  if (line[open] !== '[') return null;
+  const values: string[] = [];
+  for (let at = space(line, open + 1); ;) {
+    if (line[at] === ']') {
+      const rest = line.slice(space(line, at + 1));
+      return rest === '' || rest.startsWith('#') ? { values, open, close: at } : null;
+    }
+    let token: string;
+    if (line[at] === '"' || line[at] === '\'') {
+      const quoted = quotedAt(line, at);
+      if (quoted === null) return null;
+      token = quoted;
+    } else {
+      let end = at;
+      while (end < line.length && !',[]{}"\'#'.includes(line[end]!)) end++;
+      token = line.slice(at, end);
+      if (!token || '&*!|>'.includes(token[0]!)) return null;
+    }
+    const value = scalar(token);
+    if (value !== null) values.push(value);
+    at = space(line, at + token.length);
+    if (line[at] === ',') at = space(line, at + 1);
+    else if (line[at] !== ']') return null;
+  }
+}
 
 /** A list with one item for each line, after the line `at`. */
 function blockList(lines: string[], at: number, eol: string): Resources | null {
@@ -136,14 +187,15 @@ function blockList(lines: string[], at: number, eol: string): Resources | null {
     const spaces = line.length - line.trimStart().length;
     if (!spaces && !line.startsWith('-')) break;
     indent ??= spaces;
-    const item = /^-(?:[ \t]+(.*))?$/.exec(line.trimStart());
+    const text = line.trimStart();
+    const item = /^-([ \t]|$)/.test(text);
     // A block of text could take the new line into it.
     if (spaces < indent || (spaces === indent && !item) || /(^-|:)[ \t]+[|>][+\-0-9]*([ \t]+#.*)?$/.test(line.trim())) return null;
     if (spaces === indent) {
-      const value = item![1] ?? '';
+      const value = text.slice(1).trimStart();
       if (/^[[{&*]/.test(value)) return null;
-      const text = scalar(value);
-      if (text !== null) values.push(text);
+      const one = scalar(value);
+      if (one !== null) values.push(one);
     }
     last = i;
   }
@@ -182,16 +234,16 @@ function parseMarkdown(content: string): Parsed | string {
     };
   } else {
     const line = lines[at]!.trimEnd();
-    const flow = FLOW.exec(line);
+    const flow = flowList(line);
     if (/^resources:[ \t]*(#.*)?$/.test(line)) resources = blockList(lines, at, eol);
     else if (flow) {
-      const [, start, inside, end] = flow as unknown as [string, string, string, string];
-      const values = [...inside.matchAll(new RegExp(SCALAR, 'g'))].map(m => scalar(m[0])).filter(v => v !== null);
+      const { values, open: from, close } = flow;
       resources = {
         values,
         insert(entry) {
-          const kept = inside.trimEnd().replace(/,$/, '');
-          lines[at] = `${start}${kept}${kept ? ', ' : ''}${JSON.stringify(entry)}${end}${lines[at]!.slice(line.length)}`;
+          const kept = line.slice(from + 1, close).trimEnd().replace(/,$/, '');
+          const added = `${kept}${kept ? ', ' : ''}${JSON.stringify(entry)}`;
+          lines[at] = line.slice(0, from + 1) + added + lines[at]!.slice(close);
         },
       };
     } else resources = null;
@@ -224,7 +276,10 @@ async function scan(base: string, home: boolean): Promise<KiroAgent[]> {
       const stats = await (link ? stat : lstat)(file);
       if (!stats.isFile()) return push(parts, { problem: 'it is not a file' });
       if (stats.size > MAX_BYTES) return push(parts, { problem: 'the file is too large' });
-      const content = await readFile(file, 'utf8');
+      const bytes = await readFile(file);
+      // To write the text of another encoding back would change its letters.
+      if (!isUtf8(bytes)) return push(parts, { link, problem: 'it is not UTF-8' });
+      const content = bytes.toString('utf8');
       const parsed = file.endsWith('.json') ? parseJson(content) : parseMarkdown(content);
       push(parts, { link, ...(typeof parsed === 'string' ? { problem: parsed } : parsed) });
     } catch (error) {

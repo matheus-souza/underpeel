@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, chmod, lstat, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -40,6 +41,10 @@ export const exists = async (path: string) => lstat(path).catch((error: NodeJS.E
   throw error;
 });
 
+const READ_ONLY = 'the file is read-only. Allow writes to it, then run init again';
+/** A rename would take the place of a file that a person protects. */
+const writable = (file: string): Promise<boolean> => access(file, constants.W_OK).then(() => true, () => false);
+
 /** What to do with `file`. No path in `guarded`, from the outside in, may be a symbolic link. */
 async function inspect(file: string, guarded: string[], wanted: string): Promise<State> {
   for (const path of guarded) {
@@ -50,15 +55,19 @@ async function inspect(file: string, guarded: string[], wanted: string): Promise
   if (!(await lstat(file)).isFile()) return { status: 'skipped', reason: 'not a file. Move or delete it, then run init again' };
   const content = await readFile(file, 'utf8');
   if (content === wanted) return { status: 'unchanged' };
-  if (isIntact(content)) return { status: 'updated' };
+  if (isIntact(content)) {
+    return await writable(file) ? { status: 'updated' } : { status: 'skipped', reason: READ_ONLY };
+  }
   return { status: 'skipped', reason: 'changed by you. Move or delete the file, then run init again' };
 }
 
 /** Writes the whole file or nothing: a cut file would look like one that a person changed. */
 async function replace(file: string, content: string, mode?: number): Promise<void> {
   const part = `${file}.${process.pid}.part`;
+  // Outside the `try`: a file with this name that this process did not create stays.
+  const handle = await open(part, 'wx');
   try {
-    await writeFile(part, content, { flag: 'wx' });
+    await handle.writeFile(content).finally(() => handle.close());
     if (mode !== undefined) await chmod(part, mode);
     await rename(part, file);
   } catch (error) {
@@ -96,7 +105,7 @@ function choose(agents: KiroAgent[], names: string[]): KiroAgent[][] {
 /** Adds the skill to the agents asked, and says which of the others do not declare it. */
 async function kiroLines({ agents, names, global, dryRun, home, cwd }: KiroRequest): Promise<{ lines: string[]; failed: boolean }> {
   const entry = `skill://${global ? '~/' : ''}${join(AGENTS.kiro.project, ...INSIDE)}`;
-  if (!agents.length) return { lines: [`Kiro custom agents do not load it on their own: add "${entry}" to "resources"`], failed: false };
+  if (!agents.length) return { lines: [`Kiro custom agents do not load it on their own. For CLI 2, see the README, "Kiro". For CLI 3 and the IDE: add "${entry}" to "resources"`], failed: false };
   const paths = [...new Set([cwd, home].map(base => join(base, AGENTS.kiro.project, ...INSIDE)))];
   const installed: string[] = [];
   for (const path of paths) if (await exists(path).catch(() => null)) installed.push(path);
@@ -121,6 +130,7 @@ async function kiroLines({ agents, names, global, dryRun, home, cwd }: KiroReque
     else if (agent.link) skip('it is a symbolic link');
     else if (agent.home && !global && resolve(home) !== resolve(cwd)) skip('a home agent takes the home skill: run init with -g');
     else if (!files.includes(planned)) skip('the skill is not installed');
+    else if (!await writable(agent.file)) skip('the file is read-only');
     else {
       const content = agent.add(entry);
       if (content === null) skip('underpeel cannot add the entry safely. Add it by hand');
@@ -151,6 +161,7 @@ async function kiroLines({ agents, names, global, dryRun, home, cwd }: KiroReque
     const flag = missing.every(agent => agent.home) ? ' -g' : '';
     lines.push(`Add it: underpeel init${flag} --agent kiro --kiro-agent <name>${flag ? '' : ' (with -g for an agent in ~)'}`);
   } else if (!report.length && !names.length) lines.push('All Kiro custom agents load the skill');
+  lines.push('skill:// is for Kiro CLI 3 and the IDE. For CLI 2, see the README, "Kiro"');
   if (limits) lines.push('An agent that limits tools or commands must also allow underpeel: see the README, "Agents"');
   return { lines, failed };
 }

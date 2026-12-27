@@ -101,10 +101,11 @@ async function customAgentLines({ home, cwd }: System, names: boolean): Promise<
   const hint = names ? '' : ' (--names shows them)';
   const lines: string[] = [];
   if (missing.length) {
-    lines.push(`Kiro custom agents without the skill: ${missing.length}${listed(missing)}${hint}: run underpeel init --agent kiro --kiro-agent <name>`);
+    lines.push(`Kiro custom agents without the skill: ${missing.length}${listed(missing)}${hint}: run underpeel init --agent kiro --kiro-agent <name> (CLI 3 and IDE; CLI 2: see the README)`);
   }
   if (unread.length) lines.push(`Kiro custom agents not read: ${unread.length}${listed(unread)}${hint}: run underpeel init --agent kiro to see why`);
-  return lines.length ? lines : [`ok Kiro custom agents: ${agents.length} load the skill`];
+  if (lines.length) return lines;
+  return [`ok Kiro custom agents: ${agents.length} load the skill by skill:// (CLI 3 and IDE; CLI 2: see the README)`];
 }
 
 const object = (value: unknown): Record<string, unknown> =>

@@ -85,7 +85,7 @@ test('doctor counts the agents when all load the skill, and reads only the MCP s
   const other = { mcpServers: { underpeel: { command: 'underpeel' } } };
   put(home, '.claude.json', JSON.stringify({ projects: { '/elsewhere': other } }));
   const first = await doctor(system);
-  assert.match(first.text, /\nok Kiro custom agents: 1 load the skill\nok mcp: no configuration/);
+  assert.match(first.text, /\nok Kiro custom agents: 1 load the skill by skill:\/\/ \(CLI 3 and IDE; CLI 2: see the README\)\nok mcp: no configuration/);
   put(home, '.claude.json', JSON.stringify({ projects: { [cwd]: other } }));
   assert.match((await doctor(system)).text, /names underpeel for claude$/);
 });

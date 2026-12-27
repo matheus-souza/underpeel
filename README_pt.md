@@ -76,8 +76,8 @@ Cada agente precisa de três coisas: a skill, a permissão para executar `underp
 
 | Agente | Pasta da skill, no projeto e na sua home | Liberar | Testado |
 |---|---|---|---|
-| Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Entrada de MCP adicionada pelo 2.1.358 no Linux (2026-12-27). O resto é só documentação |
-| Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE 1.0), `toolsSettings` (CLI 2) | Só documentação. Nada foi testado no Kiro, em sistema nenhum |
+| Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Testado: 2.1.358 no Linux (2026-12-27), só com MCP e só com a skill |
+| Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Só documentação. Nada foi testado no Kiro, em sistema nenhum |
 | GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Só documentação |
 | VS Code com Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Só documentação |
 
@@ -118,16 +118,34 @@ claude mcp add --transport stdio --scope user underpeel -- "$(command -v node)" 
 
 ### Kiro
 
-Instale a skill. Depois, acrescente a skill aos seus agentes customizados:
+O Kiro CLI 2 e o CLI 3 leem um agente customizado de formas diferentes. Veja a sua versão primeiro:
+
+```bash
+kiro-cli --version
+```
+
+| Versão | Skill | Agente customizado | Permissão | MCP |
+|---|---|---|---|---|
+| CLI 3.0.0 ou mais novo | `.kiro/skills`. A partir do 3.7.1, também `.agents/skills` | JSON ou Markdown, com `skill://` em `resources` | `permissions.yaml` | `mcp.json`, e `includeMcpJson` no agente customizado |
+| CLI 2, ou CLI 3 com `--v2` | `.kiro/skills` | JSON, com `file://` em `resources` | `toolsSettings` no agente | `mcpServers` no agente |
+| IDE 1.0 ou mais nova | `.kiro/skills` | JSON ou Markdown, com `skill://` em `resources` | `permissions.yaml` | `mcp.json`, e `includeMcpJson` no agente customizado |
+
+Uma equipe com as duas versões divide os arquivos de `.kiro/agents`, e o V3 os altera. A partir do CLI 2.37.0, o início do V3 converte os arquivos de agente do V2 e grava um `.json.bak`. O arquivo convertido mantém os campos do CLI 2. Com `chat.enableAutoAgentUpgrade` em `false`, o V3 ignora um agente em JSON que tem `toolsSettings` ou `allowedTools` sem o bloco `permissions`, até você executar `/upgrade-agent`. Revise a mudança nesses arquivos antes do commit.
+
+#### Skill
 
 ```bash
 underpeel init -g --agent kiro
 underpeel init -g --agent kiro --kiro-agent android --kiro-agent web --dry-run
 ```
 
-Um agente customizado não carrega uma skill sozinho. O `init` lista os agentes, em `.kiro/agents` e `~/.kiro/agents`, que não a declaram. `--kiro-agent <nome>` acrescenta só a entrada `skill://` que falta em `resources` e mantém o resto do arquivo. Sem `--dry-run`, ele grava. Use `-g` para um agente da sua home. O underpeel não altera um arquivo que não entende, nem um link simbólico.
+Um agente customizado não carrega uma skill sozinho. O `init` lista os agentes, em `.kiro/agents` e `~/.kiro/agents`, que não a declaram com `skill://`. `--kiro-agent <nome>` acrescenta só essa entrada em `resources` e mantém o resto do arquivo. Sem `--dry-run`, ele grava. Use `-g` para um agente da sua home. O underpeel não altera um link simbólico, um arquivo só de leitura nem um arquivo que não entende.
 
-Libere só o underpeel. No CLI 3 e na IDE 1.0, acrescente as regras ao `~/.kiro/settings/permissions.yaml`:
+O `init` e o `doctor` não sabem a sua versão. `skill://` vale no CLI 3 e na IDE. A documentação não diz o que o CLI 2 faz com ele. A referência do CLI 2 mostra `file://` e apresenta `skill://` como novo no V3, mas o changelog do CLI 1.24.0 já tem skills. O changelog do CLI 2.10.0 também diz que, a partir do 2.7.0, os agentes customizados recebem os recursos padrão, entre eles as skills. Portanto, a documentação não resolve o que o CLI 2 carrega.
+
+#### CLI 3 e IDE
+
+Libere só o underpeel. Acrescente as regras ao `~/.kiro/settings/permissions.yaml`:
 
 ```yaml
 rules:
@@ -139,17 +157,7 @@ rules:
     effect: allow
 ```
 
-O CLI 2 tem `toolsSettings` no arquivo de um agente customizado. A expressão libera um comando `underpeel`. Ela não libera um segundo comando, um redirecionamento nem uma substituição:
-
-```json
-{
-  "resources": ["skill://.kiro/skills/underpeel/SKILL.md"],
-  "toolsSettings": {
-    "shell": { "allowedCommands": ["underpeel( ([^;&|<>$`()\\n\\\\\"']|\"[^\"$`\\\\\\n]*\"|'[^'\\n]*')*)?"] }
-  },
-  "allowedTools": ["@underpeel"]
-}
-```
+O Kiro confere cada parte de um comando com `;`, `&&`, `||` ou `|`. A documentação dele não diz como `underpeel *` trata um redirecionamento `>` ou uma substituição `$(…)`.
 
 MCP, no `~/.kiro/settings/mcp.json` ou no `.kiro/settings/mcp.json`. A segunda forma tem os caminhos completos:
 
@@ -175,6 +183,31 @@ Um agente customizado só enxerga esses servidores com estas duas configuraçõe
 {
   "includeMcpJson": true,
   "tools": ["@underpeel"]
+}
+```
+
+#### CLI 2
+
+No arquivo de um agente customizado, `file://` carrega a skill inteira no início. A expressão libera um comando `underpeel`. Ela não libera um segundo comando, um redirecionamento nem uma substituição:
+
+```json
+{
+  "resources": ["file://.kiro/skills/underpeel/SKILL.md"],
+  "toolsSettings": {
+    "shell": { "allowedCommands": ["underpeel( ([^;&|<>$`()\\n\\\\\"']|\"[^\"$`\\\\\\n]*\"|'[^'\\n]*')*)?"] }
+  }
+}
+```
+
+Para um agente que não executa comandos, dê o servidor MCP no próprio arquivo dele. Acrescente as entradas às `tools` e às `allowedTools` que ele tem. A referência não diz se um agente do CLI 2 lê o `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "underpeel", "args": ["mcp"] }
+  },
+  "tools": ["@underpeel"],
+  "allowedTools": ["@underpeel"]
 }
 ```
 

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -47,6 +48,7 @@ test('init lists the agents of the project and of the home that do not declare t
     'Kiro agent without the skill: android (.kiro/agents/android.json)',
     'Kiro agent without the skill: team/ios (~/.kiro/agents/team/ios.json)',
     'Add it: underpeel init --agent kiro --kiro-agent <name> (with -g for an agent in ~)',
+    'skill:// is for Kiro CLI 3 and the IDE. For CLI 2, see the README, "Kiro"',
     'An agent that limits tools or commands must also allow underpeel: see the README, "Agents"',
   ]);
   assert.equal(get(at, '.kiro/agents/android.json'), '{"name": "android", "tools": ["read"]}');
@@ -54,7 +56,7 @@ test('init lists the agents of the project and of the home that do not declare t
 
 test('init says when every agent loads the skill', async () => {
   const at = setup({ '.kiro/agents/a.json': `{"resources": ["${LOCAL}"]}` });
-  assert.match((await install(at)).text, /\nAll Kiro custom agents load the skill$/);
+  assert.match((await install(at)).text, /\nAll Kiro custom agents load the skill\nskill:\/\/ is for /);
 });
 
 /** The file before, the file after. The rest of the file keeps its bytes. */
@@ -198,4 +200,66 @@ test('the CLI takes --kiro-agent, and it works without --agent', async () => {
   const cli = (...args: string[]) => run(process.execPath, [resolve('src/cli.ts'), 'init', ...args], { cwd: at.cwd, env: { ...process.env, HOME: at.home } });
   assert.match((await cli('--agent', 'claude', '--kiro-agent', 'a', '--dry-run')).stdout, /would add/);
   await assert.rejects(cli('--kiro-agent', 'z'), (e: { code?: number }) => e.code === 2);
+});
+
+test('a file that is not UTF-8 stays as it is', async () => {
+  for (const [file, content] of [['a.json', '{"name": "Jos\u00e9"}'], ['a.md', '---\nname: a\n---\nRevis\u00e3o.\n']] as const) {
+    const at = setup();
+    const path = join(at.cwd, '.kiro/agents', file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content, 'latin1');
+    const { text, failed } = await install(at, { kiroAgents: ['a'] });
+    assert.match(text, /skipped Kiro agent a .*it is not UTF-8/);
+    assert.equal(failed, true);
+    assert.deepEqual(readFileSync(path), Buffer.from(content, 'latin1'));
+  }
+});
+
+test('a hostile list in one line is read in linear time', async () => {
+  const lists = [
+    `resources: [${'a  , '.repeat(10_000)}`, `resources: [${'a  , '.repeat(10_000)}]`, `resources: [a${' '.repeat(100_000)}b`,
+    `resources:\n  - a${' '.repeat(100_000)}b`, `resources:\n  -${' '.repeat(100_000)}a\u2028b`, `resources: ["${'\\"'.repeat(10_000)}`,
+  ];
+  for (const list of lists) {
+    const at = setup({ '.kiro/agents/a.md': `---\n${list}\n---\n` });
+    const start = performance.now();
+    await install(at, { dryRun: true, kiroAgents: ['a'] });
+    const time = performance.now() - start;
+    assert.ok(time < 100, `${list.slice(0, 20)}: ${Math.round(time)} ms`);
+  }
+});
+
+test('a read-only agent or skill is refused', async () => {
+  const at = setup({ '.kiro/agents/a.json': '{}', '.kiro/skills/underpeel/SKILL.md': '' });
+  chmodSync(where(at, '.kiro/agents/a.json'), 0o400);
+  const skill = where(at, '.kiro/skills/underpeel/SKILL.md');
+  writeFileSync(skill, `old\n<!-- underpeel:sha256=${createHash('sha256').update('old\n').digest('hex')} -->\n`);
+  chmodSync(skill, 0o400);
+  for (const dryRun of [true, false]) {
+    const { text, failed } = await install(at, { kiroAgents: ['a'], dryRun });
+    assert.match(text, /^skipped \.kiro\/skills\/.*: the file is read-only/);
+    assert.match(text, /skipped Kiro agent a .*the file is read-only/);
+    assert.equal(failed, true);
+  }
+  assert.equal(get(at, '.kiro/agents/a.json'), '{}');
+  assert.match(get(at, '.kiro/skills/underpeel/SKILL.md'), /^old\n/);
+});
+
+test('a partial file of another process stays', async () => {
+  const at = setup({ '.kiro/agents/a.json': '{}' });
+  const parts = [`.kiro/skills/underpeel/SKILL.md.${process.pid}.part`, `.kiro/agents/a.json.${process.pid}.part`];
+  for (const part of parts) put(at, part, 'not mine');
+  const first = await install(at);
+  assert.match(first.text, /^skipped .*EEXIST/);
+  rmSync(where(at, parts[0]!));
+  assert.match((await install(at, { kiroAgents: ['a'] })).text, /skipped Kiro agent a .*EEXIST/);
+  assert.equal(get(at, parts[1]!), 'not mine');
+  assert.equal(get(at, '.kiro/agents/a.json'), '{}');
+});
+
+test('init says that skill:// is for CLI 3 and the IDE', async () => {
+  const none = await install(setup());
+  assert.match(none.text, /For CLI 2, see the README, "Kiro"\. For CLI 3 and the IDE/);
+  const some = await install(setup({ '.kiro/agents/a.json': '{}' }));
+  assert.match(some.text, /\nskill:\/\/ is for Kiro CLI 3 and the IDE\. For CLI 2, see the README, "Kiro"/);
 });
