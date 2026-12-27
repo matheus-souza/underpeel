@@ -144,6 +144,8 @@ test('a label ends before the link or before the id', () => {
 });
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-screens-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 after(() => rmSync(dir, { recursive: true, force: true }));
 const log = join(dir, 'log');
 const NODES: Record<string, DesignNode> = {
@@ -159,7 +161,8 @@ appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 const NODES = ${JSON.stringify(NODES)};
 for (const nodeId of args.slice(3)) console.log(JSON.stringify(NODES[nodeId] ? { nodeId, document: NODES[nodeId] } : { nodeId, error: 'node ' + nodeId + ' not found' }));
 `);
-writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
+// Node does not start under the memory limit of the engine.
+writeFileSync(engine, `#!/bin/sh\nulimit -S -v unlimited\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
 chmodSync(engine, 0o755);
 process.env['UNDERPEEL_ENGINE'] = engine;
 const ask = (...args: string[]) => respond(screensCommand, ['a.fig', ...args]);

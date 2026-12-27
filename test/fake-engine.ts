@@ -79,9 +79,11 @@ function reply(args: string[]): object {
 export function useFakeEngine(): string {
   const dir = mkdtempSync(join(tmpdir(), 'underpeel-fake-'));
   const path = join(dir, 'engine');
-  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${import.meta.filename}' "$@"\n`);
+  // Node does not start under the memory limit of the engine.
+  writeFileSync(path, `#!/bin/sh\nulimit -S -v unlimited\nexec '${process.execPath}' '${import.meta.filename}' "$@"\n`);
   chmodSync(path, 0o755);
   process.env['UNDERPEEL_ENGINE'] = path;
+  process.env['XDG_CACHE_HOME'] = dir;
   return dir;
 }
 

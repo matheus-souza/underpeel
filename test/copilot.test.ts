@@ -14,6 +14,8 @@ import { createServer } from '../src/mcp.ts';
 import { respond } from '../src/reply.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-copilot-')));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = root;
 const start = process.cwd();
 /** A section with three dialogs of one structure and one other screen, and an engine that reads them. */
 const engine = join(root, 'engine');
@@ -54,7 +56,8 @@ else if (args[0] === 'tree') console.log(JSON.stringify({ id: '0:0', children: [
   children: [outline(section), outline(board)] }] }));
 else { console.error('engine: ' + args.join(' ')); process.exit(1); }
 `);
-writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(root, 'engine.mjs')}' "$@"\n`);
+// Node does not start under the memory limit of the engine.
+writeFileSync(engine, `#!/bin/sh\nulimit -S -v unlimited\nexec '${process.execPath}' '${join(root, 'engine.mjs')}' "$@"\n`);
 chmodSync(engine, 0o755);
 process.env['UNDERPEEL_ENGINE'] = engine;
 writeFileSync(join(root, 'app.fig'), '');

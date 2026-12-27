@@ -6,6 +6,8 @@ import { after, test } from 'node:test';
 import { auditCommand } from '../src/commands/audit.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-audit-command-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 const home = process.cwd();
 after(() => {
   process.chdir(home);

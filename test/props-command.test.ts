@@ -7,6 +7,8 @@ import { propsCommand } from '../src/commands/props.ts';
 import { respond } from '../src/reply.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-props-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 after(() => rmSync(dir, { recursive: true, force: true }));
 const log = join(dir, 'log');
 
@@ -50,7 +52,8 @@ console.log(JSON.stringify(command === 'variables' ? {
 }));
 }
 `);
-writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
+// Node does not start under the memory limit of the engine.
+writeFileSync(engine, `#!/bin/sh\nulimit -S -v unlimited\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
 chmodSync(engine, 0o755);
 process.env['UNDERPEEL_ENGINE'] = engine;
 

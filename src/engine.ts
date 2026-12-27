@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { acquire, releaseAll } from './lock.ts';
+import { memoryLimit } from './memory.ts';
 import type { DesignNode } from './node.ts';
 
 const MAX_OUTPUT = 512 * 1024 * 1024;
@@ -36,8 +38,12 @@ const cancelled = new WeakSet<ChildProcess>();
 /** The engine was stopped by `stopEngines`: nobody waits for the answer. */
 export class Cancelled extends Error {}
 
+/** Calls of `stopEngines`. A call that waits for its turn ends when the number changes. */
+let stops = 0;
+
 /** Kills every engine that runs now. An engine that is stuck can ignore a softer signal. */
 export function stopEngines(): void {
+  stops++;
   for (const child of running) {
     cancelled.add(child);
     child.kill('SIGKILL');
@@ -49,12 +55,20 @@ process.on('exit', stopEngines);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.once(signal, () => {
     stopEngines();
+    releaseAll();
     process.kill(process.pid, signal);
   });
 }
 
-/** Runs one program within the time limit. `late` is the message for a program that passed it. */
-function execute(file: string, args: string[], late: (seconds: number) => string): Promise<string> {
+type Failure = { code?: unknown; signal?: unknown };
+
+/**
+ * Runs one program within the time limit. `late` is the message for a program that passed it, and `explain` can give
+ * the message for another failure.
+ */
+function execute(
+  file: string, args: string[], late: (seconds: number) => string, explain?: (error: Failure, stderr: string) => string | undefined,
+): Promise<string> {
   const seconds = timeLimit();
   return new Promise((resolve, reject) => {
     const options = { maxBuffer: MAX_OUTPUT, timeout: Math.ceil(seconds * 1000), killSignal: 'SIGKILL' } as const;
@@ -64,7 +78,7 @@ function execute(file: string, args: string[], late: (seconds: number) => string
       else if (cancelled.has(child)) reject(new Cancelled('the call was cancelled'));
       // `killed` is also true for too much output, which has a code.
       else if (error.killed && error.code === null) reject(new Error(late(seconds)));
-      else reject(new Error(ownWords(stderr.trim() || error.message)));
+      else reject(new Error(explain?.(error, stderr) ?? ownWords(stderr.trim() || error.message)));
     });
     running.add(child);
   });
@@ -87,8 +101,7 @@ function installed(): { path: string; launcher: string; ready: boolean } {
     cachedBinary(cache: string, platform: string, arch: string, version: string): string;
   };
   // The same cache folder as the launcher.
-  const cache = process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
-  const path = cachedBinary(join(cache, 'figlens'), process.platform, process.arch, version);
+  const path = cachedBinary(join(cacheFolder(), 'figlens'), process.platform, process.arch, version);
   const { companion } = asset(process.platform, process.arch, version);
   const ready = existsSync(path) && existsSync(join(dirname(path), companion));
   return { path, launcher: join(root, 'bin', 'figlens.js'), ready };
@@ -123,11 +136,58 @@ async function binary(): Promise<string> {
   return path;
 }
 
+/**
+ * Sets the limit of address space, and becomes the engine: the process id stays, so the time limit, the cancel and the
+ * signals reach the engine. The values are arguments, never text of the script. A lower limit that is already there
+ * stays. Only the soft limit changes.
+ */
+const LIMITED = 'now=$(ulimit -S -v); [ "$now" != unlimited ] && [ "$now" -le "$1" ] || ulimit -S -v "$1"; shift; exec "$@"';
+
+/** How the engine says that an allocation failed. Rust aborts, and some libraries answer or panic instead. */
+const NO_MEMORY = /memory allocation of \d+ bytes failed|: out of memory$|Cannot allocate memory|Allocating new space .* failed/m;
+
+/** What to say when the engine ended for lack of memory, or undefined for another failure. */
+function memoryError(limit: number | undefined, { signal }: Failure, stderr: string): string | undefined {
+  // A SIGKILL that underpeel did not send is the system, which kills when the memory ends.
+  const killed = signal === 'SIGKILL';
+  if (!killed && !NO_MEMORY.test(stderr)) return undefined;
+  const what = killed ? 'the system stopped the engine, probably for lack of memory' : 'the engine ran out of memory';
+  return `${what}${limit === undefined ? '' : ` (it could use ${limit} MB)`}.\n`
+    + 'Close other programs, or use a copy of the .fig with only this page (in Figma, File > Save local copy)'
+    + (limit === undefined ? '' : ', or set UNDERPEEL_MEMORY (MB)');
+}
+
+const cacheFolder = (): string => process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
+
 /** The second argument is always the .fig file. */
 async function run(args: string[]): Promise<string> {
   assertLocal(args[1]);
-  return execute(await binary(), args, seconds =>
-    `the engine did not answer in ${seconds} s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds`);
+  const before = stops;
+  const cancel = (): never => { throw new Cancelled('the call was cancelled'); };
+  // A wrong value fails before any wait.
+  memoryLimit();
+  const engine = await binary();
+  // One engine at a time for each user: each one holds the whole file in memory.
+  const seconds = timeLimit();
+  const release = await acquire(join(cacheFolder(), 'underpeel'), seconds, () => stops !== before);
+  if (release === 'cancelled') return cancel();
+  if (release === 'late') {
+    throw new Error(`another underpeel process used the engine for more than ${seconds} s: run the command again after it, `
+      + 'or set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds');
+  }
+  try {
+    if (stops !== before) cancel();
+    // The limit comes from the memory that is free now, after the engine before this one.
+    const limit = memoryLimit();
+    const [file, all] = limit === undefined
+      ? [engine, args]
+      : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...args]];
+    return await execute(file, all, late =>
+      `the engine did not answer in ${late} s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds`,
+    (error, stderr) => memoryError(limit, error, stderr));
+  } finally {
+    release();
+  }
 }
 
 interface EngineNode extends DesignNode { componentId?: string | null; children?: EngineNode[] }
