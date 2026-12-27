@@ -144,3 +144,13 @@ test('the CLI runs doctor, only reads, and takes no file', async () => {
   assert.deepEqual(readdirSync(cwd), []);
   assert.doesNotMatch(readFileSync(resolve('src/commands/doctor.ts'), 'utf8'), /writeFile|mkdir|fetch\(/);
 });
+
+test('doctor knows the installed package, and gives the line for PATH', async () => {
+  const { system, home } = setup();
+  const command = join(home, '.local', 'bin', 'underpeel');
+  const { text, failed } = await doctor({ ...system, path: '', command });
+  assert.equal(failed, true);
+  assert.match(text, /\nok Node 24\.1\.0, the one of the installed package\n/);
+  assert.match(text, /\nunderpeel is not in PATH: the skill cannot run it\. Add this line to your shell profile: export PATH="\$HOME\/\.local\/bin:\$PATH"\n/);
+  assert.doesNotMatch(text, /home-of-ana/);
+});
