@@ -1,4 +1,4 @@
-# O figlens é o motor, atrás de um único módulo
+# Figlens is the engine, behind a single module
 
 O `.fig` não tem formato público. Ler o arquivo e resolver instâncias exige manutenção constante. O figlens (MIT) já faz isso e aplica a geometria que o Figma grava em `derivedSymbolData`. Por isso não precisamos de Yoga nem de Taffy.
 

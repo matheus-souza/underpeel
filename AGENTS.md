@@ -4,7 +4,7 @@ CLI que mede o espaço visual real em arquivos `.fig` locais, para agentes de IA
 
 ## Convenções
 
-- Documentação em português. O README tem duas versões: `README.md` (inglês) e `README_pt.md`. Mude as duas juntas; os blocos de código são iguais. Código, saída do CLI e mensagens de erro em inglês. Commits: Conventional Commits.
+- Documentação em português. O README tem duas versões: `README.md` (inglês) e `README_pt.md`. Mude as duas juntas; os blocos de código são iguais. Nome de arquivo e título de ADR em inglês. Código, saída do CLI e mensagens de erro em inglês. Commits: Conventional Commits.
 - Escrita: ASD-STE100, cerca de 80%. Frases curtas, voz ativa, um termo por conceito.
 - Só `src/engine.ts` conhece o figlens (ADR 0001). `src/measure.ts` é puro: sem arquivo, processo ou rede.
 - O espaço visual vem da geometria (ADR 0002).

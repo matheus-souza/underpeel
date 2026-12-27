@@ -1,4 +1,4 @@
-# O espaço visual vem da geometria e o padding só explica
+# Visual spacing comes from geometry, and padding only explains it
 
 O underpeel calcula o espaço visual com as caixas finais dos nós pintados. Os valores declarados de padding e gap explicam a soma, mas não a produzem.
 

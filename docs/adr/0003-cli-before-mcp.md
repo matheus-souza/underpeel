@@ -1,4 +1,4 @@
-# A interface principal é o CLI
+# The CLI is the main interface
 
 Claude Code, GitHub Copilot CLI e Kiro CLI executam comandos e leem Agent Skills. Um CLI atende os três e também scripts e CI. Um servidor MCP coloca a definição das ferramentas no contexto do agente.
 

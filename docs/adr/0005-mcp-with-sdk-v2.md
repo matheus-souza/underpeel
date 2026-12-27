@@ -1,4 +1,4 @@
-# O servidor MCP usa o SDK oficial v2
+# The MCP server uses the official SDK v2
 
 Um agente que não executa comandos precisa do MCP (ADR 0003). O comando `underpeel mcp` serve `find`, `measure`, `audit` e `render` em stdio. Cada ferramenta monta a linha de comando e devolve o texto do comando. O MCP não tem regra de medida.
 

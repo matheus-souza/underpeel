@@ -1,4 +1,4 @@
-# O valor para o código não inclui o espaço livre
+# The value for code leaves out the free space
 
 O código reproduz o tamanho e o alinhamento que o design tem. Eles geram o espaço livre (`free`) de novo. Se o valor escrito inclui o `free`, a tela soma esse espaço duas vezes.
 
