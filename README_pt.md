@@ -196,11 +196,11 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 
 ## O que aplicar no código
 
-`apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível, ou quando há padding dentro de um componente.
+`apply` é o padding, o gap e a posição, sem o espaço `free`. Sem `--platform`, ele também deixa de fora o padding dentro de um componente. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível, ou quando há padding dentro de um componente.
 
 Um padding declarado não passa da distância entre a caixa e o conteúdo. Um botão com tamanho fixo de 40 pode declarar 16 e mostrar o texto a 11: a linha diz 11. Quando o conteúdo sai da caixa, o padding é 0 e o resto é espaço `free` negativo.
 
-Uma linha com padding dentro de um componente termina com dois números:
+Uma linha com padding dentro de um componente termina com o valor entre as caixas. Quando só o padding forma a caixa, ela traz também o valor para código sem a caixa:
 
 ```console
 $ underpeel measure design.fig 280:19104

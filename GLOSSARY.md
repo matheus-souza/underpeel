@@ -15,7 +15,7 @@
 - **Nome repetido**: nome do perfil que vale para dois ou mais componentes diferentes no nó medido. No código: `sameName`.
 - **Cadeia**: componentes entre o irmão medido e o nó pintado mais próximo, em um lado. É o caminho do recuo interno. No código: `Chains`.
 - **Desconto**: recuo que o componente de um lado já tem no código. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
-- **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding, gap e posição. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
+- **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding, gap e posição. Sem perfil, sai também a parte de componente. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
 - **Entre caixas**: aplicar menos a parte de componente. É o valor recomendado: vale para todo código que reproduz a caixa do componente, pelo padding ou pelo tamanho. Na saída: `between boxes`. O valor para um código sem a caixa é `without them`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
 - **Variável de gap**: variável numérica do `.fig` que o design limita a gap. O conjunto delas é a escala que o próprio design declara. No código: `variables`.
