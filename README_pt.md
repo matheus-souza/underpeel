@@ -186,11 +186,11 @@ O designer junta as telas e as variações de uma demanda em uma section. Passe 
 
 ```console
 $ underpeel screens design.fig 227:17739
-227:17739 "Examples -> Light": 4 screens, 0 other, 0 hidden
+227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
 same structure (guess), base 227:18235 (top left):
-  227:18235 text "Keywords" 768x480, no Auto Layout
-  321:9427 text "Keywords" 768x480, no Auto Layout
-  321:9718 text "Keywords" 375x812, other width, no Auto Layout
+  227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
+  321:9427 text "🍪 We use cookies!" 768x480, 109 of 117 parts equal, no Auto Layout
+  321:9718 text "🍪 We use cookies!" 375x812, other width, 109 of 117 parts equal, no Auto Layout
 no group:
   315:30280 text "Title" 375x812, 1 annotation, no Auto Layout
 components used:
@@ -209,12 +209,15 @@ underpeel screens design.fig "Success=<screen link>" "Header variations=<section
 ```
 
 - Um nó é uma section, uma página, um quadro, um grupo, um componente ou um conjunto, como id ou link do Figma. `"Nome=<node>"` dá a ele o seu nome, que substitui o nome do arquivo.
-- Uma linha por tela: id, nome, tamanho, `ready for dev` e a quantidade de anotações. O `props` mostra as anotações inteiras. Uma tela sem nome, ou com nome como `Frame 123`, mostra o primeiro texto visível.
-- `variants of one set` é o que o arquivo diz. `same name base` é uma hipótese: os nomes são iguais até a última `/`. `same structure` é uma hipótese: com a mesma largura ou não, os mesmos componentes nas mesmas camadas e pelo menos um texto igual. Uma tela sem componente não é comparada. A hipótese perde uma variação que acrescenta ou tira uma camada. Ela pode juntar duas telas do mesmo modelo.
+- Uma linha por tela: id, nome, tamanho, `ready for dev` e a quantidade de anotações. O `props` mostra as anotações inteiras. Uma tela sem nome, ou com nome como `Frame 123`, mostra o primeiro texto visível. Quando várias telas têm esse texto, ela mostra o primeiro texto que só ela tem no grupo.
+- `variants of one set` é o que o arquivo diz. `same structure` e `same name base` são hipóteses, e a linha diz a evidência: `23 of 25 parts equal`. Uma parte é um componente, um texto ou uma imagem, e cada repetição conta. Uma variação que acrescenta ou tira uma camada continua no grupo.
+- `same structure` exige 75% de partes iguais, com pesos. `same name base` exige nomes iguais até a última `/` e 50%, porque um nome com `/` pode ser uma pasta. Um cabeçalho ou rodapé que a maioria das telas tem pesa um décimo: é uma instância na borda de cima ou de baixo, com menos da metade da altura da tela.
+- A hipótese perde uma variação que muda a maior parte da tela, como um estado vazio, e muitas vezes os layouts mobile e desktop de uma tela. Ela pode juntar telas do mesmo modelo que diferem em pouco.
 - `other width` marca uma tela com largura diferente da base. Não é um estado.
 - A base é o primeiro nó que você passou, ou o que está no canto superior esquerdo.
 - Avisos: `no Auto Layout`, `is a group`, `pasted image: nothing to measure` e `same as <id>`.
-- `other` tem o que não é tela, com o texto: notas, setas, camadas soltas e tudo o que tem menos de 320 px de largura. Um nó que você passa sozinho e uma variante de um conjunto são sempre telas. Camadas ocultas entram só na contagem.
+- `parts:` tem cada quadro, componente, instância ou grupo com menos de 320 px de largura e um texto ou componente dentro, e as variantes estreitas de um conjunto. Tem as mesmas colunas e os mesmos grupos das telas. Uma section com as variações de um cabeçalho dá partes. Um nó que você passa sozinho é sempre uma tela.
+- `other` tem notas, setas, adesivos e camadas soltas, com o texto. Camadas ocultas entram só na contagem.
 - O fim lista cada componente uma vez, com a quantidade e as variantes. O `--json` tem os mesmos dados.
 
 ## O que escrever para um nó

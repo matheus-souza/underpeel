@@ -186,11 +186,11 @@ A designer puts the screens and the variations of a task in one section. Give it
 
 ```console
 $ underpeel screens design.fig 227:17739
-227:17739 "Examples -> Light": 4 screens, 0 other, 0 hidden
+227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
 same structure (guess), base 227:18235 (top left):
-  227:18235 text "Keywords" 768x480, no Auto Layout
-  321:9427 text "Keywords" 768x480, no Auto Layout
-  321:9718 text "Keywords" 375x812, other width, no Auto Layout
+  227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
+  321:9427 text "🍪 We use cookies!" 768x480, 109 of 117 parts equal, no Auto Layout
+  321:9718 text "🍪 We use cookies!" 375x812, other width, 109 of 117 parts equal, no Auto Layout
 no group:
   315:30280 text "Title" 375x812, 1 annotation, no Auto Layout
 components used:
@@ -209,12 +209,15 @@ underpeel screens design.fig "Success=<screen link>" "Header variations=<section
 ```
 
 - A node is a section, a page, a frame, a group, a component or a component set, as an id or a Figma link. `"Name=<node>"` gives it your name, which replaces the name in the file.
-- One line for each screen: id, name, size, `ready for dev` and the number of annotations. `props` shows the annotations whole. A screen without a name, or with a name such as `Frame 123`, shows its first visible text.
-- `variants of one set` is what the file says. `same name base` is a guess: the names are equal up to their last `/`. `same structure` is a guess: the same width or not, the same components in the same layers, and at least one equal text. A screen with no component is not compared. The guess misses a variation that adds or removes a layer. It can join two screens of one template.
+- One line for each screen: id, name, size, `ready for dev` and the number of annotations. `props` shows the annotations whole. A screen without a name, or with a name such as `Frame 123`, shows its first visible text. When several screens have that text, it shows the first text that only this screen has in its group.
+- `variants of one set` is what the file says. `same structure` and `same name base` are guesses, and the line says the evidence: `23 of 25 parts equal`. A part is a component, a text or an image, and each repetition counts. A variation that adds or removes a layer stays in the group.
+- `same structure` needs 75% of equal parts, weighted. `same name base` needs names equal up to their last `/` and 50%, because a name with `/` can be a folder. A header or a footer that most screens have weighs one tenth: it is an instance at the top or bottom edge, lower than half of the screen.
+- The guess misses a variation that changes most of the screen, such as an empty state, and often the mobile and desktop layouts of one screen. It can join screens of one template that differ in little.
 - `other width` marks a screen whose width differs from the base. It is not a state.
 - The base is the first node that you gave, or else the one at the top left.
 - Warnings: `no Auto Layout`, `is a group`, `pasted image: nothing to measure` and `same as <id>`.
-- `other` has what is not a screen, with its text: notes, arrows, loose layers and anything narrower than 320 px. A node that you give by itself, and a variant of a set, are always screens. Hidden layers are only counted.
+- `parts:` has each frame, component, instance or group narrower than 320 px with a text or a component inside, and the narrow variants of a set. It has the same columns and groups as the screens. A section with the variations of a header gives parts. A node that you give by itself is always a screen.
+- `other` has notes, arrows, stickers and loose layers, with their text. Hidden layers are only counted.
 - The end lists each component once, with its count and its variants. `--json` has the same data.
 
 ## What to write for a node

@@ -36,7 +36,7 @@ for (const [id, document, expected] of [[FLOW, flow, 4], [EXAMPLES, examples, 22
     const answer = screens([{ document }]);
     assert.deepEqual(answer.screens.map(s => s.id).sort(), leaves(document).map(n => n.id).sort());
     assert.equal(answer.screens.length, expected);
-    assert.deepEqual([answer.other, answer.hidden], [[], 0]);
+    assert.deepEqual([answer.parts, answer.other, answer.hidden], [[], [], 0]);
   });
 
   test(`${id}: a messy copy has the same number of screens`, () => {
@@ -45,6 +45,31 @@ for (const [id, document, expected] of [[FLOW, flow, 4], [EXAMPLES, examples, 22
     assert.ok(answer.screens.every(s => s.name === undefined && s.warnings.includes('is a group')));
   });
 }
+
+/** The node without its first layer with an image: the screen without the photo. */
+function withoutPhoto(root: DesignNode): DesignNode {
+  let done = false;
+  const walk = (node: DesignNode): DesignNode => ({
+    ...node,
+    ...(node.children ? { children: node.children.flatMap(child => {
+      if (!done && !child.children?.length && child.fills?.some(p => p.type === 'IMAGE' && p.visible !== false)) { done = true; return []; }
+      return [walk(child)];
+    }) } : {}),
+  });
+  return walk(root);
+}
+
+test('a screen and its copy without the photo are one group, also in a messy file', () => {
+  // The desktop landing page.
+  const landing = { ...leaves(examples).find(n => n.id === '175:6523')!, name: '' };
+  const copy = { ...withoutPhoto(landing), id: 'copy' };
+  for (const pair of [[landing, copy], mess({ ...examples, type: 'SECTION', children: [landing, copy] }).children!]) {
+    const { groups, screens: found } = screens(pair.map(document => ({ document })));
+    assert.deepEqual(groups.map(g => [g.reason, g.screens.length]), [['same structure', 2]]);
+    const [equal, total] = found[1]!.equal!;
+    assert.equal(total - equal, 1);
+  }
+});
 
 test('the groups of the flow are guesses, and the dialog over another page stays out', () => {
   const { groups } = screens([{ document: flow }]);

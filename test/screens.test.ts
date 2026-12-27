@@ -87,14 +87,14 @@ test('instances of one set are variants too', () => {
 
 test('the same name base is a guess, and so is the same structure', () => {
   const screen = (name: string, x: number, ...children: DesignNode[]) => frame(name, [x, 0, 375, 812], children);
-  const named = textOf(section('S', [screen('Login', 0, text('a')), screen('Login / Error', 400, text('b'))]));
+  const named = textOf(section('S', [screen('Login', 0, text('a'), text('b'), text('x')), screen('Login / Error', 400, text('a'), text('b'), text('c'))]));
   assert.match(named, /^same name base "Login" \(guess\), base/m);
   const structure = textOf(section('S', [
     screen('', 0, instance('Header'), text('Cart')), screen('', 400, instance('Header'), text('Cart')),
     screen('', 800, instance('Header'), text('Other')), screen('', 1200, instance('Footer'), text('Cart')),
     frame('', [1600, 0, 768, 500], [instance('Header'), text('Cart')]),
   ]));
-  assert.match(structure, /^same structure \(guess\), base (\S+) \(top left\):\n {2}\1 .*\n {2}\S+ .*\n {2}\S+ text "Cart" 768x500, other width\nno group:\n.*"Other".*\n.*"Cart".*$/m);
+  assert.match(structure, /^same structure \(guess\), base (\S+) \(top left\):\n {2}\1 .*\n {2}\S+ .*\n {2}\S+ text "Cart" 768x500, other width, 2 of 2 parts equal\nno group:\n.*"Other".*\n.*"Cart".*$/m);
 });
 
 test('two copies of a screen say so, wherever they are', () => {
@@ -169,7 +169,7 @@ test('the command reads the file once for every node, and ends with the next com
   writeFileSync(log, '');
   const output = await ask('Flow one=2:1', '2:1');
   assert.equal(readFileSync(log, 'utf8'), 'nodes a.fig --ids 2:1 2:1\n');
-  assert.match(output, /^2:1 "Flow one", 2:1 "Flow": 1 screen, 0 other, 0 hidden\nscreens:\n/);
+  assert.match(output, /^2:1 "Flow one", 2:1 "Flow": 1 screen, 0 parts, 0 other, 0 hidden\nscreens:\n/);
   const id = /^ {2}(\S+) "Login"/m.exec(output)![1];
   assert.ok(output.endsWith(`\nnext: underpeel props a.fig ${id}; underpeel measure a.fig ${id} --all`), output);
   assert.doesNotMatch(output, /compare/);
@@ -189,4 +189,55 @@ test('a long answer comes in parts that fit the limit', async () => {
 test('a node that the file does not have, and a call without a node, are errors', async () => {
   await assert.rejects(ask('9:9'), /node 9:9 not found/);
   await assert.rejects(ask(), /screens needs a file and a node/);
+});
+
+const bar = (name: string, x: number, y: number) => instance(name, {
+  absoluteBoundingBox: { x, y, width: 375, height: 60 }, children: Array.from({ length: 8 }, (_, i) => text(`${name} ${i}`)),
+});
+/** A phone screen with a header at the top, a footer at the bottom and `body` between them. */
+const page = (x: number, ...body: DesignNode[]) => frame('', [x, 0, 375, 812], [bar('Header', x, 0), ...body, bar('Footer', x, 752)]);
+const photo = () => node('RECTANGLE', 'photo', [0, 100, 300, 200], { fills: [{ type: 'IMAGE' }] });
+const success = () => [instance('Check'), text('Done'), text('Your order is on its way'), instance('Button', { children: [text('Close')] })];
+
+test('a variation that adds or removes a layer is in the group, with the evidence', () => {
+  const output = textOf(section('S', [
+    page(0, photo(), ...success()), page(400, ...success()), page(800, ...success(), photo(), text('Payment failed')),
+  ]));
+  assert.match(output, /^same structure \(guess\), base (\S+) \(top left\):\n {2}\1 .*\n {2}\S+ .*, 23 of 24 parts equal.*\n {2}\S+ .*, 24 of 25 parts equal/m);
+});
+
+test('a header and a footer that most screens have do not join different screens', () => {
+  const root = section('S', ['a', 'b', 'c', 'd'].map((name, i) => page(i * 400, text(`${name} 1`), text(`${name} 2`), instance(name))));
+  assert.deepEqual(answer(root).groups, []);
+});
+
+test('a narrow layer with a text or a component inside is a part, grouped as screens are', () => {
+  const header = (y: number, title: string, ...more: DesignNode[]) =>
+    frame('', [0, y, 300, 60], [instance('Back'), instance('Logo'), text('Shop'), text(title), ...more]);
+  const root = section('Header variations', [
+    header(0, 'Cart'), header(100, 'Cart', instance('Badge')),
+    frame('', [0, 200, 200, 40], [text('lonely')]), node('GROUP', 'arrow', [0, 300, 200, 20], { children: [node('VECTOR', 'v', [0, 0, 200, 20])] }),
+    text('a note'), frame('Screen', [400, 0, 375, 812], [text('s')]),
+  ]);
+  const result = answer(root);
+  assert.deepEqual([result.screens.length, result.parts.length, result.other.length, result.hidden], [1, 3, 2, 0]);
+  const output = formatScreens(result, 'a.fig');
+  assert.match(output, /^\S+ "Header variations": 1 screen, 3 parts, 2 other, 0 hidden$/m);
+  assert.match(output, /^parts, same structure \(guess\), base (\S+) \(top left\):\n {2}\1 text "Shop" 300x60.*\n {2}\S+ .*4 of 5 parts equal.*\nparts, no group:\n {2}\S+ text "lonely" 200x40/m);
+});
+
+test('a name with a slash can be a folder: the content has to be alike too', () => {
+  const screen = (name: string, x: number, ...texts: string[]) => frame(name, [x, 0, 375, 812], texts.map(t => text(t)));
+  assert.deepEqual(answer(section('S', [screen('Examples/Home', 0, 'a', 'b', 'c'), screen('Examples/Library', 400, 'd', 'e', 'c')])).groups, []);
+  const output = textOf(section('S', [screen('Login', 0, 'a', 'b'), screen('Login / Error', 400, 'a', 'b', 'wrong')]));
+  assert.match(output, /^same name base "Login" \(guess\), base .*\n.*\n.*"Login \/ Error" 375x812, 2 of 3 parts equal/m);
+});
+
+test('a first text that repeats gives way to a text of this screen alone', () => {
+  const filler = Array.from({ length: 9 }, (_, i) => `row ${i}`);
+  const screen = (x: number, width: number, ...own: string[]) => frame('', [x, 0, width, 812], ['Keywords', ...own, ...filler].map(t => text(t)));
+  const result = answer(section('S', [
+    screen(0, 375, 'Upgrade?'), screen(400, 375, 'Cookies'), screen(800, 768, 'Cookies'), screen(1600, 375),
+  ]));
+  assert.deepEqual(result.screens.map(s => s.text), ['Upgrade?', 'Cookies', 'Cookies', 'Keywords']);
 });
