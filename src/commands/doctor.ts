@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { engineState } from '../engine.ts';
 import { listAgents, loads } from '../kiro.ts';
+import { memoryLimit, readMemory } from '../memory.ts';
 import { mcpConfigs, read } from '../mcp-config.ts';
 import { oneLine } from '../text.ts';
 import { AGENTS, exists, INSIDE, isIntact, NAMES, packagedSkill, type Agent } from './init.ts';
@@ -138,6 +139,14 @@ export async function doctor(system: System, names = false): Promise<{ text: str
     const line = `underpeel is not in PATH: the skill cannot run it. ${fix}`;
     // With MCP, an agent can start it by its full path.
     lines.push(mcp.configured ? line : stop(line));
+  }
+  try {
+    const limit = memoryLimit(platform);
+    const memory = platform === 'linux' ? readMemory() : undefined;
+    lines.push(limit === undefined ? 'ok memory: underpeel sets no limit for the engine on this system'
+      : `ok memory: ${memory ? `${memory.free} MB free, ` : ''}the engine can use ${limit} MB`);
+  } catch (e) {
+    lines.push(stop(`memory: ${(e as Error).message}`));
   }
   const wanted = await packagedSkill();
   for (const agent of NAMES) lines.push(await skillLine(agent, system, wanted));

@@ -11,6 +11,8 @@ import { reviewCommand } from '../src/commands/review.ts';
 import { encode, type Image } from './e2e/png.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-review-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 after(() => rmSync(dir, { recursive: true, force: true }));
 const capture = join(dir, 'capture.png');
 writeFileSync(capture, 'not read by the fake engine');

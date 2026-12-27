@@ -118,7 +118,9 @@ mkdir "$work/cache"
 run_offline env -i HOME="$home" PATH=/usr/bin:/bin XDG_CACHE_HOME="$work/cache" "$command" measure "$sample" 175:4454 >"$work/output" 2>&1 ||
   bad 'measure failed'
 says '28 = 16 padding in Title + 12 gap'
-[ -z "$(ls -A "$work/cache")" ] || bad 'the engine of the package was not used'
+# underpeel keeps its turn there. Anything else is an engine that was downloaded, as figlens/.
+downloaded=$(ls -A "$work/cache" | grep -vx underpeel || true)
+[ -z "$downloaded" ] || bad 'the engine of the package was not used'
 
 step 'init and doctor'
 mkdir "$home/.claude"

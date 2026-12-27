@@ -154,3 +154,20 @@ test('doctor knows the installed package, and gives the line for PATH', async ()
   assert.match(text, /\nunderpeel is not in PATH: the skill cannot run it\. Add this line to your shell profile: export PATH="\$HOME\/\.local\/bin:\$PATH"\n/);
   assert.doesNotMatch(text, /home-of-ana/);
 });
+
+test('doctor says the free memory and the limit of the engine', async () => {
+  const { system } = setup();
+  const memory = process.env['UNDERPEEL_MEMORY'];
+  try {
+    process.env['UNDERPEEL_MEMORY'] = '700';
+    if (process.platform === 'linux') assert.match((await doctor(system)).text, /\nok memory: \d+ MB free, the engine can use 700 MB\n/);
+    assert.match((await doctor({ ...system, platform: 'darwin' })).text, /\nok memory: underpeel sets no limit for the engine on this system\n/);
+    process.env['UNDERPEEL_MEMORY'] = 'much';
+    const wrong = await doctor(system);
+    assert.equal(wrong.failed, true);
+    assert.match(wrong.text, /\nmemory: UNDERPEEL_MEMORY takes a whole number of MB of 128 or more, not "much"\n/);
+  } finally {
+    if (memory === undefined) delete process.env['UNDERPEEL_MEMORY'];
+    else process.env['UNDERPEEL_MEMORY'] = memory;
+  }
+});
