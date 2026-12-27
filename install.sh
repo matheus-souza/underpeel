@@ -1,50 +1,195 @@
 #!/bin/sh
-# underpeel installer: builds the current version from source and installs the `underpeel` command.
+# underpeel installer: downloads the package of this system from a release and installs the `underpeel` command in
+# ~/.local. The package has its own Node and engine. It never uses sudo and never changes a file of your shell.
 # Options, as environment variables:
-#   UNDERPEEL_REF    branch or tag to install (default: main)
-#   UNDERPEEL_REPO   Git address to install from (default: GitHub, through gh when it is available)
+#   UNDERPEEL_VERSION   version to install, such as 0.1.0 (default: the latest release)
+#   UNDERPEEL_BASE_URL  another address for the releases
+# All of the work is in functions, and the last line starts it: a cut download runs nothing.
 set -eu
 
-fail() { echo "underpeel: $1" >&2; exit 1; }
+fail() {
+  echo "underpeel: $1" >&2
+  exit 1
+}
 
-for tool in git node npm; do
-  command -v "$tool" >/dev/null 2>&1 || fail "$tool is needed. Install it and run this again."
-done
-node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)' \
-  || fail "Node.js 22.18 or newer is needed. You have $(node --version)."
+has() { command -v "$1" >/dev/null 2>&1; }
 
-# The real folder that npm uses, for example under nvm or /usr/local.
-root=$(npm root -g)
-probe=$root
-while [ ! -d "$probe" ]; do probe=$(dirname "$probe"); done
-[ -w "$probe" ] || fail "npm cannot write to $root. Use a Node.js from nvm, or set a prefix: npm config set prefix ~/.local"
+detect_system() {
+  case $(uname -s) in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    MINGW* | MSYS* | CYGWIN*) fail "Windows is not supported. Run this inside WSL (Windows Subsystem for Linux)." ;;
+    *) fail "there is no package for $(uname -s). underpeel runs on Linux, WSL and macOS." ;;
+  esac
+  case $(uname -m) in
+    x86_64 | amd64) arch=x64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    *) fail "there is no package for the $(uname -m) processor, only for x64 and arm64." ;;
+  esac
+  # A shell under Rosetta says x86_64 on an Apple processor.
+  if [ "$os-$arch" = darwin-x64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = 1 ]; then
+    arch=arm64
+  fi
+  if [ "$os" = linux ] && ! getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+    if ldd --version 2>&1 | grep -qi musl || ls /lib/ld-musl-* >/dev/null 2>&1; then
+      fail "this Linux uses musl, as Alpine does. The package needs glibc: use Ubuntu, Debian, Fedora or alike."
+    fi
+  fi
+}
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-trap 'exit 1' INT TERM
-ref=${UNDERPEEL_REF:-main}
+# Puts one file of a release in the work folder. `tag` is empty for the latest release.
+fetch() { # tag name
+  if [ -n "$1" ]; then url=$base/download/$1/$2; else url=$base/latest/download/$2; fi
+  if has curl; then
+    curl -fsSL -o "$work/$2" "$url" && return
+  else
+    wget -q -O "$work/$2" "$url" && return
+  fi
+  # A private repository answers 404 without a login. The GitHub CLI has one.
+  if [ "$base" = "$releases" ] && has gh && gh auth status </dev/null >/dev/null 2>&1; then
+    gh release download ${1:+"$1"} --repo "$repository" --pattern "$2" --dir "$work" --clobber </dev/null && return
+  fi
+  fail "cannot download $url
+There is no such release, or the repository is private. Check the version and your network.
+With access to a private repository, run \`gh auth login\` and run this again."
+}
 
-echo "underpeel: downloading $ref"
-if [ -n "${UNDERPEEL_REPO:-}" ]; then
-  git clone --quiet --depth 1 --branch "$ref" "$UNDERPEEL_REPO" "$work/src"
-elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-  gh repo clone matheus-souza/underpeel "$work/src" -- --quiet --depth 1 --branch "$ref"
-else
-  git clone --quiet --depth 1 --branch "$ref" https://github.com/matheus-souza/underpeel.git "$work/src"
-fi
+sum_of() {
+  if has sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
+}
 
-echo "underpeel: building"
-cd "$work/src"
-npm ci --ignore-scripts --silent
-package=$(npm pack --silent --pack-destination "$work" | tail -n 1)
+check_version() {
+  case $version in
+    *[!0-9A-Za-z.+-]*) fail "not a version: $version" ;;
+    [0-9]*) ;;
+    *) fail "not a version: $version" ;;
+  esac
+}
 
-echo "underpeel: installing"
-npm install --global --silent "$work/$package"
+clean() {
+  [ -z "$work" ] || rm -rf "$work"
+  [ -z "$staging" ] || rm -rf "$staging"
+}
 
-bin=$(npm prefix -g)/bin
-[ -x "$bin/underpeel" ] || fail "the installation did not create $bin/underpeel"
-echo "underpeel: installed in $bin"
-case ":$PATH:" in
-  *":$bin:"*) echo "Next: underpeel --help" ;;
-  *) echo "Add $bin to your PATH, then run: underpeel --help" ;;
-esac
+main() {
+  repository=matheus-souza/underpeel
+  # The file that says this installer created a version folder.
+  marker=.underpeel-install
+  releases=https://github.com/$repository/releases
+  base=${UNDERPEEL_BASE_URL:-$releases}
+  base=${base%/}
+  work='' staging=''
+
+  case ${HOME:-} in /*) ;; *) fail "HOME is not set to a folder." ;; esac
+  share=$HOME/.local/share/underpeel
+  bin=$HOME/.local/bin
+  link=$bin/underpeel
+
+  detect_system
+  has curl || has wget || fail "curl or wget is needed. Install one and run this again."
+  has sha256sum || has shasum || fail "sha256sum or shasum is needed to check the download."
+  { has tar && has gzip; } || fail "tar and gzip are needed. Install them and run this again."
+
+  # Only a command that this installer created is replaced.
+  previous=''
+  if [ -h "$link" ]; then
+    current=$(readlink "$link")
+    case $current in
+      "$share"/*/bin/underpeel)
+        previous=${current#"$share"/}
+        previous=${previous%%/*}
+        ;;
+      *) fail "$link is a link that this installer did not create. Remove it and run this again.
+If npm created it: npm uninstall -g underpeel" ;;
+    esac
+  elif [ -e "$link" ]; then
+    fail "$link exists and this installer did not create it. Move it and run this again."
+  fi
+
+  work=$(mktemp -d)
+  trap clean EXIT
+  trap 'exit 1' HUP INT TERM
+
+  version=${UNDERPEEL_VERSION:-}
+  version=${version#v}
+  if [ -n "$version" ]; then
+    check_version
+    fetch "v$version" checksums.txt
+  else
+    fetch '' checksums.txt
+    version=$(sed -n "s/^[0-9a-f]*  *\*\{0,1\}underpeel-\(.*\)-$os-$arch\.tar\.gz\$/\1/p" "$work/checksums.txt" | head -n 1)
+    [ -n "$version" ] || fail "the release has no checksum for $os-$arch. Nothing was installed."
+    check_version
+  fi
+  archive=underpeel-$version-$os-$arch.tar.gz
+  expected=$(awk -v name="$archive" '$2 == name || $2 == "*" name { print $1; exit }' "$work/checksums.txt")
+  [ -n "$expected" ] || fail "checksums.txt has no checksum for $archive. Nothing was installed."
+
+  target=$share/$version
+  if [ -e "$target" ] && [ ! -f "$target/$marker" ]; then
+    fail "$target exists and this installer did not create it. Move it and run this again."
+  fi
+
+  echo "underpeel: downloading $version for $os-$arch"
+  fetch "v$version" "$archive"
+  [ "$(sum_of "$work/$archive")" = "$expected" ] ||
+    fail "the SHA-256 of $archive is wrong. Nothing was installed. Run this again."
+
+  mkdir -p "$share" "$bin"
+  staging=$share/.new.$$
+  rm -rf "$staging"
+  mkdir "$staging"
+  tar -xzof "$work/$archive" -C "$staging" || fail "cannot extract $archive. Check the free disk space."
+  "$staging/bin/underpeel" --help </dev/null >/dev/null ||
+    fail "the package does not run on this computer (Linux needs glibc 2.28 or newer). Nothing was changed."
+  : >"$staging/$marker"
+
+  # The same version again: the old folder leaves only when the new one is ready.
+  old=$share/.old.$$
+  if [ -d "$target" ]; then
+    mv "$target" "$old"
+  fi
+  mv "$staging" "$target" || {
+    [ ! -d "$old" ] || mv "$old" "$target"
+    fail "cannot write $target."
+  }
+  staging=''
+  ln -s "$target/bin/underpeel" "$link.new.$$"
+  mv -f "$link.new.$$" "$link"
+
+  rm -rf "$old"
+
+  # Keeps this version and the one before it. Only folders that this installer marked are removed.
+  if [ -n "$previous" ] && [ "$previous" != "$version" ]; then
+    for folder in "$share"/*; do
+      [ -f "$folder/$marker" ] || continue
+      case ${folder##*/} in
+        "$version" | "$previous") ;;
+        *) rm -rf "$folder" ;;
+      esac
+    done
+  fi
+
+  echo "underpeel: installed $version in $link"
+  found=$(command -v underpeel || true)
+  command=underpeel
+  case ":${PATH:-}:" in
+    *":$bin:"*)
+      if [ -n "$found" ] && [ "$found" != "$link" ]; then
+        echo "underpeel: another underpeel comes first in your PATH: $found. Remove it to use this one."
+      fi
+      ;;
+    *)
+      command=$link
+      case ${SHELL:-} in
+        */fish) line='fish_add_path ~/.local/bin' ;;
+        *) line='export PATH="$HOME/.local/bin:$PATH"' ;;
+      esac
+      echo "$bin is not in your PATH. Add this line to your shell profile, then open a new terminal:"
+      echo "  $line"
+      ;;
+  esac
+  echo "Next: $command init -g"
+}
+
+main "$@"

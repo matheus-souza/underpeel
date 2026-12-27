@@ -1,0 +1,249 @@
+#!/bin/sh
+# Builds the package of this computer, serves it as a release and runs the installer in temporary homes.
+# It needs the sample of `npm run samples`, or UNDERPEEL_SAMPLE. The other options are those of scripts/package.sh.
+# UNDERPEEL_OUT keeps the package in a folder.
+set -eu
+cd "$(dirname "$0")/.."
+root=$PWD
+sample=${UNDERPEEL_SAMPLE:-$root/samples/simple-design-system.fig}
+[ -f "$sample" ] || { echo "test-package: no sample at $sample: run npm run samples" >&2; exit 1; }
+
+work=$(mktemp -d)
+server=''
+trap '[ -z "$server" ] || kill "$server"; rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
+site=$work/site
+version=$(node -p 'require("./package.json").version')
+
+step() { echo "test-package: $1"; }
+bad() {
+  echo "test-package: FAILED: $1" >&2
+  [ ! -f "$work/output" ] || cat "$work/output" >&2
+  exit 1
+}
+sum_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
+}
+
+step 'building the package'
+mkdir -p "$site/download/v$version"
+package=$(UNDERPEEL_OUT=${UNDERPEEL_OUT:-$site/download/v$version} sh scripts/package.sh)
+name=${package##*/}
+platform=${name#"underpeel-$version-"}
+platform=${platform%.tar.gz}
+[ -f "$site/download/v$version/$name" ] || cp "$package" "$site/download/v$version/$name"
+
+# A release of the server, with the given package or with the one of this build.
+release() { # version [package]
+  folder=$site/download/v$1
+  file=underpeel-$1-$platform.tar.gz
+  mkdir -p "$folder"
+  [ "$1" = "$version" ] || cp "${2:-$package}" "$folder/$file"
+  echo "$(sum_of "$folder/$file")  $file" >"$folder/checksums.txt"
+}
+latest() { # version
+  mkdir -p "$site/latest/download"
+  cp "$site/download/v$1/checksums.txt" "$site/latest/download/"
+}
+release "$version"
+release 9.9.8
+release 9.9.9
+latest "$version"
+
+node -e '
+const { createReadStream, statSync, writeFileSync } = require("node:fs");
+const { join, normalize } = require("node:path");
+const [root, portFile] = process.argv.slice(1);
+require("node:http").createServer((request, response) => {
+  const file = join(root, normalize(request.url));
+  try { if (!statSync(file).isFile()) throw new Error(); } catch { response.writeHead(404).end(); return; }
+  createReadStream(file).pipe(response);
+}).listen(0, "127.0.0.1", function () { writeFileSync(portFile, String(this.address().port)); });
+' "$site" "$work/port" &
+server=$!
+while [ ! -s "$work/port" ]; do sleep 0.1; done
+url=http://127.0.0.1:$(cat "$work/port")
+
+# The installer as `curl | sh` runs it, with a PATH that has no Node of this computer. Its output goes to a file.
+install() { # home [VAR=value]...
+  in_home=$1
+  shift
+  mkdir -p "$in_home"
+  env -i HOME="$in_home" PATH=/usr/bin:/bin UNDERPEEL_BASE_URL="$url" "$@" sh <"${script:-$root/install.sh}" >"$work/output" 2>&1
+}
+says() { grep -qF -- "$1" "$work/output" || bad "the output does not say: $1"; }
+# The version that the command of a home points to.
+current() { target=$(readlink "$1/.local/bin/underpeel"); target=${target#"$1/.local/share/underpeel/"}; echo "${target%%/*}"; }
+# A failed installation that leaves nothing new in the home.
+refused() { # message home [VAR=value]...
+  message=$1
+  shift
+  if install "$@"; then bad "it installed, and it had to say: $message"; fi
+  says "$message"
+  [ ! -e "$1/.local/share/underpeel" ] || [ -z "$(ls -A "$1/.local/share/underpeel")" ] || bad "a refused installation left files: $message"
+}
+
+step 'first installation, in a home with a space'
+home="$work/home of ana"
+install "$home" || bad 'the installation failed'
+cat "$work/output"
+says "underpeel: installed $version in $home/.local/bin/underpeel"
+says "$home/.local/bin is not in your PATH"
+says 'export PATH="$HOME/.local/bin:$PATH"'
+[ "$(ls -A "$home")" = .local ] || bad 'the installer wrote outside ~/.local'
+command=$home/.local/bin/underpeel
+# Without PATH and from another folder, as an application with a window can start it.
+(cd / && env -i HOME="$home" PATH= "$command" --help >/dev/null) || bad 'the command needs the PATH'
+
+step 'measure without a network and with an empty cache'
+offline=yes
+if [ "$(uname -s)" = Darwin ]; then
+  run_offline() { sandbox-exec -p '(version 1)(allow default)(deny network*)' "$@"; }
+elif unshare -rn true 2>/dev/null; then
+  run_offline() { unshare -rn "$@"; }
+else
+  offline=no
+  run_offline() { "$@"; }
+fi
+[ "$offline" = yes ] || echo 'test-package: note: this system does not let the test cut the network'
+mkdir "$work/cache"
+run_offline env -i HOME="$home" PATH=/usr/bin:/bin XDG_CACHE_HOME="$work/cache" "$command" measure "$sample" 175:4454 >"$work/output" 2>&1 ||
+  bad 'measure failed'
+says '28 = 16 padding in Title + 12 gap'
+[ -z "$(ls -A "$work/cache")" ] || bad 'the engine of the package was not used'
+
+step 'init and doctor'
+mkdir "$home/.claude"
+(cd "$home" && env -i HOME="$home" PATH=/usr/bin:/bin "$command" init -g) >"$work/output" 2>&1 || bad 'init failed'
+says "{\"mcpServers\":{\"underpeel\":{\"command\":\"$command\",\"args\":[\"mcp\"]}}}"
+(cd "$home" && env -i HOME="$home" PATH="$home/.local/bin:/usr/bin:/bin" underpeel doctor) >"$work/output" 2>&1 || bad 'doctor failed'
+says 'the one of the installed package'
+says 'ok engine: ready'
+says 'ok underpeel is in PATH'
+# The configuration that init shows serves MCP. The client is a development dependency of this folder.
+node --input-type=module -e '
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+const [command, file, home] = process.argv.slice(1);
+const client = new Client({ name: "package-test", version: "1.0.0" });
+await client.connect(new StdioClientTransport({ command, args: ["mcp"], env: { HOME: home, PATH: "" } }));
+const reply = await client.callTool({ name: "measure", arguments: { file, node: "175:4454" } });
+await client.close();
+if (!reply.content[0].text.includes("16 padding in Title")) { console.error(reply.content[0].text); process.exit(1); }
+' "$command" "$sample" "$home" || bad 'the MCP server does not measure'
+
+step 'the same installation again, with the PATH'
+install "$home" PATH="$home/.local/bin:/usr/bin:/bin" || bad 'the second installation failed'
+says 'Next: underpeel init -g'
+if grep -qF 'not in your PATH' "$work/output"; then bad 'it asks for a PATH that is there'; fi
+[ "$(current "$home")" = "$version" ] || bad 'the version changed'
+
+step 'another version, then the latest one: only the version before stays'
+mkdir "$home/.local/share/underpeel/mine"
+install "$home" UNDERPEEL_VERSION=v9.9.9 || bad 'the version 9.9.9 did not install'
+[ "$(current "$home")" = 9.9.9 ] || bad 'the command did not change to 9.9.9'
+[ -d "$home/.local/share/underpeel/$version" ] || bad 'the version before was removed'
+latest 9.9.8
+install "$home" || bad 'the latest version did not install'
+[ "$(current "$home")" = 9.9.8 ] || bad 'the command did not change to the latest version'
+[ "$(cd "$home/.local/share/underpeel" && echo *)" = '9.9.8 9.9.9 mine' ] || bad 'wrong folders after an update'
+[ "$(ls -A "$home/.local/share/underpeel" | wc -l)" -eq 3 ] || bad 'a temporary folder stayed'
+latest "$version"
+
+step 'a wrong, absent or cut download changes nothing'
+# The link of a home with a version stays where it was.
+kept() { [ "$(current "$home")" = 9.9.8 ] && "$command" --help >/dev/null || bad 'a failure changed the installed version'; }
+release 6.0.0
+echo "$(printf '%064d' 0)  underpeel-6.0.0-$platform.tar.gz" >"$site/download/v6.0.0/checksums.txt"
+if install "$home" UNDERPEEL_VERSION=6.0.0; then bad 'a wrong sum installed'; fi
+says 'is wrong'
+kept
+echo "$(printf '%064d' 0)  underpeel-6.0.0-other.tar.gz" >"$site/download/v6.0.0/checksums.txt"
+refused 'has no checksum' "$work/no-sum" UNDERPEEL_VERSION=6.0.0
+rm "$site/download/v6.0.0/checksums.txt"
+refused 'cannot download' "$work/no-list" UNDERPEEL_VERSION=6.0.0
+release 6.0.1
+head -c 100000 "$package" >"$site/download/v6.0.1/underpeel-6.0.1-$platform.tar.gz"
+if install "$home" UNDERPEEL_VERSION=6.0.1; then bad 'a cut archive installed'; fi
+says 'is wrong'
+kept
+mkdir -p "$work/broken/bin"
+printf '#!/bin/sh\nexit 1\n' >"$work/broken/bin/underpeel"
+chmod 755 "$work/broken/bin/underpeel"
+tar -C "$work/broken" -czf "$work/broken.tar.gz" .
+release 6.0.2 "$work/broken.tar.gz"
+if install "$home" UNDERPEEL_VERSION=6.0.2; then bad 'a package that does not run installed'; fi
+says 'does not run on this computer'
+kept
+[ ! -e "$home/.local/share/underpeel/6.0.2" ] || bad 'the package that does not run stayed'
+refused 'not a version' "$work/bad-version" UNDERPEEL_VERSION=../x
+
+step 'a cut installer runs nothing'
+size=$(wc -c <install.sh)
+for keep in 500 2000 4000 $((size / 2)) $((size - 200)) $((size - 10)); do
+  head -c "$keep" install.sh >"$work/cut.sh"
+  script=$work/cut.sh install "$work/cut" || true
+  [ -z "$(ls -A "$work/cut")" ] || bad "the installer cut at $keep bytes wrote files"
+done
+
+step 'an underpeel of another owner stays'
+mkdir -p "$work/file/.local/bin" "$work/link/.local/bin"
+echo mine >"$work/file/.local/bin/underpeel"
+ln -s ../lib/node_modules/underpeel/dist/cli.js "$work/link/.local/bin/underpeel"
+refused 'did not create' "$work/file"
+[ "$(cat "$work/file/.local/bin/underpeel")" = mine ] || bad 'the file of another owner changed'
+refused 'npm uninstall -g underpeel' "$work/link"
+[ "$(readlink "$work/link/.local/bin/underpeel")" = ../lib/node_modules/underpeel/dist/cli.js ] || bad 'the link of another owner changed'
+
+step 'systems without a package'
+# A program that stands in for one of the system.
+fake() { # folder name body
+  mkdir -p "$1"
+  printf '#!/bin/sh\n%s\n' "$3" >"$1/$2"
+  chmod 755 "$1/$2"
+}
+system() { # folder system processor
+  fake "$1" uname "case \$1 in -m) echo $3 ;; *) echo $2 ;; esac"
+}
+system "$work/i686" Linux i686
+refused 'the i686 processor' "$work/refused-1" PATH="$work/i686:/usr/bin:/bin"
+system "$work/windows" MINGW64_NT-10.0 x86_64
+refused 'inside WSL' "$work/refused-2" PATH="$work/windows:/usr/bin:/bin"
+system "$work/musl" Linux x86_64
+fake "$work/musl" getconf 'exit 1'
+fake "$work/musl" ldd 'echo "musl libc (x86_64)" >&2; exit 1'
+refused 'uses musl' "$work/refused-3" PATH="$work/musl:/usr/bin:/bin"
+# Under Rosetta, the processor is arm64. This release has no such package, and the message shows what was asked.
+system "$work/rosetta" Darwin x86_64
+fake "$work/rosetta" sysctl 'echo 1'
+rm "$site/latest/download/checksums.txt"
+echo "$(printf '%064d' 0)  underpeel-$version-none.tar.gz" >"$site/latest/download/checksums.txt"
+refused 'no checksum for darwin-arm64' "$work/refused-4" PATH="$work/rosetta:/usr/bin:/bin"
+latest "$version"
+
+step 'a private repository, through the GitHub CLI'
+fake "$work/private" curl 'exit 22'
+fake "$work/private" gh "[ \"\$1 \$2\" = 'auth status' ] && exit 0
+tag=latest/download
+case \$3 in v*) tag=download/\$3; shift ;; esac
+while [ \$# -gt 0 ]; do case \$1 in --pattern) name=\$2 ;; --dir) folder=\$2 ;; esac; shift; done
+cp \"$site/\$tag/\$name\" \"\$folder/\""
+install "$work/gh" UNDERPEEL_BASE_URL= PATH="$work/private:/usr/bin:/bin" || bad 'it did not install through gh'
+[ "$(current "$work/gh")" = "$version" ] || bad 'gh installed another version'
+rm "$work/private/gh"
+# A computer with a real `gh` and a login would get the real release here.
+fake "$work/private" gh 'exit 1'
+refused 'or the repository is private' "$work/no-login" UNDERPEEL_BASE_URL= PATH="$work/private:/usr/bin:/bin"
+
+if [ -x /usr/bin/wget ]; then
+  step 'with wget in place of curl'
+  mkdir "$work/tools"
+  for tool in sh uname tar gzip mktemp rm mv ln mkdir readlink sha256sum shasum getconf ldd grep ls cat cut sed head awk wget env dirname; do
+    for folder in /usr/bin /bin; do
+      if [ -x "$folder/$tool" ]; then ln -sf "$folder/$tool" "$work/tools/$tool"; break; fi
+    done
+  done
+  install "$work/wget" PATH="$work/tools" || bad 'it did not install with wget'
+fi
+
+step "ok: $name, $(($(wc -c <"$package") / 1000000)) MB compressed, $(du -sm "$home/.local/share/underpeel/9.9.9" | cut -f 1) MB installed"
