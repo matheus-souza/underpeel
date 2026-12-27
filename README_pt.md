@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-4a1f4f" alt="Node.js 22.18+">
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/leitura-100%25%20local-e63e5c" alt="Leitura local">
-  <img src="https://img.shields.io/badge/status-protótipo-6a4b6e" alt="Protótipo">
+  <img src="https://img.shields.io/badge/status-alpha-6a4b6e" alt="Alpha">
 </p>
 
 <p align="center">
@@ -35,10 +35,10 @@
 No macOS, Linux ou WSL:
 
 ```bash
-gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | sh
 ```
 
-> O repositório é privado por enquanto. Você precisa do Node.js 22.18 ou mais novo e do [GitHub CLI](https://cli.github.com) com acesso a ele (`gh auth login`). O script baixa o código, compila e instala o comando `underpeel`. A instalação é testada no Linux e no macOS, mas ainda não no WSL.
+> Você precisa do Git, do npm e do Node.js 22.18 ou mais novo. O script baixa o código, compila e instala o comando `underpeel`. A instalação é testada no Linux e no macOS, mas ainda não no WSL.
 
 **Meça a primeira tela**
 
@@ -71,6 +71,8 @@ Reproduce the box of each component, by its padding or its size.
 ```
 
 ## Agentes
+
+O underpeel funciona com qualquer agente que executa comandos ou usa MCP. Ele não depende de agente nem de editor, e roda em Linux, macOS e WSL. O `init` e o `doctor` só encurtam a preparação dos agentes abaixo.
 
 Cada agente precisa de três coisas: a skill, a permissão para executar `underpeel` e, só se não executa comandos, o MCP. `underpeel doctor` diz o que falta. Ele só lê, e a saída não tem caminho, nome de projeto nem configuração, então você pode colá-la em qualquer lugar. `--names` acrescenta os nomes dos seus agentes customizados do Kiro.
 
@@ -675,14 +677,14 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - O `review` pode não ver um deslocamento de 1 px, como um gap de 25 onde o design diz 24.
 - O `review` pode não ver uma borda, divisória ou fundo claro. Ele ignora diferença de cor de até 48 níveis em 255, e de até 16 com `--strict`.
 - O `review` não distingue uma janela mais larga de uma densidade maior. Capture na largura do nó.
-- Confirme se a sua empresa e os termos do Figma permitem ler arquivos `.fig` fora do Figma.
+- Confirme se os termos do Figma e o dono do design permitem ler o arquivo `.fig` fora do Figma.
 
 ## Atualizar e desinstalar
 
 O comando de instalação também atualiza. Depois, execute `underpeel init` de novo para atualizar a skill. A desinstalação não remove a skill: apague a pasta `underpeel` dela.
 
 ```bash
-gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | sh
 npm uninstall -g underpeel
 ```
 

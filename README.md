@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-4a1f4f" alt="Node.js 22.18+">
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/reads-100%25%20local-e63e5c" alt="Local reading">
-  <img src="https://img.shields.io/badge/status-prototype-6a4b6e" alt="Prototype">
+  <img src="https://img.shields.io/badge/status-alpha-6a4b6e" alt="Alpha">
 </p>
 
 <p align="center">
@@ -35,10 +35,10 @@
 On macOS, Linux or WSL:
 
 ```bash
-gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | sh
 ```
 
-> The repository is private for now. You need Node.js 22.18 or newer and the [GitHub CLI](https://cli.github.com) with access to it (`gh auth login`). The script downloads the code, builds it and installs the `underpeel` command. The installation is tested on Linux and macOS, but not on WSL yet.
+> You need Git, npm and Node.js 22.18 or newer. The script downloads the code, builds it and installs the `underpeel` command. The installation is tested on Linux and macOS, but not on WSL yet.
 
 **Measure your first screen**
 
@@ -71,6 +71,8 @@ Reproduce the box of each component, by its padding or its size.
 ```
 
 ## Agents
+
+underpeel works with any agent that runs commands or uses MCP. It depends on no agent or editor, and runs on Linux, macOS and WSL. `init` and `doctor` only make the setup shorter for the agents below.
 
 Each agent needs three things: the skill, the permission to run `underpeel`, and, only if it runs no commands, MCP. `underpeel doctor` says what is missing. It only reads, and its output has no path, project name or configuration, so you can paste it anywhere. `--names` adds the names of your Kiro custom agents.
 
@@ -675,14 +677,14 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - `review` can miss a 1 px shift, such as a gap of 25 where the design says 24.
 - `review` can miss a light border, divider or background. It ignores a color difference of up to 48 levels in 255, and up to 16 with `--strict`.
 - `review` cannot tell a wider window from a higher density. Capture at the width of the node.
-- Check that your company and the Figma terms allow you to read `.fig` files outside Figma.
+- Check that the Figma terms and the owner of the design allow you to read the `.fig` file outside Figma.
 
 ## Update and uninstall
 
 The install command also updates. Then run `underpeel init` again, to update the skill. Uninstall does not remove the skill: delete its `underpeel` folder.
 
 ```bash
-gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
+curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | sh
 npm uninstall -g underpeel
 ```
 
