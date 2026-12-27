@@ -62,7 +62,9 @@ async function inPath(path: string): Promise<boolean> {
 async function skillLine(agent: Agent, { home, cwd }: System, wanted: string): Promise<string> {
   const places = [
     ...[AGENTS[agent].global, ...OTHER_SKILLS[agent][0]].map(folder => ({ base: home, folder, shown: `~/${folder}`, global: true })),
-    ...[AGENTS[agent].project, ...OTHER_SKILLS[agent][1]].map(folder => ({ base: cwd, folder, shown: folder, global: false })),
+    // In the home folder, the project folders are the same ones.
+    ...(resolve(cwd) === resolve(home) ? [] : [AGENTS[agent].project, ...OTHER_SKILLS[agent][1]])
+      .map(folder => ({ base: cwd, folder, shown: folder, global: false })),
   ];
   const found: { state: string; shown: string; global: boolean }[] = [];
   for (const { base, folder, shown, global } of places) {
@@ -123,7 +125,8 @@ async function mcpLine({ home, cwd }: System): Promise<{ line: string; configure
     ['kiro', join(home, '.kiro', 'settings', 'mcp.json')], ['kiro', join(cwd, '.kiro', 'settings', 'mcp.json')],
   ];
   const agents = new Set<Agent>();
-  let unread = 0;
+  // One file can serve two agents.
+  const unread = new Set<string>();
   for (const [agent, file] of files) {
     try {
       const content = await read(file);
@@ -133,10 +136,10 @@ async function mcpLine({ home, cwd }: System): Promise<{ line: string; configure
       const lists = [config['mcpServers'], config['servers'], object(object(config['projects'])[resolve(cwd)])['mcpServers']];
       if (lists.some(runsUnderpeel)) agents.add(agent);
     } catch {
-      unread++;
+      unread.add(file);
     }
   }
-  const skipped = unread ? `, ${unread} configuration ${unread === 1 ? 'file' : 'files'} not read` : '';
+  const skipped = unread.size ? `, ${unread.size} configuration ${unread.size === 1 ? 'file' : 'files'} not read` : '';
   const line = agents.size
     ? `ok mcp: a configuration names underpeel for ${NAMES.filter(agent => agents.has(agent)).join(', ')}${skipped}`
     : `ok mcp: no configuration names underpeel (only an agent that runs no commands needs one)${skipped}`;

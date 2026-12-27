@@ -90,6 +90,15 @@ test('doctor counts the agents when all load the skill, and reads only the MCP s
   assert.match((await doctor(system)).text, /names underpeel for claude$/);
 });
 
+test('in the home folder, doctor counts each skill and each broken file once', async () => {
+  const { system, home, put } = setup();
+  await init({ agents: ['claude'] }, home, home);
+  put(home, '.mcp.json', 'broken');
+  const { text } = await doctor({ ...system, cwd: home });
+  assert.match(text, /\nok claude skill: current in ~\/\.claude\n/);
+  assert.match(text, /, 1 configuration file not read$/);
+});
+
 test('doctor fails when something stops the use', async () => {
   const { system, home, put } = setup();
   const old = await doctor({ ...system, node: '22.17.9', wsl: true });
