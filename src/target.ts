@@ -5,7 +5,7 @@ import { findConfig } from './config.ts';
 import { UsageError } from './command.ts';
 import { oneLine } from './text.ts';
 
-const ID = /^I?\d+[:-]\d+(;\d+[:-]\d+)*$/;
+export const ID = /^I?\d+[:-]\d+(;\d+[:-]\d+)*$/;
 /** A node id as underpeel writes it. */
 export const PLAIN_ID = /^I?\d+:\d+(;\d+:\d+)*$/;
 /** A Figma link, also without `https://`. */
@@ -42,13 +42,23 @@ function fileOf({ pathname }: URL): Pick<Link, 'key' | 'branch'> {
 
 const NOT_A_FILE = 'not a link to a Figma file, as figma.com/design/<key>/...';
 
+/** The URL of the link, and the one that names the file: an embed link has the link of the file in `url`. */
+function urlsOf(link: string): { url: URL; shown: URL } {
+  const url = figmaUrl(link);
+  if (!url) throw new Error(`not a Figma link: ${oneLine(link)}`);
+  const inner = /^\/(embed\/?)?$/.test(url.pathname) ? url.searchParams.get('url') : null;
+  return { url, shown: (inner === null ? null : figmaUrl(inner)) ?? url };
+}
+
+/** The link of the file, without its node-id and the rest of the query. */
+export function fileLink(link: string): string {
+  const { shown } = urlsOf(link);
+  return `${shown.origin}${shown.pathname}`;
+}
+
 export function parseLink(link: string): Link {
   const wrong = (why: string): Error => new Error(`${why}: ${oneLine(link)}`);
-  const url = figmaUrl(link);
-  if (!url) throw wrong('not a Figma link');
-  // An embed link has the link of the file in `url`.
-  const inner = /^\/(embed\/?)?$/.test(url.pathname) ? url.searchParams.get('url') : null;
-  const shown = (inner === null ? null : figmaUrl(inner)) ?? url;
+  const { url, shown } = urlsOf(link);
   const { key, branch } = fileOf(shown);
   const given = shown.searchParams.get('node-id') ?? url.searchParams.get('node-id');
   if (given === null) {
@@ -135,6 +145,8 @@ export interface Target {
   rest: string[];
   /** The person gave no file: underpeel.json did, from the link. */
   linked: boolean;
+  /** Then this is the link of the file, without node-id: a suggested command has it in place of the .fig. */
+  link?: string;
 }
 
 /** The .fig that underpeel.json has for the file of `link`. A given file must be that one. */
@@ -183,7 +195,11 @@ export async function target(positionals: string[], options: Options = {}): Prom
   }
   const given = linkFirst ? undefined : first;
   if (given !== undefined && await isFolder(given)) throw new Error(`${oneLine(given)} is a folder: give the .fig`);
-  const after = linkFirst ? positionals : positionals.slice(1);
+  // A first link is only the file when the nodes come after it: it has no node-id, or the command takes one node.
+  const second = positionals[1]?.trim();
+  const fileOnly = linkFirst && nodes !== 0 && second !== undefined && isLink(first.trim())
+    && (parseLink(first.trim()).node === undefined || (nodes === 1 && (ID.test(second) || isFigmaLink(second))));
+  const after = linkFirst && !fileOnly ? positionals : positionals.slice(1);
   const count = nodes === 'all' ? after.length : nodes;
   const links: (Link & { text: string })[] = [];
   const read = (text: string): Link => {
@@ -192,7 +208,7 @@ export async function target(positionals: string[], options: Options = {}): Prom
     return link;
   };
   // A command without a node takes the link only as the name of the file.
-  if (nodes === 0 && linkFirst) read(first.trim());
+  if ((nodes === 0 && linkFirst) || fileOnly) read(first.trim());
   const asked = after.slice(0, count).flatMap(argument => {
     const one = nodeOf(argument, labels === true);
     const text = one.node.trim();
@@ -209,7 +225,10 @@ export async function target(positionals: string[], options: Options = {}): Prom
     throw new Error('one call takes links of one Figma file: run one call for each');
   }
   const unknown = links.find(one => one.key === undefined);
-  if (!unknown) return { file: await mapped(link as Link & { key: string }, given, config), asked, rest, linked: given === undefined };
+  if (!unknown) {
+    const file = await mapped(link as Link & { key: string }, given, config);
+    return { file, asked, rest, linked: given === undefined, ...(given === undefined && { link: fileLink(link.text) }) };
+  }
   // A form of link that underpeel does not know: it cannot be checked against "files".
   const loaded = await withFiles(config);
   if (loaded?.config.files) {

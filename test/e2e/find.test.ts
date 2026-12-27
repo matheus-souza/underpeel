@@ -32,7 +32,7 @@ test('finds nodes by name, 10 by default, and says how to see more', async t => 
   const lines = await search(t, SAMPLE, 'Footer');
   if (!lines) return;
   assert.equal(lines.length, 11, lines.join('\n'));
-  assert.equal(lines[0], '175:4454 INSTANCE Footer (Examples > "" > Examples / Home Page > Platform=Desktop)');
+  assert.equal(lines[0], '175:4454 INSTANCE Footer (Examples > "" > Examples / Home Page > Platform=Desktop) in 175:4613');
   assert.equal(lines.at(-1), 'more results: use --limit 40');
 });
 
@@ -47,7 +47,7 @@ test('--json returns the results and whether there are more', async t => {
   if (!lines) return;
   const reply = JSON.parse(lines.join('\n'));
   assert.deepEqual(reply, {
-    results: [{ id: '175:4454', type: 'INSTANCE', name: 'Footer', path: ['Examples', '', 'Examples / Home Page', 'Platform=Desktop'] }],
+    results: [{ id: '175:4454', type: 'INSTANCE', name: 'Footer', path: ['Examples', '', 'Examples / Home Page', 'Platform=Desktop'], screen: '175:4613' }],
     more: true,
     excluded: 1,
     complete: true,
@@ -58,7 +58,8 @@ test('--type component shows the variant set before the instances', async t => {
   const lines = await search(t, SAMPLE, 'Button', '--type', 'component');
   if (!lines) return;
   assert.equal(lines[0], '4185:3778 COMPONENT_SET Button (Buttons > "")');
-  const types = lines.slice(0, -1).map(line => line.split(' ')[1]);
+  // A line of a screen is not a result.
+  const types = lines.slice(0, -1).filter(line => !line.startsWith('in ')).map(line => line.trim().split(' ')[1]);
   assert.ok(types.every(type => ['COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(type!)), types.join());
   assert.equal(lines.at(-1), 'more results: use --limit 40');
 });
