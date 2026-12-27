@@ -43,16 +43,17 @@ fetch() { # tag name
   status=0 http=''
   if has curl; then
     http=$(curl -fsSL -o "$work/$2" -w '%{http_code}' "$url") || status=$?
-    write_error=23 http_error=22
+    write_error=23
   else
     wget -q -O "$work/$2" "$url" || status=$?
-    write_error=3 http_error=8
+    write_error=3
   fi
   [ "$status" != 0 ] || return 0
   [ "$status" != "$write_error" ] ||
     fail "cannot write the download in $work. Free disk space, or set TMPDIR to a folder with space, and run this again."
+  # curl gives the HTTP code. Its exit status for a 404 is 22 or, on macOS over HTTP/2, 56. wget gives only 8.
   case $status:$http in
-    "$http_error": | "$http_error":40[134]) ;;
+    *:40[134] | 8:) ;;
     *) fail "cannot download $url (error $status${http:+, HTTP $http}).
 Check your network and your proxy (HTTPS_PROXY), and run this again." ;;
   esac
@@ -87,6 +88,12 @@ clean() {
   [ -z "$locked" ] || rm -rf "$lock"
 }
 
+# The temporary folders of this installer end in the number of a process.
+ours() {
+  case ${1##*.} in '' | *[!0-9]*) return 1 ;; esac
+  [ -d "$1" ] && [ ! -h "$1" ]
+}
+
 busy() {
   fail "another installation runs (process ${1:-unknown}). Wait for it, and run this again.
 If no installation runs, remove $lock and run this again."
@@ -94,8 +101,9 @@ If no installation runs, remove $lock and run this again."
 
 # One installation at a time. The lock has the number of its process: a dead process does not keep it.
 take_lock() {
-  mkdir -p "$share"
+  mkdir -p "$share" 2>/dev/null && [ -w "$share" ] || fail "cannot write $share. Check its permissions, and run this again."
   if ! mkdir "$lock" 2>/dev/null; then
+    [ -d "$lock" ] || fail "cannot write $lock. Check the permissions and the free disk space, and run this again."
     owner=$(cat "$lock/pid" 2>/dev/null || true)
     # The number is written right after the folder.
     [ -n "$owner" ] || { sleep 1; owner=$(cat "$lock/pid" 2>/dev/null || true); }
@@ -132,7 +140,9 @@ main() {
   trap 'exit 1' HUP INT TERM
   take_lock
   # Extractions that a dead run left. With the lock, no other run uses them.
-  rm -rf "$share"/.new.* "$share"/.lock.dead.*
+  for left in "$share"/.new.* "$share"/.lock.dead.*; do
+    if ours "$left" && { [ -f "$left/$marker" ] || [ -f "$left/pid" ]; }; then rm -rf "$left"; fi
+  done
   for left in "$link".new.*; do
     [ ! -h "$left" ] || case $(readlink "$left") in "$share"/*) rm -f "$left" ;; esac
   done
@@ -184,10 +194,10 @@ If npm created it: npm uninstall -g underpeel" ;;
   staging=$share/.new.$$
   rm -rf "$staging"
   mkdir "$staging"
+  : >"$staging/$marker"
   tar -xzof "$work/$archive" -C "$staging" || fail "cannot extract $archive. Check the free disk space."
   "$staging/bin/underpeel" --help </dev/null >/dev/null ||
     fail "the package does not run on this computer (Linux needs glibc 2.28 or newer). Nothing was changed."
-  : >"$staging/$marker"
 
   # The same version again: the old folder leaves only when the new one is ready.
   old=$share/.old.$$
@@ -200,7 +210,9 @@ If npm created it: npm uninstall -g underpeel" ;;
   mv -f "$link.new.$$" "$link"
 
   # The folder of this run, and those that dead runs left.
-  rm -rf "$share"/.old.*
+  for left in "$share"/.old.*; do
+    if ours "$left" && [ -f "$left/$marker" ]; then rm -rf "$left"; fi
+  done
 
   # Keeps this version and the one before it. Only folders that this installer marked are removed.
   if [ -n "$previous" ] && [ "$previous" != "$version" ]; then

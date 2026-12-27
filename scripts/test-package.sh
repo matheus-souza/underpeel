@@ -246,12 +246,22 @@ rm "$work/private/gh"
 fake "$work/private" gh 'exit 1'
 refused 'or the repository is private' "$work/no-login" UNDERPEEL_BASE_URL= PATH="$work/private:/usr/bin:/bin"
 
+# The curl of macOS exits with 56 for a 404 over HTTP/2.
+fake "$work/private" curl 'printf 404; exit 56'
+refused 'or the repository is private' "$work/no-login" UNDERPEEL_BASE_URL= PATH="$work/private:/usr/bin:/bin"
+
 step 'a failed write and a failed network are not a missing release'
 fake "$work/full" curl 'exit 23'
 refused 'cannot write the download' "$work/failed-write" PATH="$work/full:/usr/bin:/bin"
 fake "$work/network" curl 'printf 000; exit 6'
 refused 'Check your network' "$work/failed-network" PATH="$work/network:/usr/bin:/bin"
 if grep -qF 'private' "$work/output"; then bad 'a network failure speaks of a private repository'; fi
+if [ "$(id -u)" != 0 ]; then
+  mkdir -p "$work/read-only/.local/share/underpeel"
+  chmod 555 "$work/read-only/.local/share/underpeel"
+  refused 'Check its permissions' "$work/read-only"
+  chmod 755 "$work/read-only/.local/share/underpeel"
+fi
 
 step 'an interrupted installation, and two at the same time'
 home=$work/interrupted
@@ -272,6 +282,12 @@ interrupting KILL
 [ -d "$share/.lock" ] && ls -d "$share"/.old.* "$share"/.new.* >/dev/null || bad 'the killed run left nothing to test'
 install "$home" UNDERPEEL_VERSION=9.9.8 || bad 'the installation after a killed one failed'
 [ "$(ls -A "$share")" = 9.9.8 ] || bad 'the files of a dead run stayed'
+# Folders with such names that this installer did not create.
+mkdir "$share/.new.notes" "$share/.old.photos" "$share/.new.2024" "$share/.old.2024"
+install "$home" UNDERPEEL_VERSION=9.9.8 || bad 'the installation beside other folders failed'
+[ -d "$share/.new.notes" ] && [ -d "$share/.old.photos" ] && [ -d "$share/.new.2024" ] && [ -d "$share/.old.2024" ] ||
+  bad 'it removed a folder that it did not create'
+rmdir "$share/.new.notes" "$share/.old.photos" "$share/.new.2024" "$share/.old.2024"
 # The lock of a process that runs: this one.
 mkdir "$share/.lock"
 echo $$ >"$share/.lock/pid"
