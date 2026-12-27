@@ -40,8 +40,6 @@ curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/instal
 
 The first command installs underpeel. The second one prepares your agents.
 
-> There is no release yet, so the first command fails. Until version 0.1.0, install [from the code](#other-ways-to-install).
-
 The installer downloads the package of your system from a release and checks its SHA-256. The package has underpeel, its engine and its own Node.js, about 170 MB on disk. It goes to `~/.local/share/underpeel/<version>`, and the command is `~/.local/bin/underpeel`. The installer does not use `sudo` and does not change the files of your shell. When `~/.local/bin` is not in your `PATH`, it shows the line to add.
 
 The packages are for x64 and arm64. Linux needs glibc 2.28 or newer, so Alpine does not work. CI tests the installation on Linux and macOS, but not on WSL yet.
@@ -74,7 +72,7 @@ Reproduce the box of each component, by its padding or its size.
 
 ### Other ways to install
 
-**With npm**, if you have Node.js 22.18 or newer. The package is **not published yet**:
+**With npm**, if you have Node.js 22.18 or newer:
 
 ```bash
 npm install -g underpeel
