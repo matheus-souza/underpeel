@@ -160,6 +160,31 @@ install "$home" || bad 'the latest version did not install'
 [ "$(ls -A "$home/.local/share/underpeel" | wc -l)" -eq 3 ] || bad 'a temporary folder stayed'
 latest "$version"
 
+step 'update: the version of the release, and the skill of an agent that has it'
+updated() { # [argument or VAR=value]...
+  env -i HOME="$home" PATH=/usr/bin:/bin UNDERPEEL_BASE_URL="$url" "$@" >"$work/output" 2>&1
+}
+latest 9.9.8
+updated "$command" update || bad 'update failed with the same version'
+says 'underpeel: 9.9.8 is installed already'
+if grep -qF downloading "$work/output"; then bad 'it downloaded the version that is installed'; fi
+latest 9.9.9
+updated "$command" update --check || bad 'update --check failed'
+says '9.9.9 is available, and 9.9.8 is installed'
+[ "$(current "$home")" = 9.9.8 ] || bad '--check changed the version'
+skill=$home/.claude/skills/underpeel/SKILL.md
+# An intact skill of another version: the mark is the sum of the text before it.
+printf 'old\n' >"$work/old"
+printf 'old\n<!-- underpeel:sha256=%s -->\n' "$(sum_of "$work/old")" >"$skill"
+updated "$command" update || bad 'update failed'
+says 'underpeel: 9.9.8 -> 9.9.9'
+says "updated $skill"
+[ "$(current "$home")" = 9.9.9 ] || bad 'update did not change the version'
+grep -q '^name: underpeel$' "$skill" || bad 'update did not change the skill'
+updated UNDERPEEL_VERSION=9.9.8 "$command" update || bad 'the return to the version before failed'
+[ "$(current "$home")" = 9.9.8 ] || bad 'update did not return to the version before'
+latest "$version"
+
 step 'a wrong, absent or cut download changes nothing'
 # The link of a home with a version stays where it was.
 kept() { [ "$(current "$home")" = 9.9.8 ] && "$command" --help >/dev/null || bad 'a failure changed the installed version'; }

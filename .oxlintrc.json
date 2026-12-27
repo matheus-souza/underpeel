@@ -17,7 +17,7 @@
         ] }]
       }
     },
-    { "files": ["src/engine.ts"], "rules": { "no-restricted-imports": "off" } },
+    { "files": ["src/engine.ts", "src/commands/update.ts"], "rules": { "no-restricted-imports": "off" } },
     {
       "files": ["src/node.ts", "src/measure.ts", "src/format.ts", "src/audit.ts", "src/text.ts", "src/props.ts", "src/screens.ts", "src/match.ts", "src/compare.ts"],
       "rules": {

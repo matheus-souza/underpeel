@@ -338,6 +338,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home. Lista os agentes customizados do Kiro sem ela |
 | `underpeel init --kiro-agent <nome>` | Acrescenta a skill a um agente customizado do Kiro. Veja [Agentes](#agentes) |
 | `underpeel doctor` | Diz o que falta para os seus agentes. Só lê |
+| `underpeel update` | Instala a versão mais recente e atualiza a skill. `--check` só diz se há uma |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`. Com `files` no `underpeel.json`, só o link substitui `<file.fig> <node>`: veja [O link basta](#o-link-basta).
 
@@ -754,13 +755,27 @@ Um erro diz primeiro a causa, e depois o que fazer. As mensagens saem em inglês
 
 ## Atualizar e desinstalar
 
-Para atualizar, execute o comando de instalação de novo. Depois, execute `underpeel init -g` de novo, para atualizar a skill. O instalador mantém a versão anterior à nova e remove as mais antigas.
+```bash
+underpeel update --check   # says if there is a new version
+underpeel update           # installs it
+underpeel --version        # the version that is installed
+```
 
-Para instalar uma versão:
+O `update` usa o caminho da sua instalação: o instalador ou o npm. Ele também atualiza a skill na sua pasta pessoal, para cada agente que já a tem. Um arquivo de skill que você mudou fica como está. O underpeel nunca se atualiza sozinho.
+
+Depois de atualizar:
+
+1. Reinicie o seu agente, se ele usa o underpeel por MCP. Um servidor aberto continua na versão anterior.
+2. Em cada projeto que tem a própria skill, execute `underpeel init`.
+3. Execute `underpeel doctor` para conferir a instalação.
+
+Para voltar, ou para instalar uma versão:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | UNDERPEEL_VERSION=0.1.0 sh
+UNDERPEEL_VERSION=0.1.0 underpeel update
 ```
+
+O instalador mantém a versão anterior à nova e remove as mais antigas. Se o `update` falhar, execute o [comando de instalação](#instalação) de novo. Para uma cópia do código, execute `git pull` e depois os [passos dessa instalação](#outras-formas-de-instalar) a partir de `npm ci`.
 
 Para desinstalar:
 
