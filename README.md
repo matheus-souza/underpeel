@@ -185,7 +185,7 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 
 ```console
 $ underpeel props design.fig 315:30280
-315:30280: 3 layers; spaces: underpeel measure design.fig 315:30280 --all
+315:30280: 3 lines; spaces: underpeel measure design.fig 315:30280 --all
 315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), effect style "Drop Shadow/400"
   315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
   315:31960 INSTANCE "Dialog" w 375, h 812, texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
