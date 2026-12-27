@@ -189,8 +189,8 @@ $ underpeel screens design.fig 227:17739
 227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
 same structure (guess), base 227:18235 (top left):
   227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
-  321:9427 text "🍪 We use cookies!" 768x480, 109 of 117 parts equal, no Auto Layout
-  321:9718 text "🍪 We use cookies!" 375x812, other width, 109 of 117 parts equal, no Auto Layout
+  321:9427 text "🍪 We use cookies!" 768x480, 1 of 2 parts equal, no Auto Layout
+  321:9718 text "🍪 We use cookies!" 375x812, other width, 1 of 2 parts equal, no Auto Layout
 no group:
   315:30280 text "Title" 375x812, 1 annotation, no Auto Layout
 components used:
@@ -208,14 +208,16 @@ underpeel screens design.fig "Success=<section link>"
 underpeel screens design.fig "Success=<screen link>" "Header variations=<section link>"
 ```
 
-- Um nó é uma section, uma página, um quadro, um grupo, um componente ou um conjunto, como id ou link do Figma. `"Nome=<node>"` dá a ele o seu nome, que substitui o nome do arquivo.
-- Uma linha por tela: id, nome, tamanho, `ready for dev` e a quantidade de anotações. O `props` mostra as anotações inteiras. Uma tela sem nome, ou com nome como `Frame 123`, mostra o primeiro texto visível. Quando várias telas têm esse texto, ela mostra o primeiro texto que só ela tem no grupo.
-- `variants of one set` é o que o arquivo diz. `same structure` e `same name base` são hipóteses, e a linha diz a evidência: `23 of 25 parts equal`. Uma parte é um componente, um texto ou uma imagem, e cada repetição conta. Uma variação que acrescenta ou tira uma camada continua no grupo.
-- `same structure` exige 75% de partes iguais, com pesos. `same name base` exige nomes iguais até a última `/` e 50%, porque um nome com `/` pode ser uma pasta. Um cabeçalho ou rodapé que a maioria das telas tem pesa um décimo: é uma instância na borda de cima ou de baixo, com menos da metade da altura da tela.
-- A hipótese perde uma variação que muda a maior parte da tela, como um estado vazio, e muitas vezes os layouts mobile e desktop de uma tela. Ela pode juntar telas do mesmo modelo que diferem em pouco.
+- Um nó é uma section, uma página, um quadro, um grupo, um componente ou um conjunto, como id ou link do Figma, também sem `https://`. `"Nome=<node>"` dá a ele o seu nome, que substitui o nome do arquivo.
+- Um quadro ou grupo que só põe telas lado a lado é lido como uma section. Ele não tem Auto Layout, há espaço entre as telas e, além delas, só textos e setas. Na dúvida, continua uma tela, com `holds 2 possible screens: <ids>`.
+- Uma linha por tela: id, nome, tamanho, `ready for dev` e a quantidade de anotações. O `props` mostra as anotações inteiras. Uma tela sem nome mostra o primeiro texto visível, ou o primeiro que só ela tem no grupo. `Frame 123` e `iPhone 14 - 1` contam como sem nome.
+- `variants of one set` é o que o arquivo diz das variantes de um conjunto. `same structure` e `same name base` são hipóteses, e a linha diz a evidência: `5 of 7 parts equal`. Uma parte é um componente com tudo o que há dentro, um texto ou uma imagem.
+- `same structure` exige 65% das partes, ou uma tela com todas as partes da outra e duas que não são de cabeçalho ou rodapé. O mesmo componente com outro conteúdo conta metade ou mais. `same name base` exige nomes iguais até a última `/` e 50%, porque um nome com `/` pode ser uma pasta. Um cabeçalho ou rodapé que a maioria das telas tem pesa um décimo.
+- Uma cópia sem nome fica junto da original.
+- A hipótese perde um estado que muda a maior parte da tela, como uma lista vazia ou um carregamento. Ela pode juntar telas do mesmo modelo que diferem em pouco, como login e cadastro com os mesmos campos.
 - `other width` marca uma tela com largura diferente da base. Não é um estado.
-- A base é o primeiro nó que você passou, ou o que está no canto superior esquerdo.
-- Avisos: `no Auto Layout`, `is a group`, `pasted image: nothing to measure` e `same as <id>`.
+- A base é o primeiro nó que você passou, mesmo quando você passa a section dele também, ou o que está no canto superior esquerdo.
+- Avisos: `no Auto Layout`, `is a group`, `pasted image: nothing to measure`, `same as <id>`, `holds N possible screens` e `hidden layer`, para um nó oculto que você passa.
 - `parts:` tem cada quadro, componente, instância ou grupo com menos de 320 px de largura e um texto ou componente dentro, e as variantes estreitas de um conjunto. Tem as mesmas colunas e os mesmos grupos das telas. Uma section com as variações de um cabeçalho dá partes. Um nó que você passa sozinho é sempre uma tela.
 - `other` tem notas, setas, adesivos e camadas soltas, com o texto. Camadas ocultas entram só na contagem.
 - O fim lista cada componente uma vez, com a quantidade e as variantes. O `--json` tem os mesmos dados.

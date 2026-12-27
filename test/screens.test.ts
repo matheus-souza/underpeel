@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { labelled, screensCommand } from '../src/commands/screens.ts';
 import type { DesignNode } from '../src/node.ts';
+import { FAR, SMALL, STATES, type SmallName } from './small-screens.ts';
 import { respond } from '../src/reply.ts';
 import { formatScreens, screens } from '../src/screens.ts';
 
@@ -75,14 +76,11 @@ test('variants of one set are a fact, and another width is not a state', () => {
   assert.doesNotMatch(output, /guess/);
 });
 
-test('instances of one set are variants too', () => {
-  const state = (value: string, x: number) => instance('Screen', {
-    variantOf: '9:9', absoluteBoundingBox: { x, y: 0, width: 375, height: 800 },
-    componentProperties: { State: { type: 'VARIANT', value } },
-  });
-  const root = section('S', [state('Default', 0), state('Error', 400)]);
-  assert.match(textOf(root), /^variants of one set "Screen", base/m);
-  assert.match(textOf(root), /^ {2}"Screen" ×2 \[State=Default\|Error\]$/m);
+test('instances of one set are not variants: the file only says that they use one component', () => {
+  const note = (body: string, x: number) => instance('Note', {
+    variantOf: '9:9', absoluteBoundingBox: { x, y: 0, width: 375, height: 800 }, children: [text(body), text(`${body} more`)],
+  } as Partial<DesignNode>);
+  assert.deepEqual(answer(section('S', [note('Buttons', 0), note('Inputs', 400)])).groups, []);
 });
 
 test('the same name base is a guess, and so is the same structure', () => {
@@ -203,7 +201,7 @@ test('a variation that adds or removes a layer is in the group, with the evidenc
   const output = textOf(section('S', [
     page(0, photo(), ...success()), page(400, ...success()), page(800, ...success(), photo(), text('Payment failed')),
   ]));
-  assert.match(output, /^same structure \(guess\), base (\S+) \(top left\):\n {2}\1 .*\n {2}\S+ .*, 23 of 24 parts equal.*\n {2}\S+ .*, 24 of 25 parts equal/m);
+  assert.match(output, /^same structure \(guess\), base (\S+) \(top left\):\n {2}\1 .*\n {2}\S+ .*, 6 of 7 parts equal.*\n {2}\S+ .*, 7 of 8 parts equal/m);
 });
 
 test('a header and a footer that most screens have do not join different screens', () => {
@@ -240,4 +238,116 @@ test('a first text that repeats gives way to a text of this screen alone', () =>
     screen(0, 375, 'Upgrade?'), screen(400, 375, 'Cookies'), screen(800, 768, 'Cookies'), screen(1600, 375),
   ]));
   assert.deepEqual(result.screens.map(s => s.text), ['Upgrade?', 'Cookies', 'Cookies', 'Keywords']);
+});
+
+const phone = (x: number, name = 'Login', over: Partial<DesignNode> = {}) =>
+  frame(name, [x, 0, 375, 812], [text(`${name} ${x}`)], over);
+const board = (type: string, ...children: DesignNode[]) => node(type, 'Flow', [0, 0, 2000, 900], { children });
+
+test('a frame or a group that only holds screens is read as a section, also when the person gives it', () => {
+  for (const type of ['FRAME', 'GROUP']) {
+    const holder = board(type, phone(0), phone(500), text('a note'), node('LINE', 'arrow', [380, 400, 100, 2]));
+    for (const root of [section('S', [holder]), holder]) {
+      const result = answer(root);
+      assert.deepEqual([result.screens.length, result.other.length], [2, 2], type);
+    }
+  }
+});
+
+test('in doubt, one screen with a warning', () => {
+  const panel = (x: number, width: number) => frame('Panel', [x, 0, width, 800], [text('p')], { fills: [{ type: 'SOLID' }] });
+  const desktop = (over: Partial<DesignNode>, ...children: DesignNode[]) => node('FRAME', 'Home', [0, 0, 1280, 800], { children, ...over });
+  const doubts = [
+    desktop({}, panel(0, 640), panel(640, 640)),
+    desktop({}, panel(0, 600), panel(680, 600)),
+    desktop({ layoutMode: 'HORIZONTAL' }, panel(0, 400), panel(500, 400)),
+    board('FRAME', phone(0), phone(375)),
+    board('FRAME', phone(0), phone(500), instance('Sidebar')),
+    board('FRAME', phone(0, ''), phone(500, '')),
+  ];
+  for (const [i, root] of doubts.entries()) {
+    const { screens: found } = answer(root);
+    assert.equal(found.length, 1, `${i}`);
+    assert.match(found[0]!.warnings.join(), /holds 2 possible screens: \S+ \S+/, `${i}`);
+  }
+  const overlap = answer(board('FRAME', phone(0), phone(100))).screens[0]!;
+  const column = answer(desktop({ layoutMode: 'VERTICAL' }, panel(0, 400), panel(500, 400))).screens[0]!;
+  for (const screen of [overlap, column]) assert.doesNotMatch(screen.warnings.join(), /holds/);
+});
+
+test('small screens: the states of one screen are a group, and other screens are not in it', () => {
+  const names = Object.keys(SMALL) as SmallName[];
+  const nameOf = new Map(names.map(name => [SMALL[name].id, name]));
+  const together = (result: ReturnType<typeof screens>) => result.groups.map(g => g.screens.map(id => nameOf.get(id)!).sort())
+    .sort((a, b) => a[0]!.localeCompare(b[0]!));
+  const all = screens(names.map(name => ({ document: SMALL[name] })));
+  assert.deepEqual(together(all), STATES.map(s => [...s].sort()).sort((a, b) => a[0]!.localeCompare(b[0]!)));
+  assert.ok(FAR.length);
+  // Success and failure, and sign in and sign up, share the top and are not one screen.
+  for (const pair of [['success', 'failure'], ['login', 'signup']] as const) {
+    assert.deepEqual(screens(pair.map(name => ({ document: SMALL[name] }))).groups, [], pair.join());
+  }
+});
+
+test('a component is one part, and a screen with all the parts of another is in its group', () => {
+  const card = (...texts: string[]) => instance('Card', { children: texts.map(t => text(t)), absoluteBoundingBox: { x: 0, y: 300, width: 100, height: 40 } });
+  const screen = (x: number, ...children: DesignNode[]) => frame('', [x, 0, 375, 812], children);
+  const extra = Array.from({ length: 6 }, (_, i) => text(`row ${i}`));
+  const result = answer(section('S', [screen(0, card('a', 'b', 'c'), text('t')), screen(400, card('a', 'b', 'c'), text('t'), ...extra)]));
+  assert.deepEqual(result.screens[1]!.equal, [2, 8]);
+});
+
+test('parts are equal only when they are: another image, another component without a key, a bar that moved', () => {
+  const picture = (imageRef: string) => node('RECTANGLE', '', [0, 100, 300, 200], { fills: [{ type: 'IMAGE', imageRef }] });
+  const screen = (x: number, ...children: DesignNode[]) => frame('', [x, 0, 375, 812], children);
+  const four = () => ['a', 'b', 'c', 'd'].map(t => text(t));
+  const image = answer(section('S', [screen(0, ...four(), picture('one')), screen(400, ...four(), picture('two'))]));
+  assert.deepEqual(image.screens[1]!.equal, [4, 6]);
+  const loose = (component: string) => instance(component, { componentKey: undefined });
+  const unkeyed = answer(section('S', [screen(0, ...four(), loose('One')), screen(400, ...four(), loose('Two'))]));
+  assert.deepEqual(unkeyed.screens[1]!.equal, [4, 6]);
+  const at = (x: number, y: number) => instance('Header', { absoluteBoundingBox: { x, y, width: 375, height: 60 } });
+  const moved = answer(section('S', [
+    screen(0, at(0, 0), text('a'), text('b')), screen(400, at(400, 0), text('a'), text('b')), screen(800, text('banner'), at(800, 40), text('a'), text('b')),
+  ]));
+  assert.deepEqual(moved.screens[2]!.equal, [3, 4]);
+});
+
+test('a hidden node counts once, and alone it says that it is hidden', () => {
+  const old = phone(0, 'Old', { visible: false });
+  const root = section('S', [old, phone(400)]);
+  const both = screens([{ document: root }, { document: old }]);
+  assert.deepEqual([both.screens.length, both.hidden], [2, 0]);
+  assert.match(answer(old).screens[0]!.warnings.join(), /hidden layer/);
+});
+
+test('with a section and a node of it, the given node is the base', () => {
+  const first = phone(0, 'Flow/A', { children: [text('a'), text('b')] });
+  const second = phone(400, 'Flow/B', { children: [text('a'), text('b')] });
+  const [group] = screens([{ document: section('S', [first, second]) }, { document: second }]).groups;
+  assert.deepEqual([group!.base, group!.why, group!.screens], [second.id, 'given first', [second.id, first.id]]);
+});
+
+test('the name that a new device frame gets is no name', () => {
+  const names = ['iPhone 14 - 1', 'iPhone 13 & 14 - 2', 'Android Compact - 2', 'Desktop - 1', 'MacBook Pro 14" - 3', 'iPad mini - 8.3" - 1'];
+  const result = answer(section('S', names.map((name, i) => frame(name, [i * 400, 0, 375, 812], [text(`first ${i}`)]))));
+  assert.deepEqual(result.screens.map(s => s.name ?? s.text), names.map((_, i) => `first ${i}`));
+  assert.equal(answer(section('S', [frame('Desktop - Login', [0, 0, 1280, 800], [])])).screens[0]!.name, 'Desktop - Login');
+});
+
+test('spaces around the =, a link without https and a link with a fragment work', () => {
+  const link = 'https://www.figma.com/design/k/N?node-id=1-2';
+  assert.deepEqual(labelled('With photo = 1:2'), { node: '1:2', label: 'With photo' });
+  assert.deepEqual(labelled(`With photo = ${link} `), { node: link, label: 'With photo' });
+  assert.deepEqual(labelled('figma.com/design/k/N?node-id=1-2'), { node: 'https://figma.com/design/k/N?node-id=1-2' });
+  assert.deepEqual(labelled(`A=www.figma.com/design/k/N?node-id=1-2`), { node: link, label: 'A' });
+  assert.deepEqual(labelled(`${link}#section`), { node: link });
+});
+
+test('a copy without a name is in the group of its original', () => {
+  const screen = (name: string, x: number, ...texts: string[]) => frame(name, [x, 0, 375, 812], texts.map(t => text(t, { absoluteBoundingBox: { x: x + 8, y: 8, width: 80, height: 20 } })));
+  const named = answer(section('S', [screen('Login', 0, 'a', 'b'), screen('Login/Error', 400, 'a', 'b', 'c'), screen('', 800, 'a', 'b')]));
+  assert.deepEqual(named.groups.map(g => g.screens.length), [3]);
+  const single = answer(section('S', [screen('Splash', 0, 'x'), screen('', 400, 'x')]));
+  assert.deepEqual(single.groups.map(g => [g.reason, g.guess, g.screens.length]), [['same structure', true, 2]]);
 });

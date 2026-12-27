@@ -25,7 +25,7 @@ const leaves = (node: DesignNode): DesignNode[] =>
 /** Without names, sections, sets, Auto Layout and links to components, and with each screen as a group. */
 function mess(root: DesignNode): DesignNode {
   const strip = (node: DesignNode): DesignNode => {
-    const { layoutMode: _, component: __, componentKey: ___, variantOf: ____, componentProperties: _____, children, ...rest } = node;
+    const { layoutMode: _, component: __, componentKey: ___, componentProperties: ____, children, ...rest } = node;
     return { ...rest, name: '', type: node.type === 'INSTANCE' ? 'FRAME' : node.type, ...(children ? { children: children.map(strip) } : {}) };
   };
   return { ...root, name: '', children: leaves(root).map(screen => ({ ...strip(screen), type: 'GROUP' })) };
@@ -81,6 +81,13 @@ test('each set of examples is one group of variants, and the mobile one is anoth
   assert.equal(answer.groups.length, 11);
   assert.ok(answer.groups.every(g => g.reason === 'variants of one set' && !g.guess && g.screens.length === 2));
   assert.equal(answer.screens.filter(s => s.otherWidth).length, 11);
+});
+
+test('instances of one component set are not called variants', async () => {
+  // Notes of one set, each with other content, on a page of the file.
+  const [page] = await readNodes(SDS, ['83:32628']) as [DesignNode];
+  const { groups } = screens([{ document: page }]);
+  assert.ok(groups.every(g => g.reason !== 'variants of one set'), JSON.stringify(groups));
 });
 
 test('a link and a label reach the command, and the answers fit the limit', async t => {

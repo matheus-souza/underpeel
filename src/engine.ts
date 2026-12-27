@@ -108,7 +108,6 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
   if (component) {
     node.component = componentSets[component.componentSetId ?? '']?.name ?? component.name;
     node.componentKey = component.componentSetId ?? node.componentId!;
-    if (component.componentSetId) node.variantOf = component.componentSetId;
   } else if (node.type === 'INSTANCE') node.component = null;
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }

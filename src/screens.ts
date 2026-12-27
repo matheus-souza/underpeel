@@ -66,14 +66,14 @@ export interface Screens {
 const MIN_WIDTH = 320;
 
 /**
- * The share of equal parts that makes two screens `same structure`. Measured on pairs from Simple Design System and
- * Material 3: a screen with one layer taken out, added or changed stays above 0.8 in 95% of the pairs. Different
- * screens of one file, of one template too, stay under 0.63.
+ * The share of equal parts that makes two screens `same structure`. Measured on large pairs, from Simple Design System
+ * and Material 3, and on phone screens of 5 to 10 elements (`test/small-screens.ts`). Different screens stay at 0.52 or
+ * less. A screen with one layer or one state changed stays at 0.63 or more, and above 0.8 in 95% of the large pairs.
  */
-const SAME_STRUCTURE = 0.75;
+const SAME_STRUCTURE = 0.65;
 /**
  * The same share for two screens with one name base, where the name is evidence too. Different screens of one folder
- * of Material 3, as `Examples/Home-Mobile` and `Examples/Library-Mobile`, stay under 0.39.
+ * of Material 3, as `Examples/Home-Mobile` and `Examples/Library-Mobile`, stay at 0.26 or less.
  */
 const SAME_NAME = 0.5;
 /** The weight of a part of a header or a footer that most screens have. It says little about which screen it is. */
@@ -83,8 +83,13 @@ const BAR_WEIGHT = 0.1;
 const HOLDERS = new Set(['DOCUMENT', 'CANVAS', 'SECTION', 'COMPONENT_SET']);
 /** A name that Figma gives by itself. */
 const GENERIC = /^(frame|group|rectangle|component|instance|section)( \d+)?$/i;
+/** The name of a new frame of a device, such as `iPhone 14 - 1`, `Android Compact - 2` or `Desktop - 1`. */
+const DEVICE = /^(iphone|ipad|android|desktop|macbook|surface|apple watch|tv)( [\w.&+"]+)*( - [\d.]+")? - \d+$/i;
 
-const meaningful = (name: string): string | undefined => name.trim() && !GENERIC.test(name.trim()) ? name.trim() : undefined;
+const meaningful = (name: string): string | undefined => {
+  const own = name.trim();
+  return own && !GENERIC.test(own) && !DEVICE.test(own) ? own : undefined;
+};
 const visible = (node: DesignNode): DesignNode[] => (node.children ?? []).filter(c => !isHidden(c));
 const subtree = (node: DesignNode): DesignNode[] => [node, ...visible(node).flatMap(subtree)];
 const textsOf = (node: DesignNode): string[] =>
@@ -93,6 +98,7 @@ const hasImage = (node: DesignNode): boolean => node.fills?.some(p => p.visible 
 const widthOf = (node: DesignNode): number => Math.round(node.absoluteBoundingBox?.width ?? 0);
 const ready = (node: DesignNode): boolean => node.devStatus?.type === 'READY_FOR_DEV';
 const autoLayout = (node: DesignNode): boolean => ['HORIZONTAL', 'VERTICAL', 'GRID'].includes(node.layoutMode ?? '');
+const filled = (node: DesignNode): boolean => node.fills?.some(p => p.visible !== false) ?? false;
 
 /** Nothing but images: there is no layer to measure. */
 const pasted = (node: DesignNode): boolean => subtree(node).every(n => visible(n).length > 0 || hasImage(n));
@@ -111,6 +117,44 @@ const isScreen = (node: DesignNode): boolean =>
 const isPart = (node: DesignNode): boolean => CONTAINERS.has(node.type) && widthOf(node) < MIN_WIDTH
   && visible(node).flatMap(subtree).some(n => n.type === 'TEXT' || n.type === 'INSTANCE' || n.type === 'COMPONENT');
 
+/** The smallest phone viewport is 320x480: a lower block is a part of a screen. */
+const MIN_HEIGHT = 480;
+/** What a board can have around its screens: notes and arrows. */
+const LOOSE = new Set(['TEXT', 'VECTOR', 'LINE', 'CONNECTOR', 'STICKY', 'SHAPE_WITH_TEXT']);
+
+/** The children that are as large as a screen, when two or more of them do not cover each other. */
+function possibleScreens(node: DesignNode): DesignNode[] {
+  if (node.type !== 'FRAME' && node.type !== 'GROUP') return [];
+  const large = visible(node).filter(c => isScreen(c) && c.type !== 'RECTANGLE' && (c.absoluteBoundingBox?.height ?? 0) >= MIN_HEIGHT);
+  return large.length > 1 && large.every((a, i) => large.slice(i + 1).every(b => apart(a, b) >= 0)) ? large : [];
+}
+
+/** The space between two boxes, on the axis that separates them. Negative when they overlap. */
+function apart(a: DesignNode, b: DesignNode): number {
+  const one = a.absoluteBoundingBox!, two = b.absoluteBoundingBox!;
+  return Math.max(two.x - one.x - one.width, one.x - two.x - two.width, two.y - one.y - one.height, one.y - two.y - two.height);
+}
+
+/** A phone is at least 1.5 times as tall as it is wide, and a desktop 1.25 times as wide as it is tall. */
+function shapedAsScreen(node: DesignNode): boolean {
+  const { width, height } = node.absoluteBoundingBox!;
+  return height / width >= 1.5 || width / height >= 1.25;
+}
+
+/**
+ * A frame or a group that only puts screens side by side, as a section does. Every sign has to be there: a split of one
+ * screen with two panels is worse than a warning.
+ */
+function isBoard(node: DesignNode): boolean {
+  const large = possibleScreens(node);
+  return large.length > 1 && !autoLayout(node)
+    && visible(node).every(c => large.includes(c) || LOOSE.has(c.type) || drawing(c))
+    && large.every((a, i) => shapedAsScreen(a) && (meaningful(a.name) !== undefined || DEVICE.test(a.name.trim()) || filled(a))
+      && large.slice(i + 1).every(b => apart(a, b) > 0));
+}
+
+const holds = (node: DesignNode): boolean => HOLDERS.has(node.type) || isBoard(node);
+
 /**
  * The header and the footer of a screen: the instances at its top or bottom edge, lower than half of it. A frame that
  * only wraps the screen does not count.
@@ -126,51 +170,113 @@ function bars(screen: DesignNode): DesignNode[] {
   });
 }
 
-/** What a part of a screen is: a component, the content of a text or an image. Names and sizes do not count. */
-const partOf = (node: DesignNode): string | undefined =>
-  node.type === 'INSTANCE' ? `component ${node.componentKey ?? ''}`
-    : node.type === 'TEXT' ? `text ${node.characters?.trim() ?? ''}`
-    : hasImage(node) ? 'image' : undefined;
-
-/** How many times a screen has each part, and apart the parts of its common bars. */
-function partsOf(screen: DesignNode, common: Set<string>): Map<string, { count: number; weight: number }> {
-  const low = new Set(bars(screen).filter(b => common.has(b.componentKey ?? '')).flatMap(subtree));
-  const parts = new Map<string, { count: number; weight: number }>();
-  for (const node of visible(screen).flatMap(subtree)) {
-    const part = partOf(node);
-    if (part === undefined) continue;
-    const key = low.has(node) ? `bar ${part}` : part;
-    const entry = parts.get(key) ?? { count: 0, weight: low.has(node) ? BAR_WEIGHT : 1 };
-    parts.set(key, entry);
-    entry.count++;
-  }
-  return parts;
+/** A component with all that it holds, a text or an image: what two screens have in common, or not. */
+interface Piece {
+  /** Which component, text or image. */
+  what: string;
+  /** What a component has inside: its variant, its texts and its images. */
+  detail: string[];
 }
 
-interface Likeness { /** From 0 to 1. */ share: number; equal: number; total: number }
+const imagesOf = (node: DesignNode): string[] =>
+  (node.fills ?? []).flatMap(p => p.visible !== false && p.type === 'IMAGE' ? [`image ${p.imageRef ?? ''}`] : []);
+
+const componentOf = (node: DesignNode): string => node.componentKey ?? node.component ?? node.name;
+
+/** The pieces of a screen. A component is one, with all that it holds: its size says nothing about the screen. */
+function piecesOf(node: DesignNode): Piece[] {
+  return visible(node).flatMap(child => {
+    if (child.type === 'INSTANCE') {
+      const variants = Object.entries(child.componentProperties ?? {}).flatMap(([property, { type, value }]) =>
+        type === 'VARIANT' ? [`${property}=${String(value)}`] : []);
+      const inside = subtree(child).flatMap(n => [...n.type === 'TEXT' ? [n.characters?.trim() ?? ''] : [], ...imagesOf(n)]);
+      return [{ what: `component ${componentOf(child)}`, detail: [...variants, ...inside] }];
+    }
+    const own = child.type === 'TEXT' ? [{ what: `text ${child.characters?.trim() ?? ''}`, detail: [] }]
+      : imagesOf(child).map(what => ({ what, detail: [] }));
+    return [...own, ...piecesOf(child)];
+  });
+}
+
+interface Likeness {
+  /** From 0 to 1. */
+  share: number;
+  /** The pieces that are equal in all, and the pieces of the two together. */
+  equal: number;
+  total: number;
+  /** The pieces that both screens have, also with another detail. */
+  shared: number;
+  /** One screen has every piece of the other, and two or more of them are not of a common bar. */
+  contains: boolean;
+}
+
+/** The pieces by what they are, each with its detail. */
+function tally(pieces: Piece[]): Map<string, string[][]> {
+  const all = new Map<string, string[][]>();
+  for (const { what, detail } of pieces) all.set(what, [...all.get(what) ?? [], detail]);
+  return all;
+}
+
+/** How many entries two lists have in common, with each repetition. */
+function inBoth(a: string[], b: string[]): number {
+  const left = [...b];
+  return a.filter(entry => {
+    const at = left.indexOf(entry);
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  }).length;
+}
+
+/**
+ * How alike the pieces of one component on two screens are: 1 for each pair with an equal detail, and for the others
+ * from 0.5, for the component, up with the share of the detail that they have in common.
+ */
+function pair(a: string[][], b: string[][]): { exact: number; score: number } {
+  const left = [...b];
+  const rest = a.filter(detail => {
+    const at = left.findIndex(other => JSON.stringify(other) === JSON.stringify(detail));
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+  const exact = a.length - rest.length;
+  let score = exact;
+  for (const detail of rest) {
+    if (!left.length) break;
+    const shares = left.map(other => inBoth(detail, other) / (detail.length + other.length - inBoth(detail, other) || 1));
+    const best = shares.indexOf(Math.max(...shares));
+    left.splice(best, 1);
+    score += 0.5 + shares[best]! / 2;
+  }
+  return { exact, score };
+}
 
 /** What two screens have in common over what the two have together, with each repetition. */
-function likeness(a: ReturnType<typeof partsOf>, b: ReturnType<typeof partsOf>): Likeness {
-  let equal = 0, total = 0, both = 0, all = 0;
-  for (const key of new Set([...a.keys(), ...b.keys()])) {
-    const one = a.get(key), two = b.get(key);
-    const min = Math.min(one?.count ?? 0, two?.count ?? 0), max = Math.max(one?.count ?? 0, two?.count ?? 0);
-    const { weight } = one ?? two!;
-    equal += min;
-    total += max;
-    both += min * weight;
-    all += max * weight;
+function likeness(a: Piece[], b: Piece[], common: Set<string>): Likeness {
+  const one = tally(a), two = tally(b);
+  let equal = 0, total = 0, shared = 0, both = 0, all = 0, ownEqual = 0;
+  for (const what of new Set([...one.keys(), ...two.keys()])) {
+    const x = one.get(what) ?? [], y = two.get(what) ?? [];
+    const { exact, score } = pair(x, y);
+    const bar = common.has(what);
+    const weight = bar ? BAR_WEIGHT : 1;
+    const most = Math.max(x.length, y.length);
+    equal += exact;
+    total += most;
+    shared += Math.min(x.length, y.length);
+    if (!bar) ownEqual += exact;
+    both += weight * score;
+    all += weight * most;
   }
-  return { share: all ? both / all : 0, equal, total };
+  return { share: all ? both / all : 0, equal, total, shared, contains: equal === Math.min(a.length, b.length) && ownEqual > 1 };
 }
 
 /** The components of the bars that more than half of the screens have. */
 function commonBars(all: DesignNode[]): Set<string> {
   const uses = new Map<string, number>();
   for (const screen of all) {
-    for (const key of new Set(bars(screen).map(b => b.componentKey ?? ''))) uses.set(key, (uses.get(key) ?? 0) + 1);
+    for (const what of new Set(bars(screen).map(b => `component ${componentOf(b)}`))) uses.set(what, (uses.get(what) ?? 0) + 1);
   }
-  return new Set([...uses].filter(([, times]) => all.length > 1 && times > all.length / 2).map(([key]) => key));
+  return new Set([...uses].filter(([, times]) => all.length > 1 && times > all.length / 2).map(([what]) => what));
 }
 
 /** All that a person sees, without ids, names and the place of the node: equal for two copies of a screen. */
@@ -202,24 +308,48 @@ function bucket(found: Found[], key: (f: Found) => string | undefined): Found[][
 }
 
 /**
- * Each screen joins the group whose first screen is most like it, from `least` of equal parts up, or starts one. One
- * equal part is no evidence.
+ * Each screen joins the group whose first screen is most like it, or starts one. It is like it when the share of equal
+ * pieces is `least` or more, or when one of the two has every piece of the other. One piece in common is no evidence.
  */
 function alike(found: Found[], common: Set<string>, least: number): Found[][] {
-  const groups: { base: ReturnType<typeof partsOf>; members: Found[] }[] = [];
+  const groups: { base: Piece[]; members: Found[] }[] = [];
   for (const f of found) {
-    const parts = partsOf(f.node, common);
+    const pieces = piecesOf(f.node);
     let best: { group: (typeof groups)[number]; like: Likeness } | undefined;
     for (const group of groups) {
-      const like = likeness(group.base, parts);
-      if (like.equal > 1 && like.share >= least && like.share > (best?.like.share ?? 0)) best = { group, like };
+      const like = likeness(group.base, pieces, common);
+      if (like.shared > 1 && (like.share >= least || like.contains) && like.share > (best?.like.share ?? 0)) best = { group, like };
     }
     if (best) {
       best.group.members.push(f);
       f.screen.equal = [best.like.equal, best.like.total];
-    } else groups.push({ base: parts, members: [f] });
+    } else groups.push({ base: pieces, members: [f] });
   }
   return groups.map(g => g.members).filter(members => members.length > 1);
+}
+
+/** A copy without a name goes with its original, also when it has too little to be compared. */
+function addCopies(found: Found[], groups: Group[], given: Set<string>): void {
+  const originals = new Map<string, Found>();
+  for (const f of found) {
+    const key = JSON.stringify(look(f.node));
+    const original = originals.get(key);
+    if (!original) originals.set(key, f);
+    if (!original || f.screen.name !== undefined || groups.some(g => g.screens.includes(f.screen.id))) continue;
+    const group = groups.find(g => g.screens.includes(original.screen.id));
+    if (group) group.screens.push(f.screen.id);
+    else groups.push(groupOf('same structure', [original, f], given));
+    if (f.screen.width !== original.screen.width) f.screen.otherWidth = true;
+  }
+}
+
+function groupOf(reason: Reason, members: Found[], given: Set<string>, name?: string): Group {
+  const [base] = members as [Found];
+  return {
+    reason, guess: reason !== 'variants of one set', base: base.screen.id,
+    why: given.has(base.screen.id) ? 'given first' : 'top left',
+    ...(name === undefined ? {} : { name }), screens: members.map(m => m.screen.id),
+  };
 }
 
 /** Groups by the strongest evidence first: a screen is in one group. */
@@ -229,17 +359,14 @@ function grouped(found: Found[], given: Set<string>): Group[] {
   const groups: Group[] = [];
   const add = (reason: Reason, members: Found[], name?: string): void => {
     members.forEach(m => taken.add(m));
-    // `found` has the given nodes in their order, and the screens of a holder from the top left.
     const [base] = members as [Found];
     for (const m of members) if (m.screen.width !== base.screen.width) m.screen.otherWidth = true;
-    groups.push({
-      reason, guess: reason !== 'variants of one set', base: base.screen.id,
-      why: given.has(base.screen.id) ? 'given first' : 'top left',
-      ...(name === undefined ? {} : { name }), screens: members.map(m => m.screen.id),
-    });
+    groups.push(groupOf(reason, members, given, name));
   };
-  const rest = (): Found[] => found.filter(f => !taken.has(f));
-  for (const members of bucket(found, f => f.set?.id)) add('variants of one set', members, members[0]!.set!.name);
+  // The first of a group is its base: a node that the person gave, in their order, before the screens of a holder.
+  const ordered = [...found].sort((a, b) => Number(given.has(b.screen.id)) - Number(given.has(a.screen.id)));
+  const rest = (): Found[] => ordered.filter(f => !taken.has(f));
+  for (const members of bucket(ordered, f => f.set?.id)) add('variants of one set', members, members[0]!.set!.name);
   const named = (f: Found): string | undefined => {
     const name = meaningful(f.node.name);
     return name === undefined ? undefined : baseName(name);
@@ -249,6 +376,7 @@ function grouped(found: Found[], given: Set<string>): Group[] {
     for (const close of alike(members, common, SAME_NAME)) add('same name base', close, named(close[0]!));
   }
   for (const members of alike(rest(), common, SAME_STRUCTURE)) add('same structure', members);
+  addCopies(ordered, groups, given);
   const order = found.map(f => f.screen.id);
   return groups.sort((a, b) => order.indexOf(a.base) - order.indexOf(b.base));
 }
@@ -299,7 +427,7 @@ const reading = (a: DesignNode, b: DesignNode): number =>
 /** The screens of the nodes. Each layer that a holder has is a screen, part of `other` or counted as hidden. */
 export function screens(entries: Entry[]): Screens {
   const labels = new Map(entries.flatMap(e => e.label === undefined ? [] : [[e.document.id, e.label] as const]));
-  const given = new Set(entries.filter(e => !HOLDERS.has(e.document.type)).map(e => e.document.id));
+  const given = new Set(entries.filter(e => !holds(e.document)).map(e => e.document.id));
   const seen = new Set<string>();
   const found: Found[] = [];
   const small: Found[] = [];
@@ -316,6 +444,8 @@ export function screens(entries: Entry[]): Screens {
     const [text] = label === undefined && name === undefined ? textsOf(node) : [];
     const box = node.absoluteBoundingBox;
     const image = pasted(node);
+    // A column in Auto Layout is how a screen stacks its blocks: it holds no screens.
+    const possible = node.layoutMode === 'VERTICAL' ? [] : possibleScreens(node);
     const screen: Screen = {
       id: node.id, type: node.type,
       ...(label === undefined ? {} : { label }),
@@ -325,23 +455,25 @@ export function screens(entries: Entry[]): Screens {
       ready: inherited || ready(node),
       annotations: subtree(node).reduce((sum, n) => sum + (n.annotations?.length ?? 0), 0),
       warnings: [
+        ...(isHidden(node) ? ['hidden layer'] : []),
+        ...(possible.length ? [`holds ${possible.length} possible screens: ${possible.map(c => c.id).join(' ')}`] : []),
         ...(node.type === 'GROUP' ? ['is a group'] : []),
         ...(image ? ['pasted image: nothing to measure'] : []),
         ...(!image && node.type !== 'GROUP' && !autoLayout(node) ? ['no Auto Layout'] : []),
       ],
     };
-    const variant = set ?? (node.variantOf === undefined ? undefined : { id: node.variantOf, name: node.component ?? '' });
-    list.push({ node, screen, ...(variant ? { set: variant } : {}) });
+    list.push({ node, screen, ...(set ? { set } : {}) });
   };
   const walk = (node: DesignNode, asked: boolean, inherited: boolean, set?: Found['set']): void => {
     if (seen.has(node.id)) return;
     seen.add(node.id);
-    if (HOLDERS.has(node.type)) {
+    if (holds(node)) {
       const children = node.children ?? [];
       // An empty holder must not vanish from the answer.
       if (!children.length) addOther(node);
       const own = node.type === 'COMPONENT_SET' ? { id: node.id, name: labels.get(node.id) ?? node.name } : undefined;
-      hidden += children.filter(isHidden).length;
+      // A given node comes in its own turn, also a hidden one: it counts once.
+      hidden += children.filter(c => isHidden(c) && !given.has(c.id)).length;
       // A node that the person gave comes in its own turn, with its label.
       for (const child of children.filter(c => !isHidden(c) && !given.has(c.id)).sort(reading)) {
         walk(child, false, inherited || ready(node), own);
@@ -353,7 +485,7 @@ export function screens(entries: Entry[]): Screens {
   // A given node that a given holder has keeps what the holder says about it: its set and its status.
   const inHolder = new Map<string, { inherited: boolean; set?: Found['set'] }>();
   const index = (node: DesignNode, inherited: boolean): void => {
-    if (!HOLDERS.has(node.type)) return;
+    if (!holds(node)) return;
     const set = node.type === 'COMPONENT_SET' ? { id: node.id, name: node.name } : undefined;
     const status = inherited || ready(node);
     for (const child of node.children ?? []) {
