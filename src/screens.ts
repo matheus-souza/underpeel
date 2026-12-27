@@ -22,8 +22,13 @@ export interface Screen {
   otherWidth?: true;
   /** The parts that it has in common with the base of its group, and the parts of the two together. */
   equal?: [number, number];
+  /** What is not equal to the base: the names of the pieces. */
+  differs?: Differences;
   warnings: string[];
 }
+
+/** A component with other content or another variant, and what one of the two screens does not have. */
+export interface Differences { other: string[]; extra: string[]; missing: string[] }
 
 export type Reason = 'variants of one set' | 'same name base' | 'same structure';
 
@@ -53,6 +58,8 @@ export interface Component {
 
 export interface Screens {
   nodes: { id: string; name?: string; label?: string }[];
+  /** Frames and groups whose children were listed as screens: a deduction. */
+  boards: { id: string; name?: string }[];
   hidden: number;
   groups: Group[];
   screens: Screen[];
@@ -117,6 +124,8 @@ const isScreen = (node: DesignNode): boolean =>
 const isPart = (node: DesignNode): boolean => CONTAINERS.has(node.type) && widthOf(node) < MIN_WIDTH
   && visible(node).flatMap(subtree).some(n => n.type === 'TEXT' || n.type === 'INSTANCE' || n.type === 'COMPONENT');
 
+/** The widest common desktop viewport. A wider frame is a board, also with a fill. */
+const MAX_WIDTH = 1920;
 /** The smallest phone viewport is 320x480: a lower block is a part of a screen. */
 const MIN_HEIGHT = 480;
 /** What a board can have around its screens: notes and arrows. */
@@ -143,11 +152,11 @@ function shapedAsScreen(node: DesignNode): boolean {
 
 /**
  * A frame or a group that only puts screens side by side, as a section does. Every sign has to be there: a split of one
- * screen with two panels is worse than a warning.
+ * screen with two panels is worse than a warning. A frame of the size of a screen with a fill of its own is a screen.
  */
 function isBoard(node: DesignNode): boolean {
   const large = possibleScreens(node);
-  return large.length > 1 && !autoLayout(node)
+  return large.length > 1 && !autoLayout(node) && !(node.type === 'FRAME' && filled(node) && widthOf(node) <= MAX_WIDTH)
     && visible(node).every(c => large.includes(c) || LOOSE.has(c.type) || drawing(c))
     && large.every((a, i) => shapedAsScreen(a) && (meaningful(a.name) !== undefined || DEVICE.test(a.name.trim()) || filled(a))
       && large.slice(i + 1).every(b => apart(a, b) > 0));
@@ -174,8 +183,11 @@ function bars(screen: DesignNode): DesignNode[] {
 interface Piece {
   /** Which component, text or image. */
   what: string;
-  /** What a component has inside: its variant, its texts and its images. */
-  detail: string[];
+  /** What the output calls it. */
+  name: string;
+  variant: string;
+  /** The texts and the images inside a component, sorted. */
+  content: string[];
 }
 
 const imagesOf = (node: DesignNode): string[] =>
@@ -187,87 +199,154 @@ const componentOf = (node: DesignNode): string => node.componentKey ?? node.comp
 function piecesOf(node: DesignNode): Piece[] {
   return visible(node).flatMap(child => {
     if (child.type === 'INSTANCE') {
-      const variants = Object.entries(child.componentProperties ?? {}).flatMap(([property, { type, value }]) =>
-        type === 'VARIANT' ? [`${property}=${String(value)}`] : []);
-      const inside = subtree(child).flatMap(n => [...n.type === 'TEXT' ? [n.characters?.trim() ?? ''] : [], ...imagesOf(n)]);
-      return [{ what: `component ${componentOf(child)}`, detail: [...variants, ...inside] }];
+      const variant = Object.entries(child.componentProperties ?? {}).flatMap(([property, { type, value }]) =>
+        type === 'VARIANT' ? [`${property}=${String(value)}`] : []).join();
+      const content = subtree(child).flatMap(n => [...n.type === 'TEXT' ? [`text ${n.characters?.trim() ?? ''}`] : [], ...imagesOf(n)]);
+      return [{ what: `component ${componentOf(child)}`, name: child.component ?? child.name, variant, content: content.sort() }];
     }
-    const own = child.type === 'TEXT' ? [{ what: `text ${child.characters?.trim() ?? ''}`, detail: [] }]
-      : imagesOf(child).map(what => ({ what, detail: [] }));
+    const own = child.type === 'TEXT'
+      ? [{ what: `text ${child.characters?.trim() ?? ''}`, name: child.characters?.trim() ?? '', variant: '', content: [] }]
+      : imagesOf(child).map(what => ({ what, name: 'image', variant: '', content: [] }));
     return [...own, ...piecesOf(child)];
   });
 }
 
+/** The pieces of one component, text or image on a screen. */
+interface Kind {
+  name: string;
+  items: { key: string; content: string[] }[];
+  /** All that its items hold. */
+  words: Set<string>;
+}
+
+/** The pieces of a screen by what they are, made once for all the comparisons. */
+interface Tally { size: number; kinds: Map<string, Kind> }
+
+function tally(screen: DesignNode): Tally {
+  const pieces = piecesOf(screen);
+  const kinds = new Map<string, Kind>();
+  for (const { what, name, variant, content } of pieces) {
+    const kind = kinds.get(what) ?? { name, items: [], words: new Set<string>() };
+    kinds.set(what, kind);
+    kind.items.push({ key: JSON.stringify([variant, content]), content });
+    for (const word of content) kind.words.add(word);
+  }
+  return { size: pieces.length, kinds };
+}
+
+/** The items of one kind that are equal on two screens, and those of each side that are left. */
+function match(a: Kind['items'], b: Kind['items']): { exact: number; left: Kind['items']; right: Kind['items'] } {
+  const keys = new Map<string, number>();
+  for (const { key } of b) keys.set(key, (keys.get(key) ?? 0) + 1);
+  const left = a.filter(({ key }) => {
+    const times = keys.get(key) ?? 0;
+    keys.set(key, times - 1);
+    return times <= 0;
+  });
+  const right = b.filter(({ key }) => {
+    const times = keys.get(key) ?? 0;
+    keys.set(key, times - 1);
+    return times > 0;
+  });
+  return { exact: a.length - left.length, left, right };
+}
+
+/** How many entries two sorted lists have in common, with each repetition. */
+function inBoth(a: string[], b: string[]): number {
+  let i = 0, j = 0, found = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { found++; i++; j++; }
+    else if (a[i]! < b[j]!) i++;
+    else j++;
+  }
+  return found;
+}
+
+/**
+ * How alike the items that are not equal are: each pair is worth the share of texts and images that the two have in
+ * common. The variant is worth nothing: most components of a design system have the same one.
+ */
+function score(left: Kind['items'], right: Kind['items']): number {
+  const free = [...right];
+  let total = 0;
+  for (const { content } of left) {
+    let best = 0, at = -1;
+    for (let i = 0; i < free.length; i++) {
+      const found = inBoth(content, free[i]!.content);
+      const share = found ? found / (content.length + free[i]!.content.length - found) : 0;
+      if (share > best) { best = share; at = i; }
+    }
+    if (at >= 0) free.splice(at, 1);
+    total += best;
+  }
+  return total;
+}
+
 interface Likeness {
-  /** From 0 to 1. */
+  /** From 0 to 1. Exact when it is `least` or more. */
   share: number;
   /** The pieces that are equal in all, and the pieces of the two together. */
   equal: number;
   total: number;
-  /** The pieces that both screens have, also with another detail. */
+  /** The pieces that both screens have, also with another content. */
   shared: number;
-  /** One screen has every piece of the other, and two or more of them are not of a common bar. */
+  /** One screen has every piece of the other, half of its own or more, and two of them are not of a common bar. */
   contains: boolean;
 }
 
-/** The pieces by what they are, each with its detail. */
-function tally(pieces: Piece[]): Map<string, string[][]> {
-  const all = new Map<string, string[][]>();
-  for (const { what, detail } of pieces) all.set(what, [...all.get(what) ?? [], detail]);
-  return all;
-}
-
-/** How many entries two lists have in common, with each repetition. */
-function inBoth(a: string[], b: string[]): number {
-  const left = [...b];
-  return a.filter(entry => {
-    const at = left.indexOf(entry);
-    if (at >= 0) left.splice(at, 1);
-    return at >= 0;
-  }).length;
-}
-
-/**
- * How alike the pieces of one component on two screens are: 1 for each pair with an equal detail, and for the others
- * from 0.5, for the component, up with the share of the detail that they have in common.
- */
-function pair(a: string[][], b: string[][]): { exact: number; score: number } {
-  const left = [...b];
-  const rest = a.filter(detail => {
-    const at = left.findIndex(other => JSON.stringify(other) === JSON.stringify(detail));
-    if (at >= 0) left.splice(at, 1);
-    return at < 0;
-  });
-  const exact = a.length - rest.length;
-  let score = exact;
-  for (const detail of rest) {
-    if (!left.length) break;
-    const shares = left.map(other => inBoth(detail, other) / (detail.length + other.length - inBoth(detail, other) || 1));
-    const best = shares.indexOf(Math.max(...shares));
-    left.splice(best, 1);
-    score += 0.5 + shares[best]! / 2;
-  }
-  return { exact, score };
-}
-
 /** What two screens have in common over what the two have together, with each repetition. */
-function likeness(a: Piece[], b: Piece[], common: Set<string>): Likeness {
-  const one = tally(a), two = tally(b);
-  let equal = 0, total = 0, shared = 0, both = 0, all = 0, ownEqual = 0;
-  for (const what of new Set([...one.keys(), ...two.keys()])) {
-    const x = one.get(what) ?? [], y = two.get(what) ?? [];
-    const { exact, score } = pair(x, y);
-    const bar = common.has(what);
-    const weight = bar ? BAR_WEIGHT : 1;
-    const most = Math.max(x.length, y.length);
+function likeness(a: Tally, b: Tally, common: Set<string>, least: number): Likeness {
+  let equal = 0, shared = 0, ownEqual = 0, both = 0, most = 0, all = 0, atMost = 0;
+  const unequal: [number, Kind['items'], Kind['items']][] = [];
+  for (const [what, x] of a.kinds) {
+    const y = b.kinds.get(what);
+    const weight = common.has(what) ? BAR_WEIGHT : 1;
+    if (!y) continue;
+    const { exact, left, right } = match(x.items, y.items);
     equal += exact;
-    total += most;
-    shared += Math.min(x.length, y.length);
-    if (!bar) ownEqual += exact;
-    both += weight * score;
-    all += weight * most;
+    shared += Math.min(x.items.length, y.items.length);
+    most += Math.max(x.items.length, y.items.length);
+    all += weight * Math.max(x.items.length, y.items.length);
+    if (!common.has(what)) ownEqual += exact;
+    both += weight * exact;
+    // A cheap ceiling for what the items that are not equal can add: the pairing is the slow step.
+    if (left.length && right.length) {
+      const ceiling = summed(left.map(({ content }) => content.length ? content.filter(w => y.words.has(w)).length / content.length : 0));
+      if (ceiling) {
+        atMost += weight * Math.min(ceiling, right.length);
+        unequal.push([weight, left, right]);
+      }
+    }
   }
-  return { share: all ? both / all : 0, equal, total, shared, contains: equal === Math.min(a.length, b.length) && ownEqual > 1 };
+  // What only one of the two has.
+  for (const [one, two] of [[a, b], [b, a]] as const) {
+    for (const [what, { items }] of one.kinds) {
+      if (two.kinds.has(what)) continue;
+      most += items.length;
+      all += (common.has(what) ? BAR_WEIGHT : 1) * items.length;
+    }
+  }
+  if (all && (both + atMost) / all >= least) {
+    for (const [weight, left, right] of unequal) both += weight * score(left, right);
+  }
+  const contains = equal === Math.min(a.size, b.size) && equal * 2 >= Math.max(a.size, b.size) && ownEqual > 1;
+  return { share: all ? both / all : 0, equal, total: most, shared, contains };
+}
+
+const summed = (numbers: number[]): number => numbers.reduce((a, b) => a + b, 0);
+
+/** The names of what a screen and the base of its group do not have alike. */
+function differences(base: Tally, screen: Tally): Differences {
+  const found = { other: new Set<string>(), extra: new Set<string>(), missing: new Set<string>() };
+  for (const what of new Set([...base.kinds.keys(), ...screen.kinds.keys()])) {
+    const x = base.kinds.get(what), y = screen.kinds.get(what);
+    const name = (y ?? x)!.name;
+    const one = x?.items ?? [], two = y?.items ?? [];
+    if (Math.min(one.length, two.length) > match(one, two).exact) found.other.add(name);
+    if (two.length > one.length) found.extra.add(name);
+    if (one.length > two.length) found.missing.add(name);
+  }
+  return { other: [...found.other], extra: [...found.extra], missing: [...found.missing] };
 }
 
 /** The components of the bars that more than half of the screens have. */
@@ -292,7 +371,12 @@ interface Found {
   screen: Screen;
   /** The component set that the file says this screen is a variant of. */
   set?: { id: string; name: string };
+  /** Made when the screen is first compared. */
+  tally?: Tally;
+  look?: string;
 }
+
+const lookOf = (f: Found): string => f.look ??= JSON.stringify(look(f.node));
 
 /** The part of a name before its last `/`, or the whole name. */
 const baseName = (name: string): string => name.includes('/') ? name.slice(0, name.lastIndexOf('/')).trim() : name;
@@ -312,18 +396,19 @@ function bucket(found: Found[], key: (f: Found) => string | undefined): Found[][
  * pieces is `least` or more, or when one of the two has every piece of the other. One piece in common is no evidence.
  */
 function alike(found: Found[], common: Set<string>, least: number): Found[][] {
-  const groups: { base: Piece[]; members: Found[] }[] = [];
+  const groups: { base: Tally; members: Found[] }[] = [];
   for (const f of found) {
-    const pieces = piecesOf(f.node);
+    const own = f.tally ??= tally(f.node);
     let best: { group: (typeof groups)[number]; like: Likeness } | undefined;
     for (const group of groups) {
-      const like = likeness(group.base, pieces, common);
+      const like = likeness(group.base, own, common, least);
       if (like.shared > 1 && (like.share >= least || like.contains) && like.share > (best?.like.share ?? 0)) best = { group, like };
     }
     if (best) {
       best.group.members.push(f);
       f.screen.equal = [best.like.equal, best.like.total];
-    } else groups.push({ base: pieces, members: [f] });
+      f.screen.differs = differences(best.group.base, own);
+    } else groups.push({ base: own, members: [f] });
   }
   return groups.map(g => g.members).filter(members => members.length > 1);
 }
@@ -332,7 +417,7 @@ function alike(found: Found[], common: Set<string>, least: number): Found[][] {
 function addCopies(found: Found[], groups: Group[], given: Set<string>): void {
   const originals = new Map<string, Found>();
   for (const f of found) {
-    const key = JSON.stringify(look(f.node));
+    const key = lookOf(f);
     const original = originals.get(key);
     if (!original) originals.set(key, f);
     if (!original || f.screen.name !== undefined || groups.some(g => g.screens.includes(f.screen.id))) continue;
@@ -382,22 +467,22 @@ function grouped(found: Found[], given: Set<string>): Group[] {
 }
 
 /**
- * A first text that several screens have does not tell them apart: each one gets its first text that no other screen of
- * its group has, when there is one. A screen with the same texts, as a copy or another width, is not another one.
+ * A first text that several screens have does not tell them apart: each one gets its first text that none of those has,
+ * when there is one. A screen with the same texts, as a copy or another width, is not another one.
  */
-function distinguish(found: Found[], groups: Group[]): void {
-  const taken = new Set(groups.flatMap(g => g.screens));
-  const sets = [...groups.map(g => g.screens), found.map(f => f.screen.id).filter(id => !taken.has(id))];
-  const texts = new Map(found.map(f => [f.screen.id, textsOf(f.node)]));
-  const firsts = new Map<string, number>();
-  for (const { screen } of found) if (screen.text !== undefined) firsts.set(screen.text, (firsts.get(screen.text) ?? 0) + 1);
-  for (const { screen } of found) {
-    if (screen.text === undefined || firsts.get(screen.text) === 1) continue;
-    const own = texts.get(screen.id)!;
-    const others = sets.find(ids => ids.includes(screen.id))!.map(id => texts.get(id)!)
-      .filter(other => JSON.stringify(other) !== JSON.stringify(own));
-    const alone = own.find(text => others.every(other => !other.includes(text)));
-    if (others.length && alone !== undefined) screen.text = alone;
+function distinguish(found: Found[]): void {
+  const sharing = new Map<string, { screen: Screen; own: string[]; all: Set<string>; key: string }[]>();
+  for (const { node, screen } of found) {
+    if (screen.text === undefined) continue;
+    const own = textsOf(node);
+    sharing.set(screen.text, [...sharing.get(screen.text) ?? [], { screen, own, all: new Set(own), key: JSON.stringify(own) }]);
+  }
+  for (const same of sharing.values()) {
+    for (const { screen, own, key } of same) {
+      const others = same.filter(other => other.key !== key);
+      const alone = own.find(text => others.every(other => !other.all.has(text)));
+      if (others.length && alone !== undefined) screen.text = alone;
+    }
   }
 }
 
@@ -433,6 +518,7 @@ export function screens(entries: Entry[]): Screens {
   const small: Found[] = [];
   const other: Other[] = [];
   let hidden = 0;
+  const boards: Screens['boards'] = [];
 
   const addOther = (node: DesignNode): void => {
     const name = meaningful(node.name);
@@ -468,6 +554,10 @@ export function screens(entries: Entry[]): Screens {
     if (seen.has(node.id)) return;
     seen.add(node.id);
     if (holds(node)) {
+      if (!HOLDERS.has(node.type)) {
+        const name = meaningful(node.name);
+        boards.push({ id: node.id, ...(name === undefined ? {} : { name }) });
+      }
       const children = node.children ?? [];
       // An empty holder must not vanish from the answer.
       if (!children.length) addOther(node);
@@ -501,13 +591,13 @@ export function screens(entries: Entry[]): Screens {
 
   // A part is compared with parts, and a screen with screens.
   const groups = [found, small].flatMap(list => {
-    const own = grouped(list, given);
-    distinguish(list, own);
-    return own;
+    distinguish(list);
+    return grouped(list, given);
   });
   const copies = new Map<string, string>();
-  for (const { node, screen } of [...found, ...small]) {
-    const key = JSON.stringify(look(node));
+  for (const f of [...found, ...small]) {
+    const { screen } = f;
+    const key = lookOf(f);
     const first = copies.get(key);
     if (first === undefined) copies.set(key, screen.id);
     else screen.warnings.push(`same as ${first}`);
@@ -517,7 +607,7 @@ export function screens(entries: Entry[]): Screens {
       const name = meaningful(document.name);
       return { id: document.id, ...(name === undefined ? {} : { name }), ...(label === undefined ? {} : { label }) };
     }),
-    hidden, groups, screens: found.map(f => f.screen), parts: small.map(f => f.screen), other,
+    boards, hidden, groups, screens: found.map(f => f.screen), parts: small.map(f => f.screen), other,
     components: components([...found, ...small]),
   };
 }
@@ -526,6 +616,16 @@ const said = (text: string): string => quote(oneLine(text));
 const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
 const argument = (id: string): string => /^[\w:-]+$/.test(id) ? id : quote(id);
 
+/** The longest name of a difference on a line, in characters. */
+const MAX_NAME = 40;
+
+/** Two names, and how many more there are. */
+function listOfNames(title: string, names: string[]): string[] {
+  if (!names.length) return [];
+  const two = names.slice(0, 2).map(name => said(name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)}…` : name));
+  return [`${title}: ${two.join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`];
+}
+
 function line(s: Screen): string {
   const title = s.label !== undefined ? said(s.label) : s.name !== undefined ? said(s.name)
     : s.text !== undefined ? `text ${said(s.text)}` : 'no name, no text';
@@ -533,6 +633,7 @@ function line(s: Screen): string {
     `  ${s.id} ${title}${s.width === undefined ? '' : ` ${s.width}x${s.height}`}`,
     ...(s.otherWidth ? ['other width'] : []),
     ...(s.equal ? [`${s.equal[0]} of ${s.equal[1]} parts equal`] : []),
+    ...(s.differs ? [...listOfNames('other content', s.differs.other), ...listOfNames('extra', s.differs.extra), ...listOfNames('missing', s.differs.missing)] : []),
     ...(s.ready ? ['ready for dev'] : []),
     ...(s.annotations ? [count(s.annotations, 'annotation')] : []),
     ...s.warnings,
@@ -570,6 +671,7 @@ export function formatScreens(answer: Screens, file: string): string {
   return [
     `${asked.join(', ')}: ${count(answer.screens.length, 'screen')}, ${count(answer.parts.length, 'part')}, `
       + `${answer.other.length} other, ${answer.hidden} hidden`,
+    ...answer.boards.map(b => `${b.id}${b.name === undefined ? '' : ` ${said(b.name)}`} read as a section (guess)`),
     ...listed(answer.screens, answer.groups, ''),
     ...listed(answer.parts, answer.groups, 'parts, '),
     ...(answer.other.length ? ['other:', ...answer.other.map(o => `  ${o.id} ${o.type}`

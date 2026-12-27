@@ -10,7 +10,9 @@ const node = (type: string, y: number, height: number, over: Partial<DesignNode>
 const text = (characters: string): Make => y => node('TEXT', y, 20, { characters });
 const image = (imageRef: string): Make => y => node('RECTANGLE', y, 200, { fills: [{ type: 'IMAGE', imageRef }] });
 const use = (component: string, label?: string, state = 'Default'): Make => y => node('INSTANCE', y, 40, {
-  component, componentKey: component, componentProperties: { State: { type: 'VARIANT', value: state } },
+  component, componentKey: component,
+  // As in a design system: most instances have the default variant, of more than one property.
+  componentProperties: { State: { type: 'VARIANT', value: state }, Size: { type: 'VARIANT', value: 'Medium' } },
   ...(label === undefined ? {} : { children: [text(label)(y)] }),
 });
 
@@ -37,6 +39,10 @@ export const SMALL = {
   loginError: screen('Sign in', [...fields, text('Wrong password'), use('Button', 'Sign in'), text('Forgot your password?')]),
   loginDisabled: screen('Sign in', [...fields, use('Button', 'Sign in', 'Disabled'), text('Forgot your password?')]),
   loginLoading: screen('Sign in', [...fields, use('Button', 'Sign in', 'Loading'), use('Spinner'), text('Forgot your password?')]),
+  address: screen('Address', [use('Input', 'Street'), use('Input', 'City'), use('Button', 'Save address')]),
+  payment: screen('Payment card', [use('Input', 'Card number'), use('Input', 'Expiry date'), use('Button', 'Pay now')]),
+  settings: screen('Settings', [use('Row', 'Notifications'), use('Row', 'Language'), use('Row', 'Privacy')], true),
+  help: screen('Help', [use('Row', 'Contact us'), use('Row', 'Common questions'), use('Row', 'Terms')], true),
   signup: screen('Create account', [use('Input', 'Name'), ...fields, use('Button', 'Sign up'), text('I accept the terms')]),
   orders: screen('Orders', orders, true),
   ordersOneLess: screen('Orders', orders.slice(1), true),

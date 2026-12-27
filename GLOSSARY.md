@@ -39,7 +39,7 @@
 - **Holder**: node that only holds screens: a page, a section or a component set. In code: `HOLDERS`.
 - **Other**: layer of a holder that is not a screen or a screen part, such as a note or an arrow. It shows with its text. In code: `other`.
 - **Variation group**: screens that are variations of one screen, with the evidence: `variants of one set`, `same name base` or `same structure`. In code: `group`. _Avoid_: cluster.
-- **Equal parts**: components, texts and images that two screens have alike, over those that the two have together. A component is one, with all that it holds. In the output: `5 of 7 parts equal`. In code: `Piece`, `likeness`.
+- **Equal parts**: components, texts and images that two screens have alike, over those that the two have together. A component is one, with all that it holds. In the output: `5 of 7 parts equal`, and then what differs: `other content`, `extra`, `missing`. In code: `Piece`, `likeness`.
 - **Board**: frame or group that only puts screens side by side. underpeel reads it as a holder. In code: `isBoard`.
 - **Bar**: header or footer: an instance at the top or bottom edge of a screen, lower than half of it. A bar that most screens have weighs less in the likeness. In code: `bars`.
 - **Guess**: what underpeel deduces and the file does not say. The output marks it with `(guess)`. In code: `guess`.

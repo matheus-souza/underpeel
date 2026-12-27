@@ -187,17 +187,17 @@ A designer puts the screens and the variations of a task in one section. Give it
 ```console
 $ underpeel screens design.fig 227:17739
 227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
-same structure (guess), base 227:18235 (top left):
-  227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
-  321:9427 text "🍪 We use cookies!" 768x480, 1 of 2 parts equal, no Auto Layout
-  321:9718 text "🍪 We use cookies!" 375x812, other width, 1 of 2 parts equal, no Auto Layout
+same structure (guess), base 321:9427 (top left):
+  321:9427 text "🍪 We use cookies!" 768x480, no Auto Layout
+  321:9718 text "🍪 We use cookies!" 375x812, other width, 2 of 2 parts equal, no Auto Layout
 no group:
+  227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
   315:30280 text "Title" 375x812, 1 annotation, no Auto Layout
 components used:
   "Page Product Results" ×3 [Platform=Desktop]
   "Text" ×27
   ...
-next: underpeel props design.fig 227:18235; underpeel measure design.fig 227:18235 --all
+next: underpeel props design.fig 321:9427; underpeel measure design.fig 321:9427 --all
 ```
 
 A request can have one link or many. Give them all in one command, so that the file is read once:
@@ -209,16 +209,16 @@ underpeel screens design.fig "Success=<screen link>" "Header variations=<section
 ```
 
 - A node is a section, a page, a frame, a group, a component or a component set, as an id or a Figma link, also without `https://`. `"Name=<node>"` gives it your name, which replaces the name in the file.
-- A frame or a group that only puts screens side by side is read as a section. It has no Auto Layout, space between its screens, and only texts and arrows besides them. In doubt it stays one screen, with `holds 2 possible screens: <ids>`.
-- One line for each screen: id, name, size, `ready for dev` and the number of annotations. `props` shows the annotations whole. A screen without a name shows its first visible text, or the first one that only this screen has in its group. `Frame 123` and `iPhone 14 - 1` count as no name.
-- `variants of one set` is what the file says of the variants in a component set. `same structure` and `same name base` are guesses, and the line says the evidence: `5 of 7 parts equal`. A part is a component with all that it holds, a text or an image.
-- `same structure` needs 65% of the parts, or one screen with all the parts of the other and two that are not of a header or a footer. The same component with other content counts half or more. `same name base` needs names equal up to their last `/` and 50%, because a name with `/` can be a folder. A header or a footer that most screens have weighs one tenth.
+- A frame or a group that only puts screens side by side is read as a section, with `<id> "name" read as a section (guess)`. It has no Auto Layout, space between its screens, and only texts and arrows besides them. A frame up to 1920 px wide with a fill of its own is never split. It stays one screen, with `holds 2 possible screens: <ids>`.
+- One line for each screen: id, name, size, `ready for dev` and the number of annotations. `props` shows the annotations whole. A screen without a name shows its first visible text. When other screens have that text, it shows its first text that they do not have. `Frame 123` and `iPhone 14 - 1` count as no name.
+- `variants of one set` is what the file says of the variants in a component set. `same structure` and `same name base` are guesses, and the line says the evidence: `4 of 5 parts equal, other content: "Dialog"`, with `extra:` and `missing:` too. It has two names and the number of the others. A part is a component with all that it holds, a text or an image.
+- `same structure` needs 65% of the parts. It also joins one screen with all the parts of the other, when these are half of the larger one and two are not of a header or a footer. The same component with other content counts only the share of equal texts and images. Another variant makes it not equal, and adds no likeness. `same name base` needs names equal up to their last `/` and 50%, because a name with `/` can be a folder. A header or a footer that most screens have weighs one tenth.
 - A copy without a name goes with its original.
-- The guess misses a state that changes most of the screen, such as an empty list or a loading screen. It can join screens of one template that differ in little, such as sign in and sign up with the same fields.
+- The guess misses a state that changes most of the screen, such as an empty list or a loading screen. Two screens with one part in common besides the header and the footer do not group when another part differs. It can join screens of one template that differ in little.
 - `other width` marks a screen whose width differs from the base. It is not a state.
 - The base is the first node that you gave, also when you give its section too, or else the one at the top left.
 - Warnings: `no Auto Layout`, `is a group`, `pasted image: nothing to measure`, `same as <id>`, `holds N possible screens` and `hidden layer`, for a hidden node that you give.
-- `parts:` has each frame, component, instance or group narrower than 320 px with a text or a component inside, and the narrow variants of a set. It has the same columns and groups as the screens. A section with the variations of a header gives parts. A node that you give by itself is always a screen.
+- `parts:` has each frame, component, instance or group narrower than 320 px with a text or a component inside, and the narrow variants of a set. It has the same columns and groups as the screens. A section with the variations of a header gives parts. A node that you give by itself is a screen, also when it is narrow. A frame or a group that is read as a section is the exception.
 - `other` has notes, arrows, stickers and loose layers, with their text. Hidden layers are only counted.
 - The end lists each component once, with its count and its variants. `--json` has the same data.
 

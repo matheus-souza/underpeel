@@ -71,9 +71,10 @@ test('a screen and its copy without the photo are one group, also in a messy fil
   }
 });
 
-test('the groups of the flow are guesses, and the dialog over another page stays out', () => {
-  const { groups } = screens([{ document: flow }]);
-  assert.deepEqual(groups.map(g => [g.reason, g.guess, [...g.screens].sort()]), [['same structure', true, ['227:18235', '321:9427', '321:9718']]]);
+test('the groups of the flow are guesses, and another dialog or another page stays out', () => {
+  const { groups, screens: found } = screens([{ document: flow }]);
+  assert.deepEqual(groups.map(g => [g.reason, g.guess, [...g.screens].sort()]), [['same structure', true, ['321:9427', '321:9718']]]);
+  assert.equal(found.find(s => s.id === '227:18235')!.text, 'Would you like to upgrade?');
 });
 
 test('each set of examples is one group of variants, and the mobile one is another width', () => {

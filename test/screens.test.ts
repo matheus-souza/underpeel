@@ -284,7 +284,7 @@ test('small screens: the states of one screen are a group, and other screens are
   assert.deepEqual(together(all), STATES.map(s => [...s].sort()).sort((a, b) => a[0]!.localeCompare(b[0]!)));
   assert.ok(FAR.length);
   // Success and failure, and sign in and sign up, share the top and are not one screen.
-  for (const pair of [['success', 'failure'], ['login', 'signup']] as const) {
+  for (const pair of [['success', 'failure'], ['login', 'signup'], ['address', 'payment'], ['settings', 'help']] as const) {
     assert.deepEqual(screens(pair.map(name => ({ document: SMALL[name] }))).groups, [], pair.join());
   }
 });
@@ -292,9 +292,12 @@ test('small screens: the states of one screen are a group, and other screens are
 test('a component is one part, and a screen with all the parts of another is in its group', () => {
   const card = (...texts: string[]) => instance('Card', { children: texts.map(t => text(t)), absoluteBoundingBox: { x: 0, y: 300, width: 100, height: 40 } });
   const screen = (x: number, ...children: DesignNode[]) => frame('', [x, 0, 375, 812], children);
-  const extra = Array.from({ length: 6 }, (_, i) => text(`row ${i}`));
+  const extra = Array.from({ length: 2 }, (_, i) => text(`row ${i}`));
   const result = answer(section('S', [screen(0, card('a', 'b', 'c'), text('t')), screen(400, card('a', 'b', 'c'), text('t'), ...extra)]));
-  assert.deepEqual(result.screens[1]!.equal, [2, 8]);
+  assert.deepEqual(result.screens[1]!.equal, [2, 4]);
+  // Two parts of seven are not half of the larger screen.
+  const more = Array.from({ length: 5 }, (_, i) => text(`row ${i}`));
+  assert.deepEqual(answer(section('S', [screen(0, card('a'), text('t')), screen(400, card('a'), text('t'), ...more)])).groups, []);
 });
 
 test('parts are equal only when they are: another image, another component without a key, a bar that moved', () => {
@@ -350,4 +353,77 @@ test('a copy without a name is in the group of its original', () => {
   assert.deepEqual(named.groups.map(g => g.screens.length), [3]);
   const single = answer(section('S', [screen('Splash', 0, 'x'), screen('', 400, 'x')]));
   assert.deepEqual(single.groups.map(g => [g.reason, g.guess, g.screens.length]), [['same structure', true, 2]]);
+});
+
+const button = (label: string | undefined, state = 'Default', component = 'Button') => instance(component, {
+  absoluteBoundingBox: { x: 0, y: 300, width: 100, height: 40 }, componentProperties: { State: { type: 'VARIANT', value: state } },
+  ...(label === undefined ? {} : { children: [text(label)] }),
+});
+const plain = (x: number, ...children: DesignNode[]) => frame('', [x, 0, 375, 812], children);
+
+test('the same components with the same variant and other content are not one screen', () => {
+  const two = (x: number, ...labels: string[]) => plain(x, ...labels.map(l => button(l)));
+  assert.deepEqual(answer(section('S', [two(0, 'Street', 'City', 'Save'), two(400, 'Number', 'Expiry', 'Pay')])).groups, []);
+  // Sign in and create account, with 2 of 5 equal.
+  const form = (x: number, title: string, first: string, action: string) =>
+    plain(x, button(title), button(first), button('Email'), button('Password'), button(action));
+  const signIn = form(0, 'Sign in', 'Company', 'Enter'), create = form(400, 'Create account', 'Name', 'Register');
+  assert.deepEqual(answer(section('S', [signIn, create])).groups, []);
+  // Two dialogs over one page.
+  const dialog = (x: number, body: string) => plain(x, instance('Page'), button(body, 'Default', 'Dialog'));
+  assert.deepEqual(answer(section('S', [dialog(0, 'Upgrade?'), dialog(400, 'Cookies')])).groups, []);
+});
+
+test('a component without content and with the same variant is equal, and another variant is not', () => {
+  const screen = (x: number, state: string) => plain(x, text('a'), text('b'), text('c'), button(undefined, state, 'Icon'));
+  assert.deepEqual(answer(section('S', [screen(0, 'On'), screen(400, 'On')])).screens[1]!.equal, [4, 4]);
+  assert.deepEqual(answer(section('S', [screen(0, 'On'), screen(400, 'Off')])).screens[1]!.equal, [3, 4]);
+});
+
+test('the line says what is not equal, with two names and the number of the others', () => {
+  const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(t => text(t));
+  const base = plain(0, ...rows, button('Save'), text('old'));
+  const changed = plain(400, ...rows, button('Save', 'Disabled'), text('one\ntwo'), text('three'), text('x'.repeat(60)));
+  const output = textOf(section('S', [base, changed]));
+  assert.match(output, /8 of 13 parts equal, other content: "Button", extra: "one two", "three" \+1, missing: "old"/);
+});
+
+test('a frame of the size of a screen with a fill is one screen, and a split is said to be a guess', () => {
+  const card = (x: number, y: number, width: number, height: number) =>
+    frame('Card', [x, y, width, height], [text('c')], { fills: [{ type: 'SOLID' }] });
+  const filledFrame = (width: number, height: number, ...children: DesignNode[]) =>
+    node('FRAME', 'Planos', [0, 0, width, height], { fills: [{ type: 'SOLID' }], children });
+  for (const root of [
+    filledFrame(1280, 900, text('Plans'), card(100, 150, 400, 650), card(600, 150, 400, 650)),
+    filledFrame(1366, 1024, card(0, 0, 400, 1024), card(420, 0, 900, 1024)),
+    filledFrame(1280, 1240, card(0, 0, 1280, 600), card(0, 640, 1280, 600)),
+  ]) {
+    const { screens: found } = answer(root);
+    assert.equal(found.length, 1);
+    assert.match(found[0]!.warnings.join(), /holds 2 possible screens/);
+  }
+  const wide = filledFrame(2400, 900, card(0, 0, 375, 812), card(500, 0, 375, 812));
+  assert.match(textOf(wide), new RegExp(`^${wide.id} "Planos" read as a section \\(guess\\)$`, 'm'));
+});
+
+test('two screens with one part in common besides the header group only when the rest is equal', () => {
+  const screen = (x: number, ...texts: string[]) =>
+    plain(x, instance('Header', { absoluteBoundingBox: { x, y: 0, width: 375, height: 60 } }), ...texts.map(t => text(t)));
+  assert.deepEqual(answer(section('S', [screen(0, 'welcome', 'photo'), screen(400, 'welcome')])).groups, []);
+});
+
+test('300 screens with 40 instances of one component are compared in a few seconds', () => {
+  const screen = (s: number) => plain(s * 400, ...Array.from({ length: 40 }, (_, i) =>
+    instance('Row', { children: [0, 1, 2, 3].map(k => text(`${s} ${i} ${k}`)) })));
+  const root = section('S', Array.from({ length: 300 }, (_, s) => screen(s)));
+  const start = performance.now();
+  answer(root);
+  // Under 1 s on a laptop, without coverage. The bound leaves room for a slow runner.
+  assert.ok(performance.now() - start < 8000, `${Math.round(performance.now() - start)} ms`);
+});
+
+test('a screen in no group is told apart from the screens of the groups too', () => {
+  const screen = (x: number, ...texts: string[]) => plain(x, ...texts.map(t => text(t)));
+  const result = answer(section('S', [screen(0, 'Keywords', 'x', 'y'), screen(400, 'Keywords', 'x', 'y'), screen(800, 'Keywords', 'Upgrade?')]));
+  assert.equal(result.screens[2]!.text, 'Upgrade?');
 });
