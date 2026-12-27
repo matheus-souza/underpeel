@@ -16,6 +16,12 @@ export type Cut = { cut: true; message: Buffer; nodes: Kept; blobs: Kept } | { c
 /** A node id of the engine, as `12:34`, or `I12:34;56:78` for a layer inside an instance. */
 export const NODE_ID = /^I?\d+[:-]\d+(;\d+[:-]\d+)*$/;
 
+/**
+ * In place of node ids, for the reads of the whole file that need little of it: the pages alone, or the variables,
+ * their collections and the styles.
+ */
+export const PAGES = '@pages', VARIABLES = '@variables';
+
 const guidKey = (session: number, local: number): string => `${session}:${local}`;
 
 const add = <K>(map: Map<K, number[]>, key: K, value: number): void => {
@@ -69,6 +75,9 @@ interface Nodes {
   starts: Uint32Array;
   ends: Uint32Array;
   canvas: Uint8Array;
+  /** The name of the type, and `style` for a node that is a style. */
+  types: (string | undefined)[];
+  styles: Uint8Array;
   parents: (string | undefined)[];
   byGuid: Map<string, number[]>;
   byKey: Map<string, number[]>;
@@ -79,6 +88,7 @@ function indexNodes(reader: Reader, { node, walker }: Types): Nodes {
   const count = reader.count();
   const nodes: Nodes = {
     guids: Array.from({ length: count }), starts: new Uint32Array(count), ends: new Uint32Array(count), canvas: new Uint8Array(count),
+    types: Array.from({ length: count }), styles: new Uint8Array(count),
     parents: Array.from({ length: count }), byGuid: new Map(), byKey: new Map(), children: new Map(),
   };
   const types = walker.schema[node.fields.find(f => f.name === 'type')!.type]!;
@@ -99,7 +109,14 @@ function indexNodes(reader: Reader, { node, walker }: Types): Nodes {
         walker.field(reader, field, firstGuid);
         if (field.name === 'guid') guid = found;
         else nodes.parents[i] = found;
-      } else if (field.name === 'type') nodes.canvas[i] = top.has(reader.uint()) ? 1 : 0;
+      } else if (field.name === 'type') {
+        const value = reader.uint();
+        nodes.canvas[i] = top.has(value) ? 1 : 0;
+        nodes.types[i] = types.byValue.get(value)?.name;
+      } else if (field.name === 'styleType') {
+        nodes.styles[i] = 1;
+        walker.field(reader, field);
+      }
       else if (field.name === 'key') add(nodes.byKey, reader.string(), i);
       else walker.field(reader, field);
     }
@@ -182,6 +199,14 @@ function choose(message: Buffer, { node, walker }: Types, nodes: Nodes, ids: str
 
   for (let i = 0; i < count; i++) if (nodes.canvas[i]) keep(i, n => toRead.push(n));
   for (const id of ids) {
+    if (id === VARIABLES) {
+      for (let i = 0; i < count; i++) {
+        if (nodes.styles[i] || nodes.types[i] === 'VARIABLE' || nodes.types[i] === 'VARIABLE_SET') subtree(i);
+      }
+      continue;
+    }
+    // The pages are always kept.
+    if (id === PAGES) continue;
     const [root, ...inside] = id.replace(/^I/, '').replaceAll('-', ':').split(';');
     nodes.byGuid.get(root!)?.forEach(i => subtree(i, true));
     for (const layer of inside) refer(nodes.byGuid.get(layer));
@@ -216,7 +241,7 @@ function indexBlobs(reader: Reader, { message, walker }: Types): Uint32Array {
  * place, because the nodes give blobs by position.
  */
 export function cutMessage(message: Buffer, schema: Schema, ids: string[]): Cut {
-  const wrong = ids.find(id => !NODE_ID.test(id));
+  const wrong = ids.find(id => !NODE_ID.test(id) && id !== VARIABLES && id !== PAGES);
   if (wrong !== undefined) return { cut: false, reason: 'not a node id' };
   const types = typesOf(schema);
   if (typeof types === 'string') return { cut: false, reason: types };

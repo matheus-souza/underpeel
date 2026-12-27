@@ -1,10 +1,15 @@
 import { execFile, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acquire, releaseAll } from './lock.ts';
+import { cutEnabled, cuts, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
+import { worthCutting, type CutResult } from './fig/cut-file.ts';
+import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
+import { CUT_ENTRY } from './fig/entry.ts';
+import { acquire, releaseAll, type Turn } from './lock.ts';
 import { memoryLimit } from './memory.ts';
 import type { DesignNode } from './node.ts';
 
@@ -53,11 +58,14 @@ export function stopEngines(): void {
 }
 
 process.on('exit', stopEngines);
+// After the processes that read and write them.
+process.on('exit', removeCuts);
 // A signal for underpeel alone does not reach the engine. After the engines, underpeel ends by the same signal.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.once(signal, () => {
     stopEngines();
     releaseAll();
+    removeCuts();
     process.kill(process.pid, signal);
   });
 }
@@ -70,7 +78,7 @@ type Failure = { code?: unknown; signal?: unknown };
  */
 function execute(
   file: string, args: string[], late: (seconds: number) => string, explain?: (error: Failure, stderr: string) => string | undefined,
-  started?: (pid: number) => void,
+  started?: (pid: number) => void, input?: string,
 ): Promise<string> {
   const seconds = timeLimit();
   return new Promise((resolve, reject) => {
@@ -85,6 +93,11 @@ function execute(
     });
     running.add(child);
     if (child.pid !== undefined) started?.(child.pid);
+    if (input !== undefined) {
+      // A child that ended before it read says why by its exit.
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(input);
+    }
   });
 }
 
@@ -163,14 +176,74 @@ function memoryError(limit: number | undefined, { signal }: Failure, stderr: str
 
 const cacheFolder = (): string => process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
 
-/** The second argument is always the .fig file. */
-async function run(args: string[]): Promise<string> {
-  assertLocal(args[1]);
+const late = (seconds: number): string =>
+  `the engine did not answer in ${seconds} s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds`;
+
+/**
+ * Writes a cut of `file` in a process of its own, which gives its memory back and can be killed. Undefined when there
+ * is no cut, for any reason: then the engine reads the whole file. Only a cancel is an error.
+ */
+async function writeCut(file: string, ids: string[], limit: number | undefined, turn: Turn): Promise<string | undefined> {
+  const dir = newCutDir();
+  // The name of the file, in case an answer says it.
+  const out = join(dir, basename(file));
+  try {
+    // Node does not start under `ulimit -v`, which counts all of the address space. So the cut limits its own heap,
+    // and the size of each part that it decompresses, from the limit of the engine.
+    const heap = limit === undefined ? [] : [`--max-old-space-size=${Math.floor(limit / 2)}`];
+    const most = limit === undefined ? [] : [String(Math.floor(limit / 4))];
+    const answer = await execute(process.execPath, [...heap, CUT_ENTRY, file, out, ...most],
+      seconds => `the cut did not finish in ${seconds} s`, undefined, turn.engine, ids.join('\n'));
+    if ((JSON.parse(answer) as CutResult).cut) return out;
+  } catch (error) {
+    if (error instanceof Cancelled) {
+      removeCutDir(dir);
+      throw error;
+    }
+  }
+  removeCutDir(dir);
+  return undefined;
+}
+
+/** The cut of the file for these nodes. One run of a command cuts the same file for the same nodes once. */
+async function cutOf(file: string, ids: string[], limit: number | undefined, turn: Turn): Promise<{ key: string; path: string } | undefined> {
+  const found = await stat(file).catch(() => undefined);
+  if (!found || !worthCutting(file)) return undefined;
+  const wanted = [...new Set(ids.map(id => NODE_ID.test(id) ? id.replaceAll('-', ':') : id))].sort();
+  const key = JSON.stringify([absolute(file), found.size, found.mtimeMs, wanted]);
+  if (!cuts.has(key)) cuts.set(key, await writeCut(file, wanted, limit, turn));
+  const path = cuts.get(key);
+  return path === undefined ? undefined : { key, path };
+}
+
+/** True when both paths reach one file, through any link. */
+async function sameFile(a: string, b: string): Promise<boolean> {
+  const [first, second] = await Promise.all([a, b].map(path => stat(path).catch(() => undefined)));
+  return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
+}
+
+/** A node that the cut does not have is not in the file either: the whole file gives the same error. */
+const NOT_FOUND = /^node .+ not found/;
+
+let swept = false;
+
+/**
+ * The second argument is always the .fig file. `ids` are the nodes that the answer is about: then the engine can read a
+ * cut of the file.
+ */
+async function run(args: string[], ids?: string[]): Promise<string> {
+  const file = args[1]!;
+  assertLocal(file);
   const before = stops;
   const cancel = (): never => { throw new Cancelled('the call was cancelled'); };
   // A wrong value fails before any wait.
   memoryLimit();
+  const cutting = cutEnabled();
   const engine = await binary();
+  if (!swept) {
+    swept = true;
+    sweepCuts();
+  }
   // One engine at a time for each user: each one holds the whole file in memory.
   const seconds = timeLimit();
   const release = await acquire(join(cacheFolder(), 'underpeel'), seconds, () => stops !== before);
@@ -183,12 +256,33 @@ async function run(args: string[]): Promise<string> {
     if (stops !== before) cancel();
     // The limit comes from the memory that is free now, after the engine before this one.
     const limit = memoryLimit();
-    const [file, all] = limit === undefined
-      ? [engine, args]
-      : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...args]];
-    return await execute(file, all, late =>
-      `the engine did not answer in ${late} s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds`,
-    (error, stderr) => memoryError(limit, error, stderr), release.engine);
+    const read = (all: string[], advice?: string): Promise<string> => {
+      const [program, programArgs] = limit === undefined
+        ? [engine, all]
+        : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...all]];
+      return execute(program, programArgs, late, (error, stderr) => {
+        const lack = memoryError(limit, error, stderr);
+        return lack && advice ? `${lack}.\n${advice}` : lack;
+      }, release.engine);
+    };
+    const part = cutting && ids ? await cutOf(file, ids, limit, release) : undefined;
+    if (stops !== before) cancel();
+    if (part) {
+      // As the JSON of an answer has a path, and then as a plain text has it.
+      const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
+      const said = (text: string): string => text.replaceAll(inJson(part.path), inJson(file)).replaceAll(part.path, file);
+      try {
+        return said(await read(args.with(1, part.path)));
+      } catch (error) {
+        if (error instanceof Cancelled || NOT_FOUND.test((error as Error).message)) throw error;
+        // Whatever the cut did, the whole file has the last word.
+        cuts.set(part.key, undefined);
+        if (stops !== before) cancel();
+      }
+    }
+    // Only a search reads the whole file and has a narrow form.
+    return await read(args, cutting && args[0] === 'search' && !ids
+      ? 'A search inside one screen needs much less memory: give its link or id (find --node).' : undefined);
   } finally {
     release();
   }
@@ -213,7 +307,7 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
 }
 
 async function readReply(file: string, node: string): Promise<EngineReply & { document: EngineNode }> {
-  const reply = JSON.parse(await run(['nodes', file, node])) as EngineReply;
+  const reply = JSON.parse(await run(['nodes', file, node], [node])) as EngineReply;
   if (!reply.document?.id) throw new Error('the engine returned no document for this node');
   nameComponents(reply.document, reply);
   return reply as EngineReply & { document: EngineNode };
@@ -246,7 +340,7 @@ export async function readNodeAndNames(file: string, node: string): Promise<Node
  * an argument that starts with a dash as an option: the caller gives only ids and links.
  */
 export async function readNodesAndNames(file: string, nodes: string[]): Promise<Names & { documents: DesignNode[] }> {
-  const output = await run(['nodes', file, '--ids', ...nodes]);
+  const output = await run(['nodes', file, '--ids', ...nodes], nodes);
   const styles: Names['styles'] = {}, components: Names['components'] = {};
   const documents = output.trim().split('\n').map(line => {
     const reply = JSON.parse(line) as EngineReply & { error?: string };
@@ -268,7 +362,7 @@ export interface Page { id: string; name: string }
 
 /** The pages of the file, without the internal ones. */
 export async function listPages(file: string): Promise<Page[]> {
-  const reply = JSON.parse(await run(['tree', file, '--depth', '1', '--json'])) as {
+  const reply = JSON.parse(await run(['tree', file, '--depth', '1', '--json'], [PAGES])) as {
     children?: (Page & { visible?: boolean })[];
   };
   if (!reply.children) throw new Error('the engine returned no pages');
@@ -321,7 +415,7 @@ async function search(file: string, query: string, limit: number, types?: string
   // The engine reads a query that starts with a dash as an option. It ignores spaces around the query.
   const text = query.startsWith('-') ? ` ${query}` : query;
   const args = ['search', file, text, ...(node ? ['--node', node] : []), ...(types ? ['--type', types] : []), '--limit', String(limit)];
-  const reply = JSON.parse(await run(args)) as {
+  const reply = JSON.parse(await run(args, node ? [node] : undefined)) as {
     results?: { ref: { nodeId: string }; type: string; name: string; path: { id?: string; name: string }[]; matches?: Match[] }[];
     hasMore?: boolean;
     coverage?: {
@@ -402,7 +496,9 @@ export async function renderNode(file: string, node: string, out: string, scale?
   assertLocal(out);
   const args = ['export', file, node, out, ...(scale === undefined ? [] : ['--scale', String(scale)]),
     ...(layout ? ['--bounds', 'layout'] : [])];
-  const { path, width, height, warnings = [] } = JSON.parse(await run(args)) as Partial<RenderedImage>;
+  // An output that is the .fig itself: only the engine that reads that file can protect it.
+  const ids = await sameFile(out, file) ? undefined : [node];
+  const { path, width, height, warnings = [] } = JSON.parse(await run(args, ids)) as Partial<RenderedImage>;
   if (!path || !width || !height) throw new Error('the engine returned no image');
   return { path, width, height, warnings };
 }
@@ -458,7 +554,9 @@ export async function compareImage(file: string, node: string, capture: string, 
     ...(fullPage ? ['--full-page'] : []),
     ...(strict ? ['--threshold', String(STRICT_THRESHOLD)] : []),
     ...(diff === undefined ? [] : ['--out', diff])];
-  const output = await run(args).catch((e: Error) => { throw new Error(ownOptions(e.message)); });
+  const layers = ignore.join(',').split(',').map(id => id.trim()).filter(Boolean);
+  const ids = diff !== undefined && await sameFile(diff, file) ? undefined : [node, ...layers];
+  const output = await run(args, ids).catch((e: Error) => { throw new Error(ownOptions(e.message)); });
   const reply = JSON.parse(output) as Partial<Omit<Comparison, 'regions'>> & {
     screenshot?: Size; frame?: Size; regionCount?: number; path?: string;
     regions?: (Omit<Region, 'layers'> & { nodes?: Region['layers'] })[] | null;
@@ -490,7 +588,7 @@ interface Variable { id: string; resolvedType?: string; scopes?: string[]; value
  * gap, in every mode. A name or an open scope would be a guess. Negative values pull layers together and are left out.
  */
 export async function readGapVariables(file: string): Promise<number[]> {
-  const { variables = [] } = JSON.parse(await run(['variables', file])) as { variables?: Variable[] };
+  const { variables = [] } = JSON.parse(await run(['variables', file], [VARIABLES])) as { variables?: Variable[] };
   const byId = new Map(variables.map(v => [v.id, v]));
   /** The numbers of a value. An alias gives the numbers of its variable, and `seen` stops a cycle. */
   const numbers = (value: VariableValue, seen: Set<string>): number[] => {
@@ -514,7 +612,7 @@ export async function readStyleNodes(file: string, ids: string[]): Promise<Recor
   // An id comes from the file: only one that cannot pass for an option goes to the engine.
   const asked = ids.filter(id => /^\d+:\d+$/.test(id));
   if (!asked.length) return found;
-  const output = await run(['nodes', file, '--ids', ...asked]);
+  const output = await run(['nodes', file, '--ids', ...asked], asked);
   for (const line of output.trim().split('\n')) {
     const { nodeId, document } = JSON.parse(line) as { nodeId: string; document?: DesignNode };
     if (document) found[nodeId] = document;
@@ -534,7 +632,7 @@ export interface Variables {
 
 /** The variables that a node uses, or every local variable. */
 export async function readVariables(file: string, node?: string): Promise<Variables> {
-  const reply = JSON.parse(await run(['variables', file, ...(node === undefined ? [] : [node])])) as {
+  const reply = JSON.parse(await run(['variables', file, ...(node === undefined ? [] : [node])], [node ?? VARIABLES])) as {
     collections?: Collection[];
     variables?: (Variable & { name: string; variableCollectionId?: string })[];
   };

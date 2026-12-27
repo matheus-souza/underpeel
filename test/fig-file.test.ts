@@ -63,13 +63,9 @@ test('only a large canvas.fig is worth a cut', () => {
   assert.equal(worthCutting(join(dir, 'none.fig')), false);
 });
 
-test('a Figma link is a node too', () => {
+test('a Figma link is not a node id', () => {
   const file = fig(canvasBytes(message));
-  const result = cutFile(file, ['https://www.figma.com/design/abc/x?node-id=1-1'], path());
-  assert.equal(result.cut && result.nodes.kept, 3);
-  for (const wrong of ['https://www.figma.com/design/abc/x', 'https://example.com/?node-id=1-1']) {
-    assert.deepEqual(cutFile(file, [wrong], path()), { cut: false, reason: 'not a node id' });
-  }
+  assert.deepEqual(cutFile(file, ['https://www.figma.com/design/abc/x?node-id=1-1'], path()), { cut: false, reason: 'not a node id' });
 });
 
 test('a file of another format gives the reason, and writes nothing', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cutMessage, type Cut } from '../src/fig/cut-message.ts';
+import { cutMessage, PAGES, VARIABLES, type Cut } from '../src/fig/cut-message.ts';
 import { FigFormatError } from '../src/fig/error.ts';
 import { parseSchema, Reader } from '../src/fig/kiwi.ts';
 import { encode, guid, node, schemaBytes, SPEC, type Spec } from './fig-fixture.ts';
@@ -220,4 +220,18 @@ test('a malformed schema is a format error', () => {
   for (let length = 0; length < full.length; length++) {
     assert.throws(() => parseSchema(full.subarray(0, length)), FigFormatError);
   }
+});
+
+test('the pages alone, and the variables with the styles, are selectors in place of ids', () => {
+  const spec: Spec = SPEC.map(d => d[0] === 'NodeType' ? [d[0], d[1], [...d[2], 'VARIABLE', 'VARIABLE_SET']]
+    : d[0] === 'NodeChange' ? [d[0], d[1], [...d[2], 'styleType:uint']] : d);
+  const nodes = [...BASE, node('3:1', 'VARIABLE_SET', '0:2'), node('3:2', 'VARIABLE', '0:2', { refs: [ref('3:1')] }),
+    node('4:1', 'TEXT', '0:2', { styleType: 1 })];
+  const kept = (selector: string) => {
+    const result = cutMessage(encode({ nodeChanges: nodes }, spec), parseSchema(schemaBytes(spec)), [selector]);
+    assert.ok(result.cut);
+    return result.nodes.kept;
+  };
+  assert.equal(kept(PAGES), 3);
+  assert.equal(kept(VARIABLES), 6);
 });

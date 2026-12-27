@@ -5,6 +5,7 @@ import { homedir, release } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
+import { cutEnabled } from '../cuts.ts';
 import { engineState } from '../engine.ts';
 import { listAgents, loads } from '../kiro.ts';
 import { memoryLimit, readMemory } from '../memory.ts';
@@ -147,6 +148,11 @@ export async function doctor(system: System, names = false): Promise<{ text: str
       : `ok memory: ${memory ? `${memory.free} MB free, ` : ''}the engine can use ${limit} MB`);
   } catch (e) {
     lines.push(stop(`memory: ${(e as Error).message}`));
+  }
+  try {
+    if (!cutEnabled()) lines.push('ok cut: off by UNDERPEEL_CUT, so the engine always reads the whole file');
+  } catch (e) {
+    lines.push(stop(`cut: ${(e as Error).message}`));
   }
   const wanted = await packagedSkill();
   for (const agent of NAMES) lines.push(await skillLine(agent, system, wanted));
