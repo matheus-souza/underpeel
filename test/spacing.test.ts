@@ -47,6 +47,12 @@ test('a screen that moved as a whole is told apart from a change of one space', 
   assert.equal(run(root, { a: { dy: 24 }, b: { dy: 24 } }).shifted, 24);
   assert.equal(run(root, { b: { dy: 24 } }).shifted, undefined);
   assert.equal(run(root).shifted, undefined);
+  // With the first layer in its place, what moved below it is a change of the screen, not a bar above it.
+  const column = frame([block('a', 0, 0), block('b', 0, 36), block('c', 0, 72), block('d', 0, 108), block('e', 0, 144), block('f', 0, 180)],
+    { layoutMode: 'VERTICAL', absoluteBoundingBox: box(0, 0, 40, 200) });
+  const below = { b: { dy: 24 }, c: { dy: 24 }, d: { dy: 24 }, e: { dy: 24 }, f: { dy: 24 } };
+  assert.equal(run(column, below).shifted, undefined);
+  assert.equal(run(column, { a: { dy: 24 }, ...below }).shifted, 24);
 });
 
 test('a layer that another one covers is not located: the image of the design shows the other one', () => {

@@ -130,11 +130,14 @@ function formatSpacings({ total, checked, estimated, notFound, hidden: flexible,
     lines.push(`${flexible} ${spacings}, not listed while a fixed one differs`);
   }
   if (total) {
+    const unknown = total - checked;
     let rest = estimated ? ` (${estimated} by estimate)` : '';
+    // "All" is only true when no spacing is left out.
     if (checked && !differences.length) {
-      rest = estimated ? `, all within tolerance: 1 px, or 2 px for the ${estimated} by estimate` : ', all within 1 px';
+      if (unknown) rest = `, no difference above 1 px${estimated ? ` (2 px for the ${estimated} by estimate)` : ''} in them`;
+      else rest = estimated ? `, all within tolerance: 1 px, or 2 px for the ${estimated} by estimate` : ', all within 1 px';
     }
-    lines.push(`${checked} of ${total} spacings checked${rest}`);
+    lines.push(`${checked} of ${total} spacings checked${rest}${unknown ? `; ${unknown} unknown` : ''}`);
   }
   if (notFound) lines.push(`${notFound} ${notFound === 1 ? 'layer' : 'layers'} not found in the capture`);
   return lines;
@@ -158,10 +161,10 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
   const count = total === 1 ? '1 region differs' : `${total} regions differ`;
   const none = spacings?.differences.length ? 'no region differs' : 'no differences found';
   const summary = total === 0 ? none : `${count}, ${percent}% of pixels`;
-  // With the capture moved as a whole, every other line comes from that: the warning goes first.
+  // With the capture moved as a whole, a bar can be the cause of the lines: the warning goes first, and they stay.
   const bars = spacings?.shifted && uncompared?.below ? spacings.shifted : 0;
   const lines = [
-    ...bars ? [`warning: everything is ${bars} px lower in the capture, which is taller than the node: cut the system bars with --crop-top and --crop-bottom`] : [],
+    ...bars ? [`warning: everything is ${bars} px lower in the capture, which is taller than the node: if it has a status bar, cut it with --crop-top; if not, check the space at the top`] : [],
     ...spacings ? formatSpacings(spacings, limit) : [],
     summary + at, ...regions.map(formatRegion),
   ];
@@ -178,14 +181,14 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
 }
 
 export const reviewCommand: Command = {
-  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json]   screen against design'],
+  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design'],
   async run(args) {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true,
       options: {
         diff: { type: 'string' }, ignore: { type: 'string', multiple: true }, 'full-page': { type: 'boolean' }, strict: { type: 'boolean' },
         scale: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' },
-        'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' },
+        'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' }, spacing: { type: 'boolean' },
       },
     });
     const [file, node, capture, extra] = positionals;
@@ -207,11 +210,14 @@ export const reviewCommand: Command = {
     let comparison = await withCrop(capture, crop, path =>
       compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], strict: values.strict, diff }));
     let spacings: Check | undefined;
-    try {
-      spacings = await checkSpacings(file, node, capture, crop, comparison.scale, ignore);
-    } catch (error) {
-      // The regions are still true, so a capture that only the engine can read keeps them.
-      comparison = { ...comparison, warnings: [...comparison.warnings, `spacings not checked: ${(error as Error).message}`] };
+    // Experimental: it costs time and misses many spacings, so only who asks gets it.
+    if (values.spacing) {
+      try {
+        spacings = await checkSpacings(file, node, capture, crop, comparison.scale, ignore);
+      } catch (error) {
+        // The regions are still true, so a capture that only the engine can read keeps them.
+        comparison = { ...comparison, warnings: [...comparison.warnings, `spacings not checked: ${(error as Error).message}`] };
+      }
     }
     if (values.json) {
       const clean = !comparison.total && !spacings?.differences.length;

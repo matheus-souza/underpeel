@@ -1,6 +1,14 @@
 # O `review` mede os espaços na captura, camada por camada
 
-O `compare-image` do motor não vê um deslocamento de 1 px, nem um gap de 24 para 25 px com o resto da tela deslocado. Ele também não diz quantos px faltam. O `review` passa a fazer essa conta, antes das regiões.
+## Situação
+
+A conferência dos espaços é experimental e vem desligada. `review --spacing` liga a conferência, e o MCP tem o booleano `spacing`. Sem a opção, a saída e o tempo são os da comparação de pixels.
+
+Uma linha merece ser olhada. A ausência de linha não prova nada: a conferência vê menos da metade das mudanças em quadros novos.
+
+## Contexto
+
+O `compare-image` do motor não vê um deslocamento de 1 px, nem um gap de 24 para 25 px com o resto da tela deslocado. Ele também não diz quantos px faltam. Com `--spacing`, o `review` faz essa conta, antes das regiões.
 
 ## Método
 
@@ -21,7 +29,7 @@ Um alarme falso custa mais que uma omissão, porque o agente muda código por ca
 
 - Um encaixe precisa de nota 0,9, ou 0,8 em um texto. Outro renderizador desenha a letra até 1 px fora do lugar.
 - Um desenho que também encaixa deslocado no próprio design, naquele eixo, não serve de âncora. Em empate, vale o lugar previsto.
-- Um lugar a mais de 16 px do nó de toda previsão precisa de outra camada vizinha, ou do lado oposto, com o mesmo deslocamento.
+- Um lugar a mais de 16 px do nó do lugar no design precisa de confirmação, a menos que repita o deslocamento de uma vizinha. Perto dele não basta. Só confirma o lado oposto da mesma caixa ou uma camada vizinha com outro desenho. Desenhos iguais erram juntos.
 - A faixa de um lado precisa de uma borda visível. Um lado na borda da imagem não tem.
 - Uma camada coberta por outra opaca, na parte dentro do nó, não é procurada.
 - Na horizontal, um texto só tem o lado em que está alinhado. A largura de um texto muda com o renderizador.
@@ -35,7 +43,8 @@ Um alarme falso custa mais que uma omissão, porque o agente muda código por ca
 - Uma causa, uma linha. Um espaço flexível só aparece quando nenhum espaço fixo do mesmo eixo difere. A saída conta os escondidos.
 - Um texto com nota abaixo de 0,9, ou localizado pelo centro da tinta, leva `estimate` e tolera 2 px.
 - O centro da tinta vale só quando a altura da tinta difere no máximo 4 px do nó, e fora de pilhas de textos iguais.
-- Quando quase tudo desceu e a captura é mais alta que o nó, o aviso das barras do sistema vem primeiro.
+- Quando quase tudo desceu, inclusive a primeira camada, e a captura é mais alta que o nó, um aviso condicional vem primeiro. As linhas continuam.
+- `all within 1 px` só aparece quando todos os espaços foram conferidos. Senão, a saída conta os `unknown`.
 - O `--ignore` tira os espaços que a camada, ou algo dentro dela, limita.
 
 ### Densidade
@@ -60,9 +69,9 @@ Uma linha é falsa quando nada mudou ali, ou quando o valor erra mais de 1,5 px.
 |---|---|---|
 | Imagem idêntica, 4 densidades | 61% | 0 |
 | Inter, 1x, 2x e 3x | 39%, 44% e 41% | 0, 3 e 2 |
-| Roboto, 2x | 31% | 8 (6 com `estimate`) |
+| Roboto, 2x | 30% | 5 (3 com `estimate`) |
 
-Mudanças: 134 detectadas de 240 (56%), e 2 linhas falsas. As duas são de um quadro em que o Chrome e o design diferem em 46 px.
+Mudanças: 133 detectadas de 240 (55%), e 2 linhas falsas. As duas são de um quadro em que o Chrome e o design diferem em 46 px.
 
 ### 18 quadros sorteados, sem ajuste
 
@@ -72,35 +81,52 @@ Mudanças: 134 detectadas de 240 (56%), e 2 linhas falsas. As duas são de um qu
 | Inter, 1x, 2x e 3x | 32%, 34% e 33% | 0, 0 e 1 |
 | Roboto, 2x | 21% | 0 |
 
-Mudanças: 74 detectadas de 142 (52%), e nenhuma linha falsa.
+Mudanças: 55 detectadas de 102 (54%), e nenhuma linha falsa.
 
 ### O preço das omissões
 
 A primeira versão aceitava mais encaixes. Nos 35 quadros, ela conferia 85% na imagem idêntica e detectava 68% das mudanças. Ela dava 46 linhas falsas nas mudanças e 26 linhas falsas sem `estimate` em Roboto.
 
+### 15 quadros sorteados pelo revisor
+
+Medida de uma versão anterior à regra atual de confirmação.
+
+| Caso | Resultado |
+|---|---|
+| Imagem idêntica | 0 linhas falsas |
+| Inter, 1x, 2x e 3x | 2, 2 e 3 linhas falsas |
+| Roboto, 2x | 2 linhas falsas |
+| Mudanças | 35 vistas de 84 (42%), sem linha falsa nova |
+
 ### Tempo e memória
 
-CLI inteira, com o motor, em um computador com 7 GB de RAM.
+CLI inteira, com o motor, em um computador com 7 GB de RAM. O tempo varia com a carga do computador.
 
 | Captura | Espaços | Tempo | Pico de memória |
 |---|---|---|---|
-| 1200×2245 em 3x (3600×6735), sem o limite | 170 | 16,9 s | 1,2 GB |
-| 1200×2245 em 3x, com o limite | 170 | 8,6 s | 450 MB |
-| 1735×5674 em 1x | 296 | 19 s | 590 MB |
+| Sem `--spacing`, 3600×6735 | 0 | 1,8 s | 450 MB |
+| 3600×6735 em 3x, imagem idêntica | 170 | 9 a 14 s | 450 MB |
+| 3600×6735 em 3x, tela do Chrome | 170 | 12 a 17 s | 800 MB |
+| 1735×5674 em 1x | 296 | 19 a 33 s | 590 MB |
 
-A busca em JavaScript é a maior parte do tempo. O limite não muda uma captura em 1x.
+Sem o limite de densidade, o primeiro caso levava 17 s e 1,2 GB. A busca em JavaScript é a maior parte do tempo. O limite não muda uma captura em 1x.
 
-Perda do limite, nos 10 quadros acima de 8 milhões de pixels em 3x: a imagem idêntica confere 630 espaços em vez de 632. Com mudanças, detecta 12 de 34 em vez de 15, sem linha falsa nova.
+Perda do limite:
+
+- Nos 10 quadros acima de 8 milhões de pixels em 3x, a imagem idêntica confere 630 espaços em vez de 632. Com mudanças, detecta 12 de 34 em vez de 15.
+- O revisor mediu um quadro de 542 espaços, em Inter 3x: os conferidos caem de 220 para 160.
 
 ## Limites
 
 - Captura de aparelho real, imagem de fundo e tema escuro não foram medidos.
+- Colunas de texto que se movem na horizontal ficam sem conferir. O rodapé do Simple Design System, com as colunas 40 px à direita, é o caso nos testes.
 - O `review` confere menos da metade dos espaços em uma tela com reflow. `no differences found` não é prova.
 - Outro renderizador pode deslocar a tinta 1,5 px, o que passa da tolerância.
 - Um container tão fino quanto a faixa não mostra qual lado cresceu.
 - A faixa de um container também vê o conteúdo que entra nela. Então a diferença pode aparecer no lado oposto.
 - O `review` confere só os espaços que o `measure` lista.
 - Uma mudança maior que 64 px em um só espaço deixa as camadas seguintes sem conferir.
+- Uma imagem que cresce com o frame pode encaixar no lugar antigo. Então a linha mostra só parte da mudança.
 
 ## Alternativas
 

@@ -47,7 +47,10 @@ const CANDIDATES = 8;
 /** A coarse place this far below the best one is not worth a look at full size. */
 const COARSE_GAP = 0.3;
 const COARSE_PIXELS = 1500;
-/** Node px from every prediction above which a place needs another layer that agrees with it. */
+/**
+ * Node px from its place in the design above which a fit needs another layer that agrees with it, unless it has the
+ * offset of a neighbor. Only near that offset is not enough: a chain of such steps reaches a similar drawing.
+ */
 const JUMP = 16;
 /** Node px along which a drawing must not fit its own design: otherwise it says nothing about the axis. */
 const SLIDES = [2, 4];
@@ -256,6 +259,24 @@ class Search {
     });
   }
 
+  /**
+   * True when one drawing also shows in the design where the other one is, as in two rows alike: a wrong place of
+   * one of them is then as likely for the other.
+   */
+  alike(a: Template, b: Template): boolean {
+    this.own ??= integral(this.design);
+    const slack = Math.round(2 * this.scale);
+    return [[a, b], [b, a]].some(([drawing, other]) => {
+      for (let y = other!.rect.y - slack; y <= other!.rect.y + slack; y++) {
+        for (let x = other!.rect.x - slack; x <= other!.rect.x + slack; x++) {
+          if (x >= 0 && y >= 0 && x + drawing!.rect.width <= this.design.width && y + drawing!.rect.height <= this.design.height
+            && correlate(this.own!, drawing!, x, y) >= MIN_SCORE) return true;
+        }
+      }
+      return false;
+    });
+  }
+
   /** Every place that fits within reach of the predictions, the best first. */
   places(template: Template, predictions: [number, number][]): Place[] {
     const { rect } = template;
@@ -368,24 +389,31 @@ function isStacked(anchors: Anchor[], index: number): boolean {
 interface Found {
   index: number;
   box: Box;
+  side?: Side;
   place: Place;
-  rect: Rect;
+  template: Template;
   /** False while the place is far from every other one and no layer agrees with it: it can be a similar drawing. */
   sure: boolean;
 }
+
+const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 /** Node px between two boxes, 0 when they touch. */
 const between = (a: Box, b: Box): number => Math.hypot(Math.max(0, a.x - b.x - b.width, b.x - a.x - a.width),
   Math.max(0, a.y - b.y - b.height, b.y - a.y - a.height));
 
+const OPPOSITE = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const;
+
 /**
- * Marks as sure a new place and every unsure one that agrees with it: another drawing of a layer near it, such as
- * the other side of the same box, that moved by the same offset.
+ * Marks as sure a new place and every unsure one that agrees with it, having moved by the same offset: the other
+ * side of the same box, or a layer near it with another drawing.
  */
-function confirm(found: Found[], one: Found, scale: number): void {
+function confirm(found: Found[], one: Found, search: Search, scale: number): void {
   for (const other of found) {
-    if (other === one || covers(other.rect, one.rect) || between(other.box, one.box) > 2 * REACH) continue;
-    if (Math.hypot(other.place.dx - one.place.dx, other.place.dy - one.place.dy) <= scale + 1) one.sure = other.sure = true;
+    if (other === one || covers(other.template.rect, one.template.rect) || between(other.box, one.box) > 2 * REACH) continue;
+    if (Math.hypot(other.place.dx - one.place.dx, other.place.dy - one.place.dy) > scale + 1) continue;
+    const opposite = one.side && other.side === OPPOSITE[one.side] && sameBox(one.box, other.box);
+    if (opposite || !search.alike(one.template, other.template)) one.sure = other.sure = true;
   }
 }
 
@@ -413,9 +441,11 @@ export function locate(design: Gray, capture: Gray, anchors: Anchor[], scale: nu
     const sure = offsets(found.filter(f => f.sure));
     const place = choose(search.places(template, offsets(found)), anchor, sure, scale);
     if (place) {
-      const one: Found = { index, box: anchor.box, place, rect: template.rect, sure: away(place, sure) <= JUMP * scale };
+      const one: Found = {
+        index, box: anchor.box, ...(anchor.side && { side: anchor.side }), place, template, sure: away(place, [[0, 0]]) <= JUMP * scale || away(place, sure) <= scale + 1,
+      };
       found.push(one);
-      confirm(found, one, scale);
+      confirm(found, one, search, scale);
     }
     // Only the height of a line says where a text is: its width follows the font.
     else if (anchor.text && anchor.axis === 'y' && !isStacked(anchors, index)) out[index] = estimate(capture, layer, template.rect, sure[0]!, scale);
@@ -425,7 +455,7 @@ export function locate(design: Gray, capture: Gray, anchors: Anchor[], scale: nu
   const moved = (p: Place): number => Math.hypot(p.dx, p.dy);
   const better = (a: Place, b: Place): number => Math.abs(a.score - b.score) > RIVAL / 2 ? b.score - a.score : moved(a) - moved(b);
   const taken: { rect: Rect; design: Rect }[] = [];
-  for (const { index, place, rect, sure } of [...found].sort((a, b) => better(a.place, b.place))) {
+  for (const { index, place, template: { rect }, sure } of [...found].sort((a, b) => better(a.place, b.place))) {
     const at = { ...rect, x: rect.x + place.dx, y: rect.y + place.dy };
     if (taken.some(t => covers(t.rect, at) && !covers(t.design, rect))) continue;
     taken.push({ rect: at, design: rect });

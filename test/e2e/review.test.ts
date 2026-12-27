@@ -14,19 +14,12 @@ const FOOTER = '175:4454';
 const COLUMN = 'I175:4454;2162:8659';
 const run = promisify(execFile);
 const cli = async (...args: string[]) => (await run(process.execPath, ['src/cli.ts', ...args])).stdout.trimEnd().split('\n');
-/**
- * What the output says when nothing differs: the spacings that were checked, no region, and what the comparison
- * misses. No line of a spacing is there.
- */
+/** What the output says when there is no region. The second line is about what the comparison misses. */
 const unchanged = async (lines: Promise<string[]>, scale = '') => {
-  const out = await lines;
-  const [summary, blind] = out.slice(-2);
-  assert.equal(summary, `no differences found${scale}`);
-  assert.match(blind!, /underpeel measure$/);
-  for (const line of out.slice(0, -2)) assert.match(line, /^\d+ of \d+ spacings checked, all within 1 px|^\d+ layers? not found/);
+  const [summary, blind, ...rest] = await lines;
+  assert.deepEqual([summary, rest], [`no differences found${scale}`, []]);
+  assert.match(blind!, /^it can miss .*underpeel measure$/);
 };
-/** The lines of the region comparison, after those of the spacings. */
-const regionsOf = (lines: string[]) => lines.slice(lines.findIndex(l => /regions? differs?, |^no (region differs|differences found)/.test(l)));
 const review = (capture: string, ...args: string[]) => cli('review', SAMPLE, FOOTER, capture, ...args);
 
 assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
@@ -60,14 +53,14 @@ test('--crop-top and --crop-bottom take the system bars out of a 2x capture', as
   const framed = await save('framed.png', resize(image, 48, image.height + 48 + 96));
   const original = await readFile(framed);
   const before = await review(framed);
-  assert.match(regionsOf(before)[0]!, /^\d+ regions differ, [\d.]+% of pixels, scale 2$/);
+  assert.match(before[0]!, /^\d+ regions differ, [\d.]+% of pixels, scale 2$/);
   assert.match(before.join('\n'), /system bars can take 144 px in total/);
   await unchanged(review(framed, '--crop-top', '48', '--crop-bottom', '96'), ', scale 2');
   assert.deepEqual(await readFile(framed), original);
 });
 
 test('a moved block shows its region and layers', async () => {
-  const [summary, ...regions] = regionsOf(await review(moved));
+  const [summary, ...regions] = await review(moved);
   assert.equal(summary, '1 region differs, 0.6% of pixels');
   assert.match(regions[0]!, new RegExp(`^x=3\\d\\d y=\\d+ \\d+x\\d+.*: .*\\[${COLUMN}`));
 });
@@ -85,7 +78,7 @@ test('--ignore leaves a layer out', async () => {
 });
 
 test('--json without a region says what the comparison misses', async () => {
-  assert.match(JSON.parse((await review(same, '--json')).join('')).note, /^3 spacings were not checked/);
+  assert.match(JSON.parse((await review(same, '--json')).join('')).note, /^it can miss 1 px shifts/);
   assert.equal(JSON.parse((await review(moved, '--json')).join('')).note, undefined);
 });
 
@@ -99,7 +92,7 @@ test('--json returns the regions and the sizes', async () => {
 
 test('a status bar on top shows differences and a warning about the rows below', async () => {
   const lines = await review(await save('bar.png', resize(screen, 24, screen.height + 24)));
-  assert.match(regionsOf(lines)[0]!, /^\d+ regions differ/);
+  assert.match(lines[0]!, /^\d+ regions differ/);
   assert.match(lines.join('\n'), /^warning: 24 px of the capture below the node were not compared; system bars can take 24 px in total/m);
   assert.match(lines.at(-1)!, /^\d+ more regions: use --limit 20$/);
   // A region where every layer is a text has a mark: the capture can use another font.
@@ -138,7 +131,7 @@ test('--strict sees a missing light divider that the default comparison does not
   for (let x = 400; x < 1000; x++) data.fill(230, (420 * screen.width + x) * 4, (420 * screen.width + x) * 4 + 3);
   const divider = await save('divider.png', { ...screen, data });
   await unchanged(review(divider));
-  assert.equal(regionsOf(await review(divider, '--strict'))[0], '1 region differs, 0.1% of pixels');
+  assert.equal((await review(divider, '--strict'))[0], '1 region differs, 0.1% of pixels');
 });
 
 test('the whole document as a node is an error that says what to do', async () => {
@@ -150,30 +143,36 @@ test('the whole document as a node is an error that says what to do', async () =
 const changes = (lines: string[]) => lines.filter(l => / in the design, /.test(l)).map(l => l.trim());
 
 // The 3 that are left out end at the right of texts aligned to the left, where no edge shows.
-test('the capture of the design checks the same spacings at any density', async () => {
+test('--spacing checks the same spacings of the capture of the design at any density', async () => {
   for (const scale of ['1', '2', '2.625', '3']) {
     const path = join(dir, `all${scale}.png`);
     await cli('render', SAMPLE, FOOTER, path, '--scale', scale);
-    const lines = await review(path, '--scale', scale);
-    assert.equal(lines[0], '29 of 32 spacings checked, all within 1 px', `scale ${scale}: ${lines.join('; ')}`);
+    const lines = await review(path, '--scale', scale, '--spacing');
+    assert.equal(lines[0], '29 of 32 spacings checked, no difference above 1 px in them; 3 unknown', `scale ${scale}: ${lines.join('; ')}`);
   }
 });
 
-test('a space that grew is one line with both values, on each axis', async () => {
+test('--spacing gives a space that grew with both values, on each axis', async () => {
   for (const scale of [1, 2, 2.625, 3]) {
     const path = join(dir, `shift${scale}.png`);
     await cli('render', SAMPLE, FOOTER, path, '--scale', String(scale));
     const image = decode(await readFile(path));
     const px = (n: number) => Math.round(n * scale);
+    const found = async (capture: Image) => changes(await review(await save('spaced.png', capture), '--scale', String(scale), '--spacing'));
     for (const d of [2, 4, 8, 40]) {
       // The icons after the first one move right: more space after the logo, less before the next column.
-      const right = await save('right.png', move(image, px(66), px(86), px(134), px(34), px(d), 0));
-      const x = changes(await review(right, '--scale', String(scale)));
+      const x = await found(move(image, px(66), px(86), px(134), px(34), px(d), 0));
       assert.deepEqual(x.map(l => l.replace(/:.*\(/, ' (')), [`x Title → Text Link List (-${d})`, `x X Logo → Logo Instagram (+${d})`], `${scale}x right ${d}`);
       // The first column below its second item moves down.
-      const down = await save('down.png', move(image, px(300), px(112), px(230), px(215), 0, px(d)));
-      const y = changes(await review(down, '--scale', String(scale)));
+      const y = await found(move(image, px(300), px(112), px(230), px(215), 0, px(d)));
       assert.deepEqual([y.length, y.every(l => l.startsWith('y ') && l.endsWith(`(+${d})`))], [1, true], `${scale}x down ${d}: ${y}`);
     }
   }
+});
+
+// A known limit: only the left of these texts can say where a column is, and alike columns confirm nothing.
+test('--spacing misses columns of text that moved right, and says what is unknown', async () => {
+  const lines = await review(await save('columns.png', move(screen, 560, 0, 500, screen.height, 40, 0)), '--spacing');
+  assert.deepEqual(changes(lines), []);
+  assert.ok(lines.some(l => /^\d+ of 32 spacings checked, no difference above 1 px in them; \d+ unknown$/.test(l)), lines.join('; '));
 });

@@ -206,3 +206,32 @@ test('a paragraph with a line less has no estimate: its center moved half a line
   const box = { x: 40, y: 98, width: 220, height: 240 };
   assert.deepEqual(locate(design, capture, [{ box, axis: 'y', text: true }], 1), [undefined]);
 });
+
+test('two layers with one drawing do not confirm each other: they can find the same wrong jump', () => {
+  const design = image(400, 600), capture = image(400, 600);
+  for (const x of [40, 180]) {
+    paint(design, 5, x, 200, 60, 16);
+    paint(capture, 5, x, 240, 60, 16);
+  }
+  assert.deepEqual(locate(design, capture, [anchor(40, 200), anchor(180, 200)], 1), [undefined, undefined]);
+});
+
+test('the opposite sides of one box confirm a jump, even with one drawing', () => {
+  const design = image(400, 600), capture = image(400, 600);
+  for (const y of [200, 388]) {
+    paint(design, 3, 40, y, 60, 12);
+    paint(capture, 3, 40, y + 40, 60, 12);
+  }
+  const box = () => ({ x: 40, y: 200, width: 60, height: 200 });
+  const sides: Anchor[] = [{ box: box(), axis: 'y', side: 'top' }, { box: box(), axis: 'y', side: 'bottom' }];
+  assert.deepEqual(offsets(locate(design, capture, sides, 1)), [[0, 40], [0, 40]]);
+});
+
+test('far from its place in the design, a fit that only comes near the offset of a neighbor needs another layer', () => {
+  const { design } = scene([{ x: 40, y: 200 }, { x: 40, y: 300 }]);
+  const capture = image(400, 600);
+  paint(capture, 1, 40, 208, 60, 16);
+  paint(capture, 2, 40, 320, 60, 16);
+  // 20 px is 12 px from the offset of the neighbor, but not that offset.
+  assert.deepEqual(offsets(locate(design, capture, [anchor(40, 200), anchor(40, 300)], 1)), [[0, 8], undefined]);
+});

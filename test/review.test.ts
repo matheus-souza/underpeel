@@ -290,7 +290,7 @@ async function spacings(down: number[], more: string[] = [], reply: object = {},
   const path = join(dir, 'screen.png');
   writeFileSync(path, encode(screen(down, scale)));
   fakeEngine({ scale, ...reply }, column);
-  return (await reviewCommand.run(['a.fig', '1:1', path, ...more])).split('\n');
+  return (await reviewCommand.run(['a.fig', '1:1', path, '--spacing', ...more])).split('\n');
 }
 
 const CHECKED = '7 of 7 spacings checked, all within 1 px';
@@ -300,13 +300,23 @@ test('a capture equal to the design says how many spacings it checked', async ()
   assert.deepEqual(await spacings([]), SAME);
 });
 
+test('without --spacing the review only compares the pixels, and --json has no spacings', async () => {
+  const path = join(dir, 'screen.png');
+  writeFileSync(path, encode(screen([0, 0, 8, 8])));
+  fakeEngine({}, column);
+  rmSync(exported, { force: true });
+  assert.deepEqual((await reviewCommand.run(['a.fig', '1:1', path])).split('\n'), ['no differences found', BLIND]);
+  assert.equal(JSON.parse(await reviewCommand.run(['a.fig', '1:1', path, '--json'])).spacings, undefined);
+  assert.equal(existsSync(exported), false);
+});
+
 test('a large capture is checked at a lower density, in the same node px', async () => {
   // 1000x1000 at 3x is 9 Mpx.
   writeFileSync(designPng, encode(screen([], 1, 1000, 1000)));
   const path = join(dir, 'large.png');
   writeFileSync(path, encode(screen([0, 0, 2, 2], 3, 1000, 1000)));
   fakeEngine({ scale: 3 }, { ...column, absoluteBoundingBox: { x: 500, y: 300, width: 1000, height: 1000 } });
-  const lines = (await reviewCommand.run(['a.fig', '1:1', path])).split('\n');
+  const lines = (await reviewCommand.run(['a.fig', '1:1', path, '--spacing'])).split('\n');
   assert.equal(lines[1], '  y Row 1 → Row 2: 20 in the design, 22 on the screen (+2)');
   const argv = (await import('node:fs/promises')).readFile(exported, 'utf8');
   assert.match(await argv, /--scale\n1\n/);
@@ -347,7 +357,7 @@ test('--ignore takes out the spacings of a layer, and layers not found are count
   const cropped = await spacings([], ['--crop-bottom', '270']);
   assert.ok(cropped.includes('1 layer not found in the capture'), cropped.join('; '));
   // The sides of the frame that the missing row also limits are unknown: it can be the one that moved.
-  assert.ok(cropped.includes('3 of 7 spacings checked, all within 1 px'), cropped.join('; '));
+  assert.ok(cropped.includes('3 of 7 spacings checked, no difference above 1 px in them; 4 unknown'), cropped.join('; '));
   assert.ok(cropped.includes('4 spacings were not checked, and it can miss light borders and small color differences: check those with underpeel measure'));
 });
 
@@ -366,7 +376,7 @@ test('the limit cuts the lines of spacings, and --json has them all', async () =
 test('a capture that cannot be read for the spacings keeps the regions, with a warning', async () => {
   writeFileSync(designPng, encode(screen()));
   fakeEngine({}, column);
-  const lines = await review();
+  const lines = await review('--spacing');
   assert.equal(lines[0], 'no differences found');
   assert.match(lines.at(-1)!, /^warning: spacings not checked: the capture is not a PNG$/);
 });
@@ -387,18 +397,18 @@ test('an estimate has a wider tolerance, and the output says which lines and how
     const path = join(dir, 'other.png');
     writeFileSync(path, encode(image));
     fakeEngine({}, texts);
-    return (await reviewCommand.run(['a.fig', '1:1', path])).split('\n');
+    return (await reviewCommand.run(['a.fig', '1:1', path, '--spacing'])).split('\n');
   };
   const same = await run(0);
   // Not checked: the right edge of a text aligned to the left, and the left edge, which the row with other letters also limits.
-  assert.match(same[0]!, /^5 of 7 spacings checked, all within tolerance: 1 px, or 2 px for the \d by estimate$/);
+  assert.match(same[0]!, /^5 of 7 spacings checked, no difference above 1 px \(2 px for the \d by estimate\) in them; 2 unknown$/);
   assert.match(same.at(-1)!, /^2 spacings were not checked/);
   assert.ok((await run(3)).includes('  y Row 0 → Row 1: 20 in the design, 23 on the screen (+3) estimate'));
 });
 
 test('a capture that starts above the node says so before the spacings', async () => {
   const lines = await spacings([24, 24, 24, 24], [], { uncompared: { below: 48 } });
-  assert.equal(lines[0], 'warning: everything is 24 px lower in the capture, which is taller than the node: cut the system bars with --crop-top and --crop-bottom');
+  assert.equal(lines[0], 'warning: everything is 24 px lower in the capture, which is taller than the node: if it has a status bar, cut it with --crop-top; if not, check the space at the top');
   assert.ok(lines.some(l => l.includes('top → Row 0')), lines.join('; '));
   // A change of one space moves only what comes after it, and a capture of the size of the node has no bars.
   assert.ok(!(await spacings([0, 24, 24, 24], [], { uncompared: { below: 48 } }))[0]!.startsWith('warning'));

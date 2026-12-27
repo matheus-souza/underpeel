@@ -40,7 +40,7 @@ const TOOLS: Record<string, Tool> = {
     positionals: ['file', 'node'],
     properties: {
       ...TARGET,
-      all: { type: 'boolean', description: 'every spacing: set before writing code' },
+      all: { type: 'boolean', description: 'all spacings: set before coding' },
       platform: { ...STRING, description: 'profile in underpeel.json' },
       config: { ...STRING, description: 'path of underpeel.json' },
     },
@@ -55,20 +55,21 @@ const TOOLS: Record<string, Tool> = {
   },
   render: {
     command: renderCommand,
-    description: 'Write an image of a node to a file.',
+    description: 'Save an image of a node.',
     positionals: ['file', 'node', 'out'],
-    properties: { ...TARGET, out: { ...STRING, description: '.png, .jpg, .webp or .svg path' }, scale: { type: 'number' } },
+    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg' }, scale: { type: 'number' } },
     required: ['file', 'node', 'out'],
   },
   review: {
     command: reviewCommand,
-    description: 'Check spacing and pixels of a PNG screenshot. Not proof: '
+    description: 'Compare a PNG screenshot with a node. Not proof: '
       + 'it misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {
       ...TARGET, capture: STRING,
-      'crop-top': { type: 'integer', description: 'system bar px' }, 'crop-bottom': { type: 'integer' },
-      strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, comma separated' },
+      'crop-top': { type: 'integer', description: 'bar px' }, 'crop-bottom': { type: 'integer' },
+      spacing: { type: 'boolean', description: 'experimental' },
+      strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, by comma' },
       'full-page': { type: 'boolean' }, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING,
     },
     required: ['file', 'node', 'capture'],

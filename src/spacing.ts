@@ -200,7 +200,12 @@ export function check({ root, spacings, anchors, layers, sides }: Plan, fits: (F
   const shown = differences.filter(d => !isFlexible(d.spacing, root) || !fixed.has(axisOf(d.spacing)));
   const down = fits.flatMap((f, i) => f && anchors[i]!.axis === 'y' ? [f.dy] : []);
   const middle = [...down].sort((a, b) => a - b)[down.length >> 1] ?? 0;
-  const uniform = middle > TOLERANCE && down.filter(dy => Math.abs(dy - middle) <= TOLERANCE).length >= down.length * UNIFORM;
+  const together = (dy: number): boolean => Math.abs(dy - middle) <= TOLERANCE;
+  // A bar above moves the first layer too. In its place, it shows that what moved below is a change of the screen.
+  const top = Math.min(...anchors.filter(a => a.axis === 'y').map(a => a.box.y));
+  const first = fits.flatMap((f, i) => f && anchors[i]!.axis === 'y' && anchors[i]!.side !== 'bottom' && anchors[i]!.box.y - top <= TOLERANCE ? [f.dy] : []);
+  const uniform = middle > TOLERANCE && first.length > 0 && first.every(together)
+    && down.filter(together).length >= down.length * UNIFORM;
   return {
     total: spacings.length,
     checked,
