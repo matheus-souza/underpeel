@@ -287,26 +287,38 @@ test('the stops of a gradient go onto the gradient line of CSS', () => {
   assert.match(line(root, '1:2')!, /linear-gradient\(0deg, #000000 -7\.[78]\d*%, #000000 35%, #000000 99\.\d+%\)/);
 });
 
-test('a node with only a visual effect has a line, and clips shows when it changes something', () => {
-  const inside = (width: number) => [node(`c${width}`, 'RECTANGLE', { fills: [hex('000000')], absoluteBoundingBox: box(width, 20) })];
+test('a node with only a visual effect has a line', () => {
   const root = frame([
     node('2:1', 'GROUP', { rotation: Math.PI }),
     node('2:2', 'GROUP', { blendMode: 'MULTIPLY' }),
     node('2:3', 'RECTANGLE', { isMask: true }),
     node('2:4', 'FRAME', { cornerRadius: 8, clipsContent: true }),
-    node('2:5', 'FRAME', { clipsContent: true, children: inside(200) }),
-    node('2:6', 'FRAME', { clipsContent: true, children: inside(100) }),
-    node('2:7', 'FRAME', { cornerRadius: 8, clipsContent: false }),
   ]);
-  assert.deepEqual(['2:1', '2:2', '2:3', '2:4', '2:5', '2:6', '2:7'].map(id => line(root, id)), [
+  assert.deepEqual(['2:1', '2:2', '2:3', '2:4'].map(id => line(root, id)), [
     '2:1 GROUP "2:1" w 100, h 20, rotated 180',
     '2:2 GROUP "2:2" w 100, h 20, blend multiply',
     '2:3 RECTANGLE "2:3" w 100, h 20, mask',
-    '2:4 FRAME "2:4" w 100, h 20, radius 8, clips',
-    '2:5 FRAME "2:5" w 100, h 20, clips',
-    undefined,
     undefined,
   ]);
+});
+
+test('clips shows only when something that paints passes the box or the round corners', () => {
+  const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
+  const paint = (id: string, x: number, y: number, width: number, height: number, extra: Partial<DesignNode> = {}) =>
+    node(id, 'RECTANGLE', { absoluteBoundingBox: at(x, y, width, height), fills: [hex('000000')], ...extra });
+  const card = (id: string, extra: Partial<DesignNode>, ...children: DesignNode[]) =>
+    node(id, 'FRAME', { absoluteBoundingBox: at(0, 0, 100, 100), clipsContent: true, fills: [hex('ffffff')], children, ...extra });
+  const clipped = (root: DesignNode) => line(frame([root]), root.id)!.endsWith(', clips');
+  // Deeper than the children, through a node that paints nothing.
+  assert.equal(clipped(card('1:2', {}, node('w', 'GROUP', { children: [paint('a', 0, 0, 200, 20)] }))), true);
+  assert.equal(clipped(card('1:3', {}, paint('a', 0, 0, 100, 100))), false);
+  assert.equal(clipped(card('1:4', { cornerRadius: 20 }, paint('a', 0, 0, 100, 100))), true);
+  assert.equal(clipped(card('1:5', { cornerRadius: 20 }, paint('a', 10, 10, 80, 80))), false);
+  assert.equal(clipped(card('1:6', { cornerRadius: 20 }, paint('a', 0, 0, 100, 100, { cornerRadius: 20 }))), false);
+  assert.equal(clipped(card('1:7', { rectangleCornerRadii: [20, 0, 0, 0] }, paint('a', 50, 50, 50, 50))), false);
+  // What a child cuts does not reach the corners of the outer one.
+  assert.equal(clipped(card('1:8', {}, card('b', {}, paint('a', 0, 0, 200, 20)))), false);
+  assert.equal(clipped(card('1:9', { cornerRadius: 20 })), false);
 });
 
 test('a run that takes a style away from the base says so', () => {
@@ -324,11 +336,40 @@ test('a property name with a special character is quoted, and a swap with a comp
   assert.equal(line(root, '1:2'), '1:2 INSTANCE "B" ["a=b, c]"=true, Icon=unknown component 4039:11658] w 100, h 20');
 });
 
-test('the root says the mode of the variables when the values are not those of the default one', () => {
-  const modes = { 'v:fg': [{ name: 'Light', hex: '#000000', default: true }, { name: 'Dark', hex: '#ffffff', default: false }] };
-  const painted = (id: string, color: string) => node(id, 'RECTANGLE', { fills: [{ ...hex(color), ...bound('v:fg') }] });
-  const root = (...colors: string[]) => formatProps(props(frame(colors.map((c, i) => painted(`2:${i}`, c))), { ...CONTEXT, modes }), 'a.fig').split('\n')[1];
-  assert.equal(root('ffffff'), '1:1 FRAME "Screen" column, w 100, h 20, mode "Dark"');
-  assert.equal(root('ffffff', '000000'), '1:1 FRAME "Screen" column, w 100, h 20, mode "Dark" in part');
-  assert.equal(root('000000'), '1:1 FRAME "Screen" column, w 100, h 20');
+test('the root says which mode the colors match, only when one mode explains all of them', () => {
+  const mode = (name: string, value: string, isDefault: boolean, collection = 'k') => ({ name, hex: value, default: isDefault, collection });
+  const modes = {
+    'v:fg': [mode('Light', '#000000', true), mode('Dark', '#ffffff', false)],
+    'v:bg': [mode('Light', '#ffffff', true), mode('Dark', '#000000', false)],
+    'v:same': [mode('Light', '#ff0000', true), mode('Dark', '#ff0000', false)],
+    'v:other': [mode('Day', '#000000', true, 'o'), mode('Night', '#ffffff', false, 'o')],
+    'v:one': [mode('Value', '#123456', true, 'p')],
+  };
+  const root = (...used: [string, string][]) => formatProps(props(frame(used.map(([id, color], i) =>
+    node(`2:${i}`, 'RECTANGLE', { fills: [{ ...hex(color), ...bound(id) }] }))), { ...CONTEXT, modes }), 'a.fig').split('\n')[1];
+  const plain = '1:1 FRAME "Screen" column, w 100, h 20';
+  const dark = `${plain}, colors match mode "Dark"`;
+  assert.equal(root(['v:fg', 'ffffff']), dark);
+  assert.equal(root(['v:fg', 'ffffff'], ['v:bg', '000000'], ['v:same', 'ff0000'], ['v:one', '123456']), dark);
+  assert.equal(root(['v:fg', '000000']), plain, 'the default mode');
+  assert.equal(root(['v:fg', 'ffffff'], ['v:bg', 'ffffff']), plain, 'no mode has both');
+  assert.equal(root(['v:fg', 'ffffff'], ['v:fg', '00ff00']), plain, 'a color of no mode');
+  assert.equal(root(['v:same', 'ff0000']), plain, 'a tie');
+  assert.equal(root(['v:fg', 'ffffff'], ['v:other', '000000']), plain, 'collections in other modes');
+});
+
+test('siblings that only their inside keeps apart say so', () => {
+  const card = (id: string, inside: Partial<DesignNode>) => node(id, 'INSTANCE', { component: 'Card', children: [text(`${id};1`, 'Hi', inside)] });
+  const apart = (other: Partial<DesignNode>) => lines(frame([card('1:2', {}), card('1:3', other)])).filter(l => l.includes('INSTANCE'));
+  for (const other of [{ style: { ...font, fontSize: 30, fontWeight: 700 } }, { strokeWeight: 4 }, { rotation: Math.PI }]) {
+    assert.deepEqual(apart(other), [
+      '  1:2 INSTANCE "Card" w 100, h 20, texts "Hi"',
+      '  1:3 INSTANCE "Card" w 100, h 20, differs inside: --expand, texts "Hi"',
+    ], JSON.stringify(other));
+  }
+  // Also when the difference is in what an open node holds.
+  const row = (id: string, size: number) => node(id, 'FRAME', { name: 'Row', layoutMode: 'HORIZONTAL', children: [card(`${id};c`, { style: { ...font, fontSize: size } })] });
+  assert.match(lines(frame([row('1:2', 16), row('1:3', 30)])).join('\n'), /1:3 FRAME "Row" .*differs inside: --expand/);
+  // What already shows on the line needs no note.
+  assert.doesNotMatch(lines(frame([card('1:2', {}), node('1:3', 'INSTANCE', { component: 'Card', opacity: 0.5 })])).join('\n'), /differs inside/);
 });

@@ -24,6 +24,8 @@ const NODES: Record<string, object> = {
   '4:1': { id: '4:1', type: 'FRAME', name: 'Card', effects: [], styles: { effect: '7:1' } },
   '4:2': { id: '4:2', type: 'FRAME', name: 'Far', effects: [], styles: { effect: '7:2' } },
   '4:3': { id: '4:3', type: 'FRAME', name: 'Night', fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, boundVariables: { color: { id: 'v:2' } } }] },
+  '6:1': { id: '6:1', type: 'INSTANCE', name: 'Turned', rotation: Math.PI / 2, children: [{ id: 'I6:1;2', type: 'VECTOR', name: 'v', fills: fill(), layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', absoluteBoundingBox: { x: 0, y: 0, width: 1, height: 12 } }] },
+  'I6:1;2': { id: 'I6:1;2', type: 'VECTOR', name: 'v', fills: fill(), absoluteBoundingBox: { x: 0, y: 0, width: 1, height: 12 } },
   '7:1': { id: '7:1', type: 'RECTANGLE', effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 4 }, radius: 4, boundVariables: { color: { id: 'v:1' } } }] },
 };
 const engine = join(dir, 'engine');
@@ -114,5 +116,11 @@ test('rule 11: the map has one line for each sibling, also for those that the de
 });
 
 test('the mode comes from the values that the variables have in each mode, also through an alias', async () => {
-  assert.match(await ask('4:3'), /^4:3 FRAME "Night" fill #ffffff \(Back\), mode "Dark"$/m);
+  assert.match(await ask('4:3'), /^4:3 FRAME "Night" fill #ffffff \(Back\), colors match mode "Dark"$/m);
+});
+
+test('a child of a turned instance, asked alone, has its own sides', async () => {
+  writeFileSync(log, '');
+  assert.match(await ask('I6:1;2'), /^I6:1;2 VECTOR "v" w 12, h 1, fill #000000$/m);
+  assert.equal(calls(), 'nodes I6:1;2\nnodes 6:1\n');
 });

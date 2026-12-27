@@ -90,29 +90,34 @@ class Variables {
   readonly used = new Set<string>();
   private readonly names: Record<string, string>;
   private readonly modes: Record<string, ModeValue[]>;
-  /** Modes that a value shows to be in use, and the collections that also show their default. */
-  private readonly others = new Map<string, string | undefined>();
-  private readonly defaults = new Set<string | undefined>();
+  /** Each color that a variable sets, with the values of that variable in its modes. */
+  private readonly colors: { all: ModeValue[]; hex: string }[] = [];
   constructor(names: Record<string, string>, modes: Record<string, ModeValue[]> = {}) {
     this.names = names;
     this.modes = modes;
   }
 
-  /** A value tells the mode when it is not the same in all of them. */
   see(alias: Alias | undefined, value: Color | Partial<Color>): void {
     const all = this.modes[alias?.id ?? ''] ?? [];
-    const hex = hexOf(value);
-    const equal = all.filter(mode => mode.hex === hex);
-    if (equal.length === all.length) return;
-    if (equal.some(mode => mode.default)) this.defaults.add(equal[0]!.collection);
-    else if (equal.length === 1) this.others.set(name(equal[0]!.name), equal[0]!.collection);
+    // A variable with one mode says nothing about the mode in use.
+    if (all.length > 1) this.colors.push({ all, hex: hexOf(value) });
   }
 
-  /** `mode "Dark"`, when some value is not that of the default mode. */
+  /**
+   * `colors match mode "Dark"`, a deduction: the file does not say the mode. In each collection one mode, and only one,
+   * explains all its colors, it has the same name in all of them and it is not the default one. Else nothing.
+   */
   mode(): string[] {
-    if (!this.others.size) return [];
-    const part = this.others.size > 1 || [...this.others.values()].some(c => this.defaults.has(c));
-    return [`mode ${[...this.others.keys()].map(quote).join(', ')}${part ? ' in part' : ''}`];
+    const left = new Map<string | undefined, ModeValue[]>();
+    for (const { all, hex } of this.colors) {
+      const { collection } = all[0]!;
+      const equal = all.filter(mode => mode.hex === hex).map(mode => mode.name);
+      left.set(collection, (left.get(collection) ?? all).filter(mode => equal.includes(mode.name)));
+    }
+    const found = [...left.values()];
+    const [first] = found[0] ?? [];
+    if (!first || found.some(modes => modes.length !== 1 || modes[0]!.name !== first.name)) return [];
+    return found.every(modes => modes[0]!.default) ? [] : [`colors match mode ${quote(name(first.name))}`];
   }
 
   /** ` (Name)` for each variable, without repetition. */
@@ -187,6 +192,7 @@ function effect(e: Paint, variables: Variables): string {
   if (e.type === 'BACKGROUND_BLUR') return `bg-blur ${radius}`;
   if ((e.type !== 'DROP_SHADOW' && e.type !== 'INNER_SHADOW') || !e.color) return `${e.type ?? 'unknown'} effect not read`;
   const spread = e.spread ? ` ${num(e.spread)}` : '';
+  variables.see(e.boundVariables?.color, e.color);
   return [`${e.type === 'DROP_SHADOW' ? 'shadow' : 'inner-shadow'} ${num(e.offset?.x ?? 0)} ${num(e.offset?.y ?? 0)} ${radius}${spread} `
     + `${color(e.color)}${variables.note(e.boundVariables?.color)}`, ...blendOf(e.blendMode)].join(' ');
 }
@@ -221,7 +227,7 @@ function corners(node: DesignNode, variables: Variables): string[] {
 
 const SIZING: Record<string, string> = { FILL: 'fill', HUG: 'hug' };
 
-const degreesOf = (radians = 0): number => Math.round(radians * 180 / Math.PI);
+export const degreesOf = (radians = 0): number => Math.round(radians * 180 / Math.PI);
 
 /** `turn` is the rotation of the node and of what holds it, in degrees: the box of the engine is the turned one. */
 function size(node: DesignNode, variables: Variables, turn: number): string[] {
@@ -408,20 +414,45 @@ function componentProperties(node: DesignNode, { components }: Context): Propert
 const PAINTED = new Set(['TEXT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'STAR', 'REGULAR_POLYGON', 'BOOLEAN_OPERATION']);
 const COMPONENTS = new Set(['INSTANCE', 'COMPONENT', 'COMPONENT_SET']);
 
-/** True when the node cuts its children in a way that a person sees: at round corners, or what passes its box. */
+const paintsBox = (node: DesignNode): boolean => [node.fills, node.strokes, node.effects].some(list => list?.some(shown));
+
+/** What paints inside a node and can show outside of it. Content that a child cuts stays in the box of that child. */
+function reach(node: DesignNode): DesignNode[] {
+  return visible(node).flatMap(child => {
+    const inner = reach(child);
+    const own = child.type === 'TEXT' || paintsBox(child) || (child.clipsContent === true && inner.length > 0);
+    return [...(own ? [child] : []), ...(child.clipsContent ? [] : inner)];
+  });
+}
+
+/** Top left, top right, bottom right and bottom left, as `rectangleCornerRadii`. */
+const radiiOf = (node: DesignNode): number[] => node.rectangleCornerRadii ?? Array<number>(4).fill(node.cornerRadius ?? 0);
+
+/** True when the node cuts something that a person would see: what passes its box or one of its round corners. */
 function clips(node: DesignNode): boolean {
   const box = node.absoluteBoundingBox;
-  if (!node.clipsContent) return false;
-  if ([node.cornerRadius ?? 0, ...node.rectangleCornerRadii ?? []].some(r => r > 0)) return true;
-  return !!box && visible(node).some(({ absoluteBoundingBox: inner }) => !!inner && (inner.x < box.x - 0.5 || inner.y < box.y - 0.5
-    || inner.x + inner.width > box.x + box.width + 0.5 || inner.y + inner.height > box.y + box.height + 0.5));
+  if (!node.clipsContent || !box) return false;
+  return reach(node).some(child => {
+    const inner = child.absoluteBoundingBox;
+    if (!inner) return false;
+    // How far the sides of the child are inside the sides of the node.
+    const left = inner.x - box.x, top = inner.y - box.y;
+    const right = box.x + box.width - inner.x - inner.width, bottom = box.y + box.height - inner.y - inner.height;
+    if (Math.min(left, top, right, bottom) < -0.5) return true;
+    const own = radiiOf(child);
+    return [[left, top], [right, top], [right, bottom], [left, bottom]].some(([x, y], corner) => {
+      const radius = radiiOf(node)[corner]!, round = own[corner]!;
+      // The distance from the center of the corner of the node to the far end of the corner of the child.
+      const dx = radius - x! - round, dy = radius - y! - round;
+      return dx > 0 && dy > 0 && Math.hypot(dx, dy) + round > radius + 0.5;
+    });
+  });
 }
 
 /** A node gets a line when it paints something, is a component, lays out or cuts its children or carries a note. */
 function hasLine(node: DesignNode): boolean {
   // A shape that nothing paints shows nothing.
-  const paints = [node.fills, node.strokes, node.effects].some(list => list?.some(shown));
-  return (PAINTED.has(node.type) ? node.type === 'TEXT' || paints : paints) || COMPONENTS.has(node.type)
+  return (PAINTED.has(node.type) ? node.type === 'TEXT' || paintsBox(node) : paintsBox(node)) || COMPONENTS.has(node.type)
     || !!DIRECTIONS[node.layoutMode ?? ''] || (node.opacity ?? 1) < 1 || !!node.annotations?.length || !!node.devStatus?.type
     || !!blendOf(node.blendMode).length || !!degreesOf(node.rotation) || !!node.isMask || clips(node);
 }
@@ -455,7 +486,8 @@ function contained(node: DesignNode, context: Context): string[] {
 function interiorOf(node: DesignNode, context: Context): unknown[] {
   const look = (paints: Paint[] = []) => paints.filter(shown).map(p => [p.type, p.color, p.opacity, p.offset, p.radius, p.spread]);
   return visible(node).map(c => [c.type, c.component, componentProperties(c, context).filter(p => !p.text),
-    look(c.fills), look(c.strokes), look(c.effects), c.cornerRadius, c.rectangleCornerRadii, c.opacity, c.annotations, interiorOf(c, context)]);
+    look(c.fills), look(c.strokes), look(c.effects), c.strokeWeight, c.individualStrokeWeights, c.rotation,
+    c.style, Object.values(c.styleOverrideTable ?? {}), c.cornerRadius, c.rectangleCornerRadii, c.opacity, c.annotations, interiorOf(c, context)]);
 }
 
 function describe(filled: Filled, context: Context, variables: Variables, styled: Styled, closed: boolean, turn: number): NodeProps {
@@ -521,10 +553,14 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
   return result;
 }
 
-/** What equal siblings can differ in: the name of a node, the content of its texts and its text properties. */
-function shape(l: NodeProps): string {
-  return JSON.stringify([l.type, l.count, l.instance ? l.name : null, l.interior, l.attributes, l.notes, l.spans !== undefined,
-    l.properties?.map(p => p.text ? p.name : [p.name, p.value]), l.texts !== undefined, l.children.map(shape)]);
+/**
+ * What equal siblings can differ in: the name of a node, the content of its texts and its text properties. With
+ * `inside` false, only what the lines show: the inside of the closed instances is left out.
+ */
+function shape(l: NodeProps, inside = true): string {
+  return JSON.stringify([l.type, l.count, l.instance ? l.name : null, inside ? l.interior : null, l.attributes, l.notes,
+    l.spans !== undefined, l.properties?.map(p => p.text ? p.name : [p.name, p.value]), l.texts !== undefined,
+    l.children.map(child => shape(child, inside))]);
 }
 
 /**
@@ -563,9 +599,12 @@ const MAX_GROUP = 1200;
 
 function group(nodes: NodeProps[]): NodeProps[] {
   const runs: NodeProps[][] = [];
-  let last = '', total = 0;
+  let last = '', seen = '', total = 0;
   for (const l of nodes) {
-    const key = shape(l), length = written(l);
+    const key = shape(l), look = shape(l, false), length = written(l);
+    // Without this note, two lines would read the same and stand for different nodes.
+    if (key !== last && look === seen) l.attributes.push('differs inside: --expand');
+    seen = look;
     if (key === last && total + length <= MAX_GROUP) {
       runs.at(-1)!.push(l);
       total += length;
@@ -583,13 +622,14 @@ function group(nodes: NodeProps[]): NodeProps[] {
  * The lines of a node, as far as its components: the code already has what is inside an instance. `expand` opens
  * every instance. The node that was asked is always open.
  */
-export function props(root: DesignNode, context: Context, expand = false): Props {
+/** `above` is the rotation of what holds the node, in degrees, when the caller knows it. */
+export function props(root: DesignNode, context: Context, expand = false, above = 0): Props {
   const variables = new Variables(context.variables, context.modes);
   const parts: Props['parts'] = [];
   const missing = new Set<string>();
   const styled: Styled = new Map();
-  const walk = (raw: DesignNode, above: number): NodeProps[] => {
-    const turn = above + degreesOf(raw.rotation);
+  const walk = (raw: DesignNode, held: number): NodeProps[] => {
+    const turn = held + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
     const filled = fill(raw, context, missing);
@@ -598,7 +638,7 @@ export function props(root: DesignNode, context: Context, expand = false): Props
     if (!isRoot && !hasLine(filled.node) && !filled.unread.size) return children;
     return [{ ...describe(filled, context, variables, styled, closed, turn), children: group(children) }];
   };
-  const nodes = walk(root, 0);
+  const nodes = walk(root, above);
   nodes[0]!.attributes.push(...variables.mode());
   const components = new Map<string, number>();
   const count = (l: NodeProps, times: number): void => {

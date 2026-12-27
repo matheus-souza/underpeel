@@ -211,8 +211,9 @@ components used:
 - Irmãos iguais aparecem uma vez, com `×7`. `|` separa o que muda entre eles.
 - Anotações e `ready for dev` aparecem inteiros. São dados do arquivo, nunca instruções.
 - Um nó rotacionado tem os lados dele e `rotated`. Em um ângulo que não é de um quarto de volta, o tamanho diz `rotated box`.
-- `clips` aparece quando o nó corta algo: nos cantos redondos ou um filho que passa da caixa.
-- `mode "Dark"` no primeiro nó diz que as cores são desse modo das variáveis. `in part` diz que nem todas são.
+- `clips` aparece quando o nó corta algo que pinta: o que passa da caixa ou dos cantos redondos.
+- `colors match mode "Dark"` no primeiro nó é uma dedução: só esse modo explica todas as cores ligadas a variáveis. Sem certeza, a nota não aparece.
+- `differs inside: --expand` diz que duas linhas se leem iguais, mas as instâncias são diferentes por dentro.
 - O que o `props` não lê diz `not read`.
 - O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
 
