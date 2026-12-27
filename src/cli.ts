@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { COMMON_USAGE, UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
+import { compareCommand } from './commands/compare.ts';
 import { findCommand } from './commands/find.ts';
 import { initCommand } from './commands/init.ts';
 import { mcpCommand } from './commands/mcp.ts';
@@ -16,6 +17,7 @@ import { respond } from './reply.ts';
 const COMMANDS: Record<string, Command> = {
   tree: treeCommand,
   screens: screensCommand,
+  compare: compareCommand,
   measure: measureCommand,
   props: propsCommand,
   audit: auditCommand,

@@ -87,13 +87,13 @@ const SAME_NAME = 0.5;
 const BAR_WEIGHT = 0.1;
 
 /** Nodes that only hold screens. */
-const HOLDERS = new Set(['DOCUMENT', 'CANVAS', 'SECTION', 'COMPONENT_SET']);
+export const HOLDERS = new Set(['DOCUMENT', 'CANVAS', 'SECTION', 'COMPONENT_SET']);
 /** A name that Figma gives by itself. */
 const GENERIC = /^(frame|group|rectangle|component|instance|section)( \d+)?$/i;
 /** The name of a new frame of a device, such as `iPhone 14 - 1`, `Android Compact - 2` or `Desktop - 1`. */
 const DEVICE = /^(iphone|ipad|android|desktop|macbook|surface|apple watch|tv)( [\w.&+"]+)*( - [\d.]+")? - \d+$/i;
 
-const meaningful = (name: string): string | undefined => {
+export const meaningful = (name: string): string | undefined => {
   const own = name.trim();
   return own && !GENERIC.test(own) && !DEVICE.test(own) ? own : undefined;
 };
