@@ -70,23 +70,150 @@ Write the `apply` value of a line in code. Without one, write the first number.
 Reproduce the box of each component, by its padding or its size.
 ```
 
-## MCP
+## Agents
 
-Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For another agent, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port.
+Each agent needs three things: the skill, the permission to run `underpeel`, and, only if it runs no commands, MCP. `underpeel doctor` says what is missing. It only reads, and its output has no path, project name or configuration, so you can paste it anywhere. `--names` adds the names of your Kiro custom agents.
 
-Claude Code:
+| Agent | Skill folder, in a project and in your home | Allow | Tested |
+|---|---|---|---|
+| Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` in settings.json | MCP entry added by 2.1.358 on Linux (2026-12-27). The rest is documentation only |
+| Kiro CLI and IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE 1.0), `toolsSettings` (CLI 2) | Documentation only. Nothing was tested in Kiro, on any system |
+| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Documentation only |
+| VS Code with Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Documentation only |
+
+The MCP server itself is tested on Linux with a test client, for the protocol versions 2024-11-05, 2025-06-18 and 2025-11-25.
+
+An application with a window, such as an IDE, may not find Node.js or `underpeel`. Then give the MCP configuration the two full paths. This command prints them. With nvm, the paths change when you change the version of Node.js.
+
+```bash
+command -v node
+echo "$(npm root -g)/underpeel/dist/cli.js"
+```
+
+### Claude Code
+
+Install the skill:
+
+```bash
+underpeel init -g --agent claude
+```
+
+Allow only underpeel, in `~/.claude/settings.json`. Add the entries to the `allow` list that you have:
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(underpeel *)", "mcp__underpeel"]
+  }
+}
+```
+
+MCP:
 
 ```bash
 claude mcp add --transport stdio --scope user underpeel -- underpeel mcp
+# With the full path:
+claude mcp add --transport stdio --scope user underpeel -- "$(command -v node)" "$(npm root -g)/underpeel/dist/cli.js" mcp
 ```
 
-GitHub Copilot CLI:
+### Kiro
+
+Install the skill. Then add it to your custom agents:
+
+```bash
+underpeel init -g --agent kiro
+underpeel init -g --agent kiro --kiro-agent android --kiro-agent web --dry-run
+```
+
+A custom agent does not load a skill on its own. `init` lists the agents, in `.kiro/agents` and `~/.kiro/agents`, that do not declare it. `--kiro-agent <name>` adds only the missing `skill://` entry to `resources`, and keeps the rest of the file. Without `--dry-run`, it writes. Use `-g` for an agent in your home. underpeel does not change a file that it does not understand, or a symbolic link.
+
+Allow only underpeel. In CLI 3 and IDE 1.0, add the rules to `~/.kiro/settings/permissions.yaml`:
+
+```yaml
+rules:
+  - capability: shell
+    match: ["underpeel *"]
+    effect: allow
+  - capability: mcp
+    match: ["underpeel/*"]
+    effect: allow
+```
+
+CLI 2 has `toolsSettings` in the file of a custom agent. The expression allows one `underpeel` command. It does not allow a second command, a redirect or a substitution:
+
+```json
+{
+  "resources": ["skill://.kiro/skills/underpeel/SKILL.md"],
+  "toolsSettings": {
+    "shell": { "allowedCommands": ["underpeel( ([^;&|<>$`()\\n\\\\\"']|\"[^\"$`\\\\\\n]*\"|'[^'\\n]*')*)?"] }
+  },
+  "allowedTools": ["@underpeel"]
+}
+```
+
+MCP, in `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`. The second form has the full paths:
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "underpeel", "args": ["mcp"] }
+  }
+}
+```
+
+```json
+{
+  "mcpServers": {
+    "underpeel": { "command": "/full/path/to/node", "args": ["/full/path/to/underpeel/dist/cli.js", "mcp"] }
+  }
+}
+```
+
+A custom agent sees these servers only with these two settings. Add `@underpeel` to the `tools` that it has:
+
+```json
+{
+  "includeMcpJson": true,
+  "tools": ["@underpeel"]
+}
+```
+
+### GitHub Copilot CLI
+
+Install the skill. In a project with Claude Code too, both use `.claude/skills`:
+
+```bash
+underpeel init -g --agent copilot
+```
+
+Allow only underpeel, for one session. The first line is for the commands, and the second one is for the MCP tools:
+
+```bash
+copilot --allow-tool='shell(underpeel:*)'
+copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(audit), underpeel(render), underpeel(review)'
+```
+
+MCP:
 
 ```bash
 copilot mcp add underpeel -- underpeel mcp
+# With the full path:
+copilot mcp add underpeel -- "$(command -v node)" "$(npm root -g)/underpeel/dist/cli.js" mcp
 ```
 
-VS Code, with the Copilot harness, reads `~/.copilot/mcp-config.json`. The command for Copilot CLI writes the same file. To edit it by hand:
+### VS Code
+
+Install the skill as for Copilot CLI. Allow only underpeel in your user settings, for local sessions:
+
+```json
+{
+  "chat.tools.terminal.autoApprove": {
+    "/^underpeel /": true
+  }
+}
+```
+
+MCP, with the Copilot harness, is in `~/.copilot/mcp-config.json`, the file of Copilot CLI. To give the full paths, set `command` to the Node.js path and `args` to the path of `cli.js` and `mcp`:
 
 ```json
 {
@@ -96,15 +223,9 @@ VS Code, with the Copilot harness, reads `~/.copilot/mcp-config.json`. The comma
 }
 ```
 
-Kiro, in `~/.kiro/settings/mcp.json`:
+## MCP
 
-```json
-{
-  "mcpServers": {
-    "underpeel": { "command": "underpeel", "args": ["mcp"] }
-  }
-}
-```
+Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
 
 A relative path starts at the folder where the client starts the server. Use absolute paths when you are not sure.
 
@@ -153,7 +274,9 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel <command> ... --out <file>` | Writes the whole response to a new file, and prints the path, the size and the summary |
 | `underpeel <command> --help` | Shows the help of one command |
 | `underpeel mcp` | Serves `find`, `tree`, `screens`, `compare`, `measure`, `props`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
-| `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
+| `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home. Lists the Kiro custom agents without it |
+| `underpeel init --kiro-agent <name>` | Adds the skill to one Kiro custom agent. See [Agents](#agents) |
+| `underpeel doctor` | Says what is missing for your agents. It only reads |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`. With `files` in `underpeel.json`, the link alone replaces `<file.fig> <node>`: see [A link is enough](#a-link-is-enough).
 
