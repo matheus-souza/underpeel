@@ -249,7 +249,7 @@ A linha de uma variação vai da base para a variação. `~` muda, `+` entra e `
 - Um padding que nenhuma linha de espaço diz sai como `padding left: 16 → 40`, e um gap assim como `item spacing: -40 → -32`.
 - Um tamanho que nada dentro nem em volta da camada explica sai como `w 100 → 120`. Uma camada que abraça o conteúdo o segue, e uma que preenche segue o contêiner. Numa tela de outra largura, a altura de um texto que quebra fica de fora.
 - Sem Auto Layout, numa camada colocada por posição e numa camada embrulhada em outra caixa, `top` e `left` dizem o deslocamento que nenhum espaço explica.
-- Um quadro ou grupo que não mostra nada, não tem nome próprio e segura uma só camada não é comparado como camada: a de dentro toma o lugar dele.
+- Um quadro ou grupo que não mostra nada, não tem nome próprio e segura uma só camada não é comparado como camada: a de dentro toma o lugar dele. Uma mudança no tamanho da caixa fica na linha dessa camada: `box h 50 → 90`.
 - Com outra largura, o topo diz isso uma vez. Uma largura que só acompanha a tela fica de fora.
 - As camadas casam primeiro por conteúdo igual, depois pela ordem, com tipo, posição, área e forma. O casamento é uma dedução do underpeel. Nomes não são necessários.
 
@@ -265,7 +265,7 @@ base 175:6523 "Platform=Desktop" 1200x2120: 3 compared; base → screen, + enter
 
 `same component` é o que o arquivo diz. Sem componente, `same name`, `same structure` ou os dois são hipóteses, marcadas com `(guess)`. Com mais de uma candidata, o `compare` lista todas e não escolhe. Sem candidata, ele diz. A posição de uma parte não é usada.
 
-O `compare` não compara camadas ocultas, a forma de um desenho que não é componente, ligações de protótipo, nomes de camada, nem o tamanho de uma caixa que não mostra nada e não tem Auto Layout. O que o motor não lê fica em uma linha `not compared`.
+O `compare` não compara camadas ocultas, a forma de um desenho que não é componente, ligações de protótipo nem nomes de camada. O que o motor não lê fica em uma linha `not compared`.
 
 ## O que escrever para um nó
 

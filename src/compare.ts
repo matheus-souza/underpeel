@@ -604,8 +604,9 @@ class Diff {
   /** Adds the size line of one layer, and says if it did. */
   private size(id: string, line: Change | undefined, inside: boolean, shaping: Set<string>, changed: (n: Node) => boolean): boolean {
     const found = this.matched.get(id);
-    if (!found?.holder || summarizes(found.a.node, found.b.node)) return false;
+    if (!found?.holder) return false;
     const { a, b, path, holder } = found;
+    if (summarizes(a.node, b.node)) return this.boxSize(id, inside, changed);
     const said = line?.details ?? [];
     const declared = (n: DesignNode): string => JSON.stringify([n.layoutMode, n.itemSpacing, ...SIDES.map(side => n[PADDING[side]])]);
     const around = (): boolean => declared(holder.a.node) !== declared(holder.b.node) || holder.b.children.some(s => s !== b && changed(s));
@@ -623,7 +624,28 @@ class Diff {
       return [`${key} ${then} → ${now}`];
     });
     if (details.length) this.addTo(id, path, details);
-    return details.length > 0 || (wraps && a.box.height !== b.box.height);
+    const grew = details.length > 0 || (wraps && a.box.height !== b.box.height);
+    return this.boxSize(id, inside || grew, changed) || grew;
+  }
+
+  /** The size of the boxes around a layer that show nothing: they are no layers, and they still move what is after them. */
+  private boxSize(id: string, inside: boolean, changed: (n: Node) => boolean): boolean {
+    const { a, b, path, holder } = this.matched.get(id)!;
+    const boxesA = this.a.wrapped.get(a.id) ?? [], boxesB = this.b.wrapped.get(b.id) ?? [];
+    // A box on one side only is said by the place of the layer.
+    if (boxesA.length !== boxesB.length) return false;
+    const details = boxesB.flatMap((box, i) => (['width', 'height'] as const).flatMap(length => {
+      const then = Math.round(boxesA[i]!.box[length]), now = Math.round(box.box[length]);
+      if (then === now) return [];
+      const holds = (i ? boxesB[i - 1]! : holder!.b).box[length] - (i ? boxesA[i - 1]! : holder!.a).box[length];
+      if (length === 'width' && this.otherWidth && Math.abs(box.box.width - boxesA[i]!.box.width - holds) <= 1) return [];
+      const sizing = length === 'width' ? box.node.layoutSizingHorizontal : box.node.layoutSizingVertical;
+      if (inside && (sizing === 'HUG' || box.type === 'GROUP')) return [];
+      if (sizing === 'FILL' && (Math.abs(holds) > 0.5 || holder!.b.children.some(s => s !== b && changed(s)))) return [];
+      return [`box ${length[0]!} ${then} → ${now}`];
+    }));
+    if (details.length) this.addTo(id, path, details);
+    return details.length > 0;
   }
 
   /** A layer that now cuts something off, or no longer does, also without a line in `props`. */

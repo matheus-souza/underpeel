@@ -346,6 +346,22 @@ test('a holder of the same size does not hide a move that keeps the far edge', (
   assert.deepEqual(changesOf(one(24), one(40)).filter(c => c.includes('left')), ['change 1:2 w 336 → 320; left 24 → 40']);
 });
 
+test('the size of a box that shows nothing is said, also with another change', () => {
+  const page = (height: number, color: number, sizing: 'FIXED' | 'HUG' = 'FIXED') => screen([
+    frame('1:2', [0, 0, 360, height], [text('1:3', [0, 0, 80, 20], 'One')], { layoutSizingVertical: sizing }),
+    text('1:4', [0, height, 80, 20], 'Two', { fills: solid(color) }),
+  ], { layoutMode: 'VERTICAL' });
+  assert.deepEqual(changesOf(page(50, 0), page(90, 0)), ['change 1:3 box h 50 → 90']);
+  assert.deepEqual(changesOf(page(50, 0), page(90, 1)).sort(), ['change 1:3 box h 50 → 90', 'change 1:4 fill #000000 → #ff0000']);
+  assert.deepEqual(changesOf(page(50, 0), page(50, 0)), []);
+
+  // Around a component with another variant too, and not when the box only follows what it holds.
+  const button = (state: string, height: number, sizing: 'FIXED' | 'HUG') => screen([frame('1:2', [0, 0, 360, height],
+    [use('1:3', 'Button', [0, 0, 80, sizing === 'HUG' ? height : 20], [], variants(state))], { layoutSizingVertical: sizing })], { layoutMode: 'VERTICAL' });
+  assert.deepEqual(changesOf(button('On', 50, 'FIXED'), button('Off', 90, 'FIXED')), ['change 1:3 State: On → Off; box h 50 → 90']);
+  assert.doesNotMatch(changesOf(button('On', 50, 'HUG'), button('Off', 90, 'HUG')).join(), /box/);
+});
+
 test('a layer that is wrapped in a box without paint and moves is not lost', () => {
   const title = (x: number) => text('1:3', [x, 0, 100, 20], 'Title');
   const wrapped = screen([frame('1:2', [0, 0, 360, 20], [title(10)])], { layoutMode: 'VERTICAL' });

@@ -249,7 +249,7 @@ The line of a variation reads from the base to the variation. `~` changes, `+` e
 - A padding that no space line says comes as `padding left: 16 → 40`, and such a gap as `item spacing: -40 → -32`.
 - A size that nothing inside or around the layer explains comes as `w 100 → 120`. A layer that hugs follows its content, and one that fills follows its container. In a screen of another width, the height of a text that wraps is left out.
 - Without Auto Layout, for a layer placed by position and for a layer wrapped in another box, `top` and `left` say a move that no space says.
-- A frame or a group that shows nothing, has no name of its own and holds one layer is not compared as a layer: the one inside takes its place.
+- A frame or a group that shows nothing, has no name of its own and holds one layer is not compared as a layer: the one inside takes its place. A change of the size of the box is on the line of that layer: `box h 50 → 90`.
 - With another width, the top says so once. A width that only follows it is left out.
 - Layers match by equal content first, then by their order, with type, position, area and shape. The match is a deduction of underpeel. Names are not necessary.
 
@@ -265,7 +265,7 @@ base 175:6523 "Platform=Desktop" 1200x2120: 3 compared; base → screen, + enter
 
 `same component` is what the file says. Without a component, `same name`, `same structure` or both are guesses, marked `(guess)`. With more than one candidate, `compare` lists them all and chooses none. With no candidate, it says so. The position of a part is not used.
 
-`compare` does not compare hidden layers, the shape of a drawing that is not a component, prototype links, layer names, or the size of a box that shows nothing and has no Auto Layout. What the engine does not read is on a `not compared` line.
+`compare` does not compare hidden layers, the shape of a drawing that is not a component, prototype links, or layer names. What the engine does not read is on a `not compared` line.
 
 ## What to write for a node
 
