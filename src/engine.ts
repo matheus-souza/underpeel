@@ -13,6 +13,8 @@ const MAX_OUTPUT = 512 * 1024 * 1024;
 /** The engine error messages name its own program and commands. */
 const ownWords = (message: string): string => message
   .replace(/^figlens: /, '')
+  // The shell that sets the memory limit says this when it cannot run the engine.
+  .replace(/^underpeel: (?:line )?\d+: (?:exec: )?/, 'the engine cannot start: ')
   .replace(/list ids with `figlens [^`]*`/, 'find ids with `underpeel find`');
 
 /** The engine reads and writes cloud addresses too, with the account of the user. underpeel is local only. */

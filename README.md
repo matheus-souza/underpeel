@@ -58,7 +58,7 @@ Behind a proxy, set `HTTPS_PROXY`, as for any `curl` command.
 underpeel measure design.fig "<frame link>"
 ```
 
-The package has the engine, so underpeel works without a network. With npm, the first run downloads the engine and checks its SHA-256. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB.
+The package has the engine, so underpeel works without a network. With npm, the first run downloads the engine and checks its SHA-256. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB. When the memory is not enough, only the engine stops: see [Large files](#large-files).
 
 **Tell your agent**
 
@@ -557,6 +557,17 @@ underpeel measure design.fig 373:12778 --all --part
 - With `--json`, the response stays valid JSON, with an `incomplete` field.
 - `--out <file>` writes it all to a new file. It never writes over a file that exists. `render` writes its image to its own path, so it has no `--from` or `--out`.
 
+### Memory
+
+The engine holds the whole file in memory. So underpeel protects the rest of the computer:
+
+- Only one engine runs at a time for each user, among all underpeel processes. The others wait, and say so on stderr after 2 s. A process that ended does not keep its turn.
+- On Linux and WSL, the engine has a memory limit (`ulimit -v`). It is the free memory, less a reserve of 512 MB or 10% of the memory, whichever is larger. The limit is never below 512 MB, which reads a small file.
+- A file that needs more gives an error, and only the engine stops. Close other programs, save a copy with only the page that you need (`File > Save local copy` in Figma), or raise the limit.
+- `UNDERPEEL_MEMORY` sets the limit, in MB. The limit counts address space, which is about 130 MB more than the memory in use, and more with more cores. So a value below 400 reads almost no file.
+- `underpeel doctor` shows the free memory and the limit.
+- macOS does not apply this limit. There, only the first rule is valid.
+
 ## How to read the output
 
 | Part | Meaning |
@@ -690,7 +701,8 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 ## Limits
 
 - underpeel reads a saved copy. Save a new one when the design changes.
-- The engine has 120 s for each answer, and then underpeel stops it. `UNDERPEEL_ENGINE_TIMEOUT` sets another number of seconds.
+- The engine has 120 s for each answer, and then underpeel stops it. `UNDERPEEL_ENGINE_TIMEOUT` sets another number of seconds. A call that waits for another engine has the same time, apart.
+- `UNDERPEEL_MEMORY` sets the memory limit of the engine, in MB. See [Large files](#large-files).
 - The engine stops a search after 15 s. `find` then warns in the first line, or fails when it has no result. Run it again with a free CPU.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.

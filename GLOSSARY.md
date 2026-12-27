@@ -2,6 +2,8 @@
 
 - **Engine**: program that reads the `.fig`, resolves instances and returns nodes. Today it is figlens. In code: `engine`. _Avoid_: parser, backend.
 - **Package**: the archive of one system in a release, and the folder that `install.sh` creates from it: underpeel, its dependencies, the skill, a Node.js and the engine. It is not the npm package. In code: `package`.
+- **Memory limit**: address space that the engine can use, in MB. It is not the **Limit** of a response. In code: `memoryLimit`.
+- **Turn**: the right to run the engine. Only one process of a user has it at a time. In code: `acquire`. _Avoid_: queue.
 - **Node**: Figma layer with an id, a name and a box. In code: `node`. _Avoid_: element, layer.
 - **Container**: node that has children, with or without Auto Layout. In code: `container`. _Avoid_: wrapper.
 - **Painted node**: node that shows something in its own box: text, shape, fill, border or effect. In code: `painted`.

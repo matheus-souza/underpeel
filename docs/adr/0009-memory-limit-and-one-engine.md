@@ -1,0 +1,20 @@
+# A memory limit for the engine, and one engine at a time
+
+The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Without protection, a Linux system can end the whole terminal, with every program in it. So underpeel limits the engine and runs one at a time for each user.
+
+- On Linux, `/bin/sh` sets `ulimit -S -v` and then becomes the engine with `exec`. The process id stays, so the time limit, the cancel and the signals do not change. The values are arguments, never text of the script.
+- The limit is the available memory, less a reserve, plus the address space that the engine takes and does not use. On the public samples, `VmPeak` minus `VmHWM` was 35 MB with 1 core and 123 MB with 12. The formula is `32 + 8 × cores`.
+- The turn is a file in `<cache>/underpeel`, with the process id and the start time of its owner. A process takes the turn when it creates the file with the next number. No process removes the turn of a live one.
+
+## Alternatives
+
+- **A cgroup, with `systemd-run`**: it limits the memory in use, not the address space. But it needs systemd and a user session, which WSL, containers and macOS do not always have. It also costs more in each call.
+- **`oom_score_adj`**: it only chooses who the kernel kills. It does not stop the engine before the memory ends.
+- **`flock`**: Node has no function for it, and macOS has no `flock` command.
+
+## What it does not cover
+
+- macOS does not apply `ulimit -v`. There, only the turn protects.
+- `systemd-oomd` watches the memory pressure of a whole group, such as a terminal. It can still end the group, when the other programs of the group use most of the memory.
+- An underpeel that is killed with `SIGKILL` can leave its engine alive until the engine ends. The next call computes its limit from the memory that is free then.
+- Different users, and containers that do not share the cache folder, do not share the turn.
