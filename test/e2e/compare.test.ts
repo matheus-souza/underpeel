@@ -211,3 +211,31 @@ test('the command reads the file once and its answer fits the limit', async t =>
     assert.ok(bytes(text) < MAX_BYTES);
   }
 });
+
+/** The landing page and the component set of its header: variations of one part. */
+const HEADERS = '2287:22651';
+
+test('a component set of headers replaces the header of the page, with its spaces', async t => {
+  const [page, set] = await readNodes(SDS, [LANDING, HEADERS]) as [DesignNode, DesignNode];
+  const answer = compare({ document: page }, [{ document: set }], EMPTY);
+  assert.equal(answer.screens.length, 3);
+  for (const screen of answer.screens) {
+    assert.deepEqual(screen.part && [screen.part.guess, screen.part.candidates.map(c => c.id)], [false, ['175:6347']]);
+  }
+  assert.equal(answer.screens[0]!.changes, 0);
+  assert.ok(answer.changes.every(c => c.kind === 'change'), 'a variant summarizes its inside');
+  const text = await respond(compareCommand, [SDS, LANDING, HEADERS]);
+  t.diagnostic(`${bytes(text)} bytes\n${text}`);
+  assert.ok(bytes(text) < MAX_BYTES);
+});
+
+test('a copy of the header without its component is found as a guess', () => {
+  const header = mess(find(landing, '175:6347'));
+  const [first] = compare({ document: mess(landing) }, [{ document: { ...header, id: 'copy' } }], EMPTY).screens;
+  assert.deepEqual(first!.part && [first!.part.guess, first!.part.candidates.map(c => c.id), first!.changes], [true, ['175:6347'], 0]);
+});
+
+test('the response of two large pages that differ in all fits the limit', async () => {
+  const text = await respond(compareCommand, [SDS, LANDING, '175:4449', '315:30280']);
+  assert.ok(bytes(text) < MAX_BYTES);
+});

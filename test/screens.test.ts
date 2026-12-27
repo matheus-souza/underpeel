@@ -436,3 +436,9 @@ test('a screen in no group is told apart from the screens of the groups too', ()
   const result = answer(section('S', [screen(0, 'Keywords', 'x', 'y'), screen(400, 'Keywords', 'x', 'y'), screen(800, 'Keywords', 'Upgrade?')]));
   assert.equal(result.screens[2]!.text, 'Upgrade?');
 });
+
+test('with a group, the next command compares its screens, the base first', () => {
+  const login = (id: string, x: number) => ({ ...frame('Login', [x, 0, 375, 812], [instance('Header'), instance('Input'), instance('Button')]), id });
+  const output = textOf(section('Flow', ['3:1', '3:2', '3:3', '3:4', '3:5'].map((id, i) => login(id, i * 400))));
+  assert.match(output, /\nnext: underpeel compare a\.fig 3:1 3:2 3:3 3:4; underpeel props a\.fig 3:1; underpeel measure a\.fig 3:1 --all$/);
+});

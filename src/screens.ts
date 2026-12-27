@@ -670,7 +670,10 @@ export function formatScreens(answer: Screens, file: string): string {
     const title = label ?? name;
     return `${id}${title === undefined ? '' : ` ${said(title)}`}`;
   });
-  const next = answer.groups[0]?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
+  const [group] = answer.groups;
+  const next = group?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
+  // The base comes first in its group: a few screens are enough to show the command.
+  const compared = group ? `underpeel compare ${oneLine(file)} ${group.screens.slice(0, 4).map(argument).join(' ')}; ` : '';
   return [
     `${asked.join(', ')}: ${count(answer.screens.length, 'screen')}, ${count(answer.parts.length, 'part')}, `
       + `${answer.other.length} other, ${answer.hidden} hidden`,
@@ -680,6 +683,6 @@ export function formatScreens(answer: Screens, file: string): string {
     ...(answer.other.length ? ['other:', ...answer.other.map(o => `  ${o.id} ${o.type}`
       + `${o.name === undefined ? '' : ` ${said(o.name)}`}${o.texts.length ? `: ${o.texts.map(said).join(' | ')}` : ''}`)] : []),
     ...(answer.components.length ? ['components used:', ...answer.components.map(component)] : []),
-    ...(next === undefined ? [] : [`next: underpeel props ${oneLine(file)} ${argument(next)}; underpeel measure ${oneLine(file)} ${argument(next)} --all`]),
+    ...(next === undefined ? [] : [`next: ${compared}underpeel props ${oneLine(file)} ${argument(next)}; underpeel measure ${oneLine(file)} ${argument(next)} --all`]),
   ].join('\n');
 }

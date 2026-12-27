@@ -3,6 +3,7 @@ import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
+import { compareCommand } from './commands/compare.ts';
 import { findCommand } from './commands/find.ts';
 import { measureCommand } from './commands/measure.ts';
 import { propsCommand } from './commands/props.ts';
@@ -56,6 +57,13 @@ const TOOLS: Record<string, Tool> = {
     },
     required: ['file', 'nodes'],
   },
+  compare: {
+    command: compareCommand,
+    description: 'What changes from a base screen to others.',
+    positionals: ['file', 'base', 'others'],
+    properties: { file: TARGET.file, base: STRING, others: { type: 'array', items: STRING }, from: FROM },
+    required: ['file', 'base', 'others'],
+  },
   measure: {
     command: measureCommand,
     description: 'Visual spacing in px. In "28 = 16 padding + 12 gap", a person sees 28. '
@@ -65,7 +73,7 @@ const TOOLS: Record<string, Tool> = {
       ...TARGET,
       all: { type: 'boolean', description: 'set before coding' },
       platform: { ...STRING, description: 'profile in underpeel.json' },
-      config: { ...STRING, description: 'path of underpeel.json' },
+      config: STRING,
       own: { type: 'boolean' }, part: { type: 'boolean' }, from: FROM,
     },
     required: ['file', 'node'],
@@ -116,7 +124,7 @@ function toArgs({ positionals }: Tool, input: Input): string[] {
     if (!text.startsWith('-')) return text;
     // The engine reads this value again, without the `--`. A query is safe there.
     if (PATHS.has(name)) return `./${text}`;
-    if (name === 'node' || name === 'nodes') throw new UsageError('a node is an id or a Figma link');
+    if (['node', 'nodes', 'base', 'others'].includes(name)) throw new UsageError('a node is an id or a Figma link');
     return text;
   };
   const options = Object.keys(input)

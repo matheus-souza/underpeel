@@ -238,8 +238,9 @@ class Diff {
     const parent = path.length ? this.parentWidths(b.id) : width;
     const followsWidth = follows && Math.abs(width - parent) <= 1;
     // The box of a screen or of a part is what counts, not how it sizes in what holds it.
-    const still = (key: string): boolean => !path.length
-      && ((key === 'w' && Math.abs(width) <= 1) || (key === 'h' && Math.abs(b.box.height - a.box.height) <= 1));
+    // A variant is not placed in anything: its size is on the first line of its block.
+    const still = (key: string): boolean => !path.length && ((key === 'w' && (definition || Math.abs(width) <= 1))
+      || (key === 'h' && (definition || Math.abs(b.box.height - a.box.height) <= 1)));
     details.push(...attributeChanges(x?.attributes ?? [], y?.attributes ?? [], key => (key === 'w' && followsWidth) || still(key)));
     const spans = (l?: NodeProps): string => ((l?.spans as string[] | undefined) ?? []).join('; ');
     if (spans(x) !== spans(y)) details.push(`runs ${spans(x) || 'none'} → ${spans(y) || 'none'}`);
