@@ -16,7 +16,11 @@ after(() => {
   for (const pid of started) if (alive(pid)) process.kill(pid, 'SIGKILL');
   rmSync(dir, { recursive: true, force: true });
 });
-afterEach(() => { process.env = { ...inherited }; });
+// In place: from Node 24.23, a child process does not see a `process.env` that another object replaced.
+afterEach(() => {
+  for (const key of Object.keys(process.env)) if (!(key in inherited)) delete process.env[key];
+  Object.assign(process.env, inherited);
+});
 
 function alive(pid: number): boolean {
   try {
@@ -136,4 +140,22 @@ test('when the MCP client closes the input, the engine stops and no queued call 
   assert.equal(await closed, 0);
   assert.equal(engines(log).length, 1);
   assert.equal(alive(engines(log)[0]!.pid), false);
+});
+
+test('when the MCP client cancels a call, its engine stops and the next call runs', { timeout: 30_000 }, async () => {
+  const { cache, log } = cachedEngine('cancel');
+  const server = spawn(process.execPath, ['src/cli.ts', 'mcp'], {
+    stdio: ['pipe', 'ignore', 'inherit'], env: { ...inherited, UNDERPEEL_ENGINE: '', XDG_CACHE_HOME: cache },
+  });
+  const closed = new Promise(resolve => server.once('close', resolve));
+  const send = (message: object) => server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'raw', version: '1.0.0' } } });
+  send({ method: 'notifications/initialized' });
+  for (const id of [2, 3]) send({ id, method: 'tools/call', params: { name: 'tree', arguments: { file: 'a.fig' } } });
+  await until(() => engines(log).length === 1, 'the first engine started');
+  send({ method: 'notifications/cancelled', params: { requestId: 2 } });
+  await until(() => engines(log).length === 2, 'the second engine started');
+  assert.equal(alive(engines(log)[0]!.pid), false);
+  server.stdin.end();
+  assert.equal(await closed, 0);
 });

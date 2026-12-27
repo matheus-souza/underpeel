@@ -129,7 +129,13 @@ export function createServer(): McpServer {
       content: [{ type: 'text', text: await inTurn(async () => {
         // The client can cancel, or leave, while the call waits.
         signal.throwIfAborted();
-        return respond(tool.command, toArgs(tool, input));
+        // Nobody reads the answer of a cancelled call, and only this call runs an engine.
+        signal.addEventListener('abort', stopEngines);
+        try {
+          return await respond(tool.command, toArgs(tool, input));
+        } finally {
+          signal.removeEventListener('abort', stopEngines);
+        }
       }) }],
     }));
   }
@@ -138,7 +144,5 @@ export function createServer(): McpServer {
 
 /** Serves on stdin and stdout until the client closes the input. */
 export function serve(): void {
-  // Nobody reads the answer of a call that still runs. The calls in the queue are cancelled by the server.
-  process.stdin.once('end', stopEngines);
   serveStdio(createServer, { onerror: error => console.error(`underpeel: ${error.message}`) });
 }
