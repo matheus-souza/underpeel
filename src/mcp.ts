@@ -135,13 +135,17 @@ function nodeForm(text: string): string | undefined {
   }
 }
 
-/** A text that was meant as a node, though it has no form of one: a broken link, or an option. */
-const BROKEN = /^-|node-id|figma(\.com|:)/i;
+/**
+ * A text that can only be a name. A wrong id, a broken link, a list of ids, a file or an option never is: as a label,
+ * it would answer about the node of the link.
+ */
+const isName = (text: string): boolean => /\p{L}/u.test(text) && !text.includes('=')
+  && !/\d[^\p{L}\p{N}\s]\d/u.test(text) && !/\.fig\s*$|^\s*-|node-id|figma(\.com|:)/i.test(text);
 
 /** With the link of a node as "file", names in "nodes" are not nodes: one of them is the label of that node. */
 function labelOfLink(input: Input): Input {
   const { file, nodes } = input;
-  if (!Array.isArray(nodes) || !nodes.length || !nodes.every(one => nodeForm(one) === undefined && !BROKEN.test(one))) return input;
+  if (!Array.isArray(nodes) || !nodes.length || !nodes.every(one => nodeForm(one) === undefined && isName(one))) return input;
   const link = nodeForm(String(file));
   if (link === undefined || !isFigmaLink(link) || parseLink(link).node === undefined) return input;
   if (nodes.length === 1) return { ...input, nodes: [`${nodes[0]!}=${link}`] };

@@ -30,10 +30,17 @@ function timeLimit(): number {
 }
 
 const running = new Set<ChildProcess>();
+const cancelled = new WeakSet<ChildProcess>();
+
+/** The engine was stopped by `stopEngines`: nobody waits for the answer. */
+export class Cancelled extends Error {}
 
 /** Kills every engine that runs now. An engine that is stuck can ignore a softer signal. */
 export function stopEngines(): void {
-  for (const child of running) child.kill('SIGKILL');
+  for (const child of running) {
+    cancelled.add(child);
+    child.kill('SIGKILL');
+  }
 }
 
 process.on('exit', stopEngines);
@@ -53,6 +60,7 @@ function execute(file: string, args: string[], late: (seconds: number) => string
     const child = execFile(file, args, options, (error, stdout, stderr) => {
       running.delete(child);
       if (!error) resolve(stdout);
+      else if (cancelled.has(child)) reject(new Cancelled('the call was cancelled'));
       // `killed` is also true for too much output, which has a code.
       else if (error.killed && error.code === null) reject(new Error(late(seconds)));
       else reject(new Error(ownWords(stderr.trim() || error.message)));
@@ -231,8 +239,10 @@ function matched(matches: Match[] = []): string | undefined {
   const { text, sourceStart = 0, truncatedStart, truncatedEnd } = match?.snippet ?? {};
   if (!text) return undefined;
   const start = Math.max(0, (match!.span?.start ?? 0) - sourceStart - BEFORE);
-  const cut = text.slice(start, start + SHOWN);
-  return `${start || truncatedStart ? '…' : ''}${cut}${start + SHOWN < text.length || truncatedEnd ? '…' : ''}`;
+  // An index in the middle of a character of two units, as an emoji, goes back to its start.
+  const whole = (at: number): number => /[\udc00-\udfff]/.test(text.charAt(at)) && /[\ud800-\udbff]/.test(text.charAt(at - 1)) ? at - 1 : at;
+  const from = whole(start), to = whole(start + SHOWN);
+  return `${from || truncatedStart ? '…' : ''}${text.slice(from, to)}${to < text.length || truncatedEnd ? '…' : ''}`;
 }
 
 /** `types` is a list of node types, as the engine takes it. */

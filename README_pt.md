@@ -78,7 +78,7 @@ Cada agente precisa de três coisas: a skill, a permissão para executar `underp
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Testado: 2.1.358 no Linux (2026-12-27), só com MCP e só com a skill |
 | Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Só documentação. Nada foi testado no Kiro, em sistema nenhum |
-| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Só documentação |
+| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Testado: 1.0.129 no Linux (2026-12-27), só com MCP e só com a skill |
 | VS Code com Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Só documentação |
 
 O servidor MCP em si é testado no Linux com um cliente de teste, nas versões 2024-11-05, 2025-06-18 e 2025-11-25 do protocolo.

@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { findNodes, MAX_RESULTS, readNodes, readOutline, type Found, type FoundNode } from '../engine.ts';
+import { Cancelled, findNodes, MAX_RESULTS, readNodes, readOutline, type Found, type FoundNode } from '../engine.ts';
 import type { DesignNode } from '../node.ts';
 import { mayBeBoard, meaningful, screenOf } from '../screens.ts';
 import { oneLine, quote } from '../text.ts';
@@ -80,7 +80,7 @@ function grouped(results: FoundNode[], screens: Map<string, DesignNode>): string
 }
 
 /** One line per result, after the warning of an incomplete search. The last line says how to see more. */
-export function formatFound(query: string, found: Found, limit: number, node?: string, screens = new Map<string, DesignNode>()): string {
+export function formatFound(query: string, found: Found, limit: number, node?: string, screens = new Map<string, DesignNode>(), unsaid?: string): string {
   const { results, more, excluded } = found;
   const warning = warningOf(found);
   if (results.length === 0) {
@@ -88,7 +88,21 @@ export function formatFound(query: string, found: Found, limit: number, node?: s
   }
   const lines = grouped(results, screens);
   if (more) lines.push(`more results: use ${limit < MAX_RESULTS ? `--limit ${Math.min(limit * 4, MAX_RESULTS)}` : 'a longer query'}`);
-  return [...(warning ? [`warning: ${warning}`] : []), ...lines].join('\n');
+  return [...[warning, unsaid].flatMap(said => said === undefined ? [] : [`warning: ${said}`]), ...lines].join('\n');
+}
+
+/** The longest reason in the warning of a failed read, in characters. */
+const MAX_REASON = 200;
+
+/** The results are the answer: without their screens they still are, with a warning. */
+async function tryScreensOf(file: string, results: FoundNode[]): Promise<{ screens: Map<string, DesignNode>; unsaid?: string }> {
+  try {
+    return { screens: await screensOf(file, results) };
+  } catch (error) {
+    if (error instanceof Cancelled) throw error;
+    const reason = oneLine((error as Error).message).slice(0, MAX_REASON);
+    return { screens: new Map(), unsaid: `the screens of the results are not said: ${reason}` };
+  }
 }
 
 export const findCommand: Command<string> = {
@@ -117,9 +131,9 @@ export const findCommand: Command<string> = {
     const { type } = values;
     if (type !== undefined && type !== 'component') throw new UsageError('--type takes component');
     const found = await findNodes(file, query, limit, type, node);
-    const screens = await screensOf(file, found.results);
-    if (!values.json) return formatFound(query, found, limit, node, screens);
-    const warning = warningOf(found);
+    const { screens, unsaid } = await tryScreensOf(file, found.results);
+    if (!values.json) return formatFound(query, found, limit, node, screens, unsaid);
+    const warning = [warningOf(found), unsaid].filter(Boolean).join('; ');
     const { deadline: _, results, ...reply } = found;
     return JSON.stringify({
       ...(warning && { warning }), ...(node !== undefined && { node }),

@@ -78,7 +78,7 @@ Each agent needs three things: the skill, the permission to run `underpeel`, and
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` in settings.json | Tested: 2.1.358 on Linux (2026-12-27), with MCP only and with the skill only |
 | Kiro CLI and IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Documentation only. Nothing was tested in Kiro, on any system |
-| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Documentation only |
+| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Tested: 1.0.129 on Linux (2026-12-27), with MCP only and with the skill only |
 | VS Code with Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Documentation only |
 
 The MCP server itself is tested on Linux with a test client, for the protocol versions 2024-11-05, 2025-06-18 and 2025-11-25.

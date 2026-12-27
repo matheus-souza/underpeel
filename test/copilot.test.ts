@@ -1,6 +1,6 @@
 /** The calls that Copilot CLI made by instinct in a real test: each one works, or its error has the right call. */
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -9,6 +9,7 @@ import { compareCommand } from '../src/commands/compare.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { measureCommand } from '../src/commands/measure.ts';
 import type { Command } from '../src/command.ts';
+import { stopEngines } from '../src/engine.ts';
 import { createServer } from '../src/mcp.ts';
 import { respond } from '../src/reply.ts';
 
@@ -226,4 +227,53 @@ test('an empty search as JSON says the node that it searched', async () => {
   const reply = await cli(findCommand, SECTION, 'zzz', '--json');
   process.env['UNDERPEEL_ENGINE'] = engine;
   assert.equal((JSON.parse(reply) as { node?: string }).node, '227:17739');
+});
+
+/** An engine that answers `search` with one hit, and does `rest` for every other command. */
+function searchThen(name: string, words: string, at: number, rest: string): void {
+  const reply = { results: [{ ref: { nodeId: '1:2' }, type: 'TEXT', name: 'Button',
+    path: ['0:0', '9:9', '227:17739', '1:2'].map(id => ({ id, name: id })),
+    matches: [{ field: 'text', span: { start: at }, snippet: { text: words, sourceStart: 0 } }] }] };
+  writeFileSync(join(root, `${name}.json`), JSON.stringify(reply));
+  writeFileSync(join(root, name), `#!/bin/sh\n[ "$1" = search ] && exec cat '${join(root, `${name}.json`)}'\n${rest}\n`);
+  chmodSync(join(root, name), 0o755);
+  process.env['UNDERPEEL_ENGINE'] = join(root, name);
+}
+
+test('find keeps its results when the read of the screens fails, and warns in one line', async () => {
+  searchThen('broken', 'Cookie', 0, "printf 'no\\nmemory\\n' >&2; exit 1");
+  const text = await mcp('find', { file: 'app.fig', query: 'Cookie' });
+  const json = JSON.parse(await cli(findCommand, 'app.fig', 'Cookie', '--json')) as { warning?: string; results: object[] };
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.equal(text, 'warning: the screens of the results are not said: no memory\n1:2 TEXT Button "Cookie" (9:9 > 227:17739)');
+  assert.equal(json.warning, 'the screens of the results are not said: no memory');
+  assert.equal(json.results.length, 1);
+});
+
+test('find that is cancelled while it reads the screens is an error', async () => {
+  const mark = join(root, 'reading');
+  searchThen('slow', 'Cookie', 0, `: > '${mark}'; exec sleep 30`);
+  const running = respond(findCommand, ['app.fig', 'Cookie']);
+  while (!existsSync(mark)) await new Promise(done => setTimeout(done, 20));
+  stopEngines();
+  await assert.rejects(running, /cancelled/);
+  process.env['UNDERPEEL_ENGINE'] = engine;
+});
+
+test('the snippet of a text never cuts an emoji in half', async () => {
+  const words = `x${'🍪'.repeat(40)} Cookie ${'🍪'.repeat(40)}`;
+  searchThen('emoji', words, words.indexOf('Cookie'), "echo '{}'");
+  const output = await cli(findCommand, 'app.fig', 'Cookie');
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.match(output, /"…🍪+ Cookie 🍪+…"/u);
+  assert.doesNotMatch(output, /\\ud[0-9a-f]{3}|\p{Surrogate}/u);
+});
+
+test('screens never takes a wrong id for the label of the node of "file"', async () => {
+  const file = link('321-9427');
+  for (const value of ['227;17739', '227.17739', '227/17739', '#227:17739', 'Cookie=', 'A=227;17739', '321:9427,321:9718', 'app.fig', '',
+    'node 227;17739', 'Home.FIG']) {
+    assert.doesNotMatch(await mcp('screens', { file, nodes: [value] }), /^321:9427/, value);
+  }
+  assert.match(await mcp('screens', { file, nodes: ['Step 2 - empty'] }), /^321:9427 "Step 2 - empty": /);
 });
