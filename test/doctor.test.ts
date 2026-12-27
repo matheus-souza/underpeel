@@ -171,3 +171,18 @@ test('doctor says the free memory and the limit of the engine', async () => {
     else process.env['UNDERPEEL_MEMORY'] = memory;
   }
 });
+
+test('doctor says when the cut is off, and a wrong UNDERPEEL_CUT stops', async () => {
+  const { system } = setup();
+  try {
+    assert.doesNotMatch((await doctor(system)).text, /cut/);
+    process.env['UNDERPEEL_CUT'] = 'off';
+    assert.match((await doctor(system)).text, /\nok cut: off by UNDERPEEL_CUT, so the engine always reads the whole file\n/);
+    process.env['UNDERPEEL_CUT'] = 'on';
+    const { text, failed } = await doctor(system);
+    assert.equal(failed, true);
+    assert.match(text, /\ncut: UNDERPEEL_CUT takes only "off", not "on"\n/);
+  } finally {
+    delete process.env['UNDERPEEL_CUT'];
+  }
+});
