@@ -17,7 +17,7 @@ test('every README has the same code blocks, sections and table rows', () => {
 test('README links to sections and files that exist', () => {
   for (const file of FILES) {
     const text = read(file);
-    const slugs = all(text, /^## .+$/gm).map(h => `#${h.slice(3).toLowerCase().replaceAll(' ', '-')}`);
+    const slugs = all(text, /^##+ .+$/gm).map(h => `#${h.replace(/^#+ /, '').toLowerCase().replaceAll(' ', '-')}`);
     for (const [, target] of text.matchAll(/(?:href="|src="|\]\()([^")]+)/g)) {
       if (target!.startsWith('#')) assert.ok(slugs.includes(target!), `${file}: ${target}`);
       else if (!target!.startsWith('http')) assert.ok(existsSync(new URL(`../${target}`, import.meta.url)), `${file}: ${target}`);

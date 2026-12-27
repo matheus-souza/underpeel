@@ -1,9 +1,13 @@
 {
   "name": "underpeel",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Measures the real visual spacing in local .fig files for coding agents.",
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matheus-souza/underpeel.git"
+  },
   "type": "module",
   "bin": {
     "underpeel": "dist/cli.js"
@@ -29,7 +33,8 @@
     "prepack": "npm run build",
     "images": "sh scripts/readme-images.sh",
     "lint": "oxlint --deny-warnings",
-    "test:install": "sh scripts/test-install.sh"
+    "test:install": "sh scripts/test-install.sh",
+    "test:package": "sh scripts/test-package.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",

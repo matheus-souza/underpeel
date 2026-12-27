@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { listAgents, loads, type KiroAgent } from '../kiro.ts';
+import { mcpConfigs } from '../mcp-config.ts';
 import { oneLine } from '../text.ts';
 
 /** The folder of each agent, in a project and in the home. The home one also says the agent is present. */
@@ -26,7 +27,14 @@ export const isIntact = (content: string): boolean => {
   return mark !== null && hash(content.slice(0, mark.index)) === mark[1];
 };
 
-export interface InitOptions { global?: boolean; agents?: string[]; dryRun?: boolean; kiroAgents?: string[] }
+export interface InitOptions {
+  global?: boolean;
+  agents?: string[];
+  dryRun?: boolean;
+  kiroAgents?: string[];
+  /** The full path of the command of an installed package. */
+  command?: string | undefined;
+}
 
 interface State { status: 'installed' | 'updated' | 'unchanged' | 'skipped'; reason?: string }
 
@@ -219,6 +227,11 @@ export async function init(options: InitOptions, home: string, cwd: string): Pro
     lines.push(...kiro.lines);
     failed ||= kiro.failed;
   }
+  // An application with a window may not have the PATH of the shell: the configuration takes the full path.
+  if (options.command && !(await mcpConfigs(home, cwd)).agents.size) {
+    const config = { mcpServers: { underpeel: { command: options.command, args: ['mcp'] } } };
+    lines.push('MCP, only for an agent that runs no commands. This configuration works without your PATH:', JSON.stringify(config));
+  }
   return { text: lines.join('\n'), failed };
 }
 
@@ -235,7 +248,10 @@ export const initCommand: Command<string> = {
     });
     if (positionals.length) throw new UsageError('init takes no file');
     const { text, failed } = await init(
-      { global: values.global, agents: values.agent, dryRun: values['dry-run'], kiroAgents: values['kiro-agent'] },
+      {
+        global: values.global, agents: values.agent, dryRun: values['dry-run'], kiroAgents: values['kiro-agent'],
+        command: process.env['UNDERPEEL_COMMAND'],
+      },
       homedir(), process.cwd(),
     );
     if (failed) process.exitCode = 1;
