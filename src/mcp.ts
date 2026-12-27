@@ -46,8 +46,8 @@ const TOOLS: Record<string, Tool> = {
   },
   measure: {
     command: measureCommand,
-    description: 'Visual spacing inside a node, px. In "28 = 16 padding + 12 gap", a person sees 28, the rest explains it. '
-      + 'Write the "apply" value in code, else the first number. "free" comes from size or alignment: keep those.',
+    description: 'Visual spacing in a node, in px. In "28 = 16 padding + 12 gap", 28 is what a person sees. '
+      + 'Write "apply", else the first number. Keep component boxes: size or padding. "without them" is for none. "free" is size or alignment: keep.',
     positionals: ['file', 'node'],
     properties: {
       ...TARGET,

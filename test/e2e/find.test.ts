@@ -12,7 +12,8 @@ assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
 
 test('finds nodes by name, 10 by default, and says how to see more', async () => {
   const lines = await find(SAMPLE, 'Footer');
-  assert.equal(lines.length, 11);
+  // The engine stops a search after 15 s. On a machine without free CPU, the output then says it is incomplete.
+  assert.equal(lines.length, 11, lines.join('\n'));
   assert.equal(lines[0], '175:4454 INSTANCE Footer (Examples > "" > Examples / Home Page > Platform=Desktop)');
   assert.equal(lines.at(-1), 'more results: use --limit 40');
 });

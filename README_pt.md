@@ -67,6 +67,7 @@ Em outro agente, coloque isto nas instruções do seu projeto:
 ```markdown
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
 Write the `apply` value of a line in code. Without one, write the first number.
+Reproduce the box of each component, by its padding or its size.
 ```
 
 ## MCP
@@ -198,15 +199,15 @@ Um `measure` que não cabe vira um mapa, com uma linha por parte e o tamanho da 
 ```console
 $ underpeel measure design.fig 348:13000 --all
 Sections [348:13000]: 228 of 1473 spacings include space from inside a child
-incomplete: the detail is 38109 bytes, over 16000. Measure one line at a time: add the flags after its id to the same command.
-[78:25153] --part  Card Grid Sections: 536 spacings, 7401 bytes
+incomplete: the detail is 38781 bytes, over 16000. Measure one line at a time: add the flags after its id to the same command.
+[78:25153] --part  Card Grid Sections: 536 spacings, 7517 bytes
 [373:12938] --part  Page Sections: 428 spacings, 9026 bytes
 [373:12778] --part  Panel Sections: 50 spacings, 2016 bytes
-[78:25151] --part  Hero Sections: 180 spacings, 5108 bytes
+[78:25151] --part  Hero Sections: 180 spacings, 5062 bytes
 [348:12987] --part  _Component Note: 6 spacings, 385 bytes
 [348:13002] --part  Footer: 64 spacings, 1460 bytes
-[4317:13641] --part  AI: 113 spacings, 9757 bytes
-[348:13003] --part  Header: 96 spacings, 4834 bytes
+[4317:13641] --part  AI: 113 spacings, 9883 bytes
+[348:13003] --part  Header: 96 spacings, 5310 bytes
 ```
 
 Para obter uma linha, ponha no mesmo comando o que vem depois do id:
@@ -228,7 +229,8 @@ underpeel measure design.fig 373:12778 --all --part
 | `y`, `x` | Espaço entre vizinhos, vertical ou horizontal |
 | `top`, `right`, `bottom`, `left` | Espaço da borda de um contêiner até o conteúdo |
 | `28 = ...` | O espaço que a pessoa vê e, depois, as partes |
-| `padding`, `padding in Title` | Padding que o design declara, no contêiner ou dentro daquela camada |
+| `padding`, `padding in Title` | Padding que o design declara e que cabe na caixa, no contêiner ou dentro daquela camada |
+| `padding in component Button` | Padding dentro da caixa de um componente. O código desse componente pode já ter esse padding |
 | `free`, `free in Title` | Espaço que sobra de um tamanho ou alinhamento. O design não o declara |
 | `8 position` | Distância da borda até uma camada de posição absoluta. O design a declara. Essa camada tem uma linha própria |
 | `auto gap` | Um tamanho ou alinhamento, como space between, define este gap. Com `lines`, o arquivo pode não dizer o valor declarado |
@@ -236,6 +238,8 @@ underpeel measure design.fig 373:12778 --all --part
 | `lines` | Espaço entre duas linhas de um contêiner com quebra |
 | `×3` | O mesmo resultado em três lugares, mostrado uma vez |
 | `→ apply 24` | O espaço a escrever no código: sem o espaço livre e sem o que os componentes já têm |
+| `→ apply 16 between boxes` | O valor a escrever entre as caixas de componente que o seu código reproduz |
+| `28 without them` | O valor para um código sem essa caixa, nem o padding nem o tamanho |
 | `→ conflict -4` | Os componentes já ocupam mais espaço que o design |
 | `no profile: ...` | Componentes sem perfil. Eles não recebem desconto |
 | `unidentified components: ...` | Camadas que são componentes, mas o arquivo não diz quais |
@@ -243,7 +247,21 @@ underpeel measure design.fig 373:12778 --all --part
 
 ## O que aplicar no código
 
-`apply` é o padding, o gap e a posição, sem o espaço `free`. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível.
+`apply` é o padding, o gap e a posição, sem o espaço `free`. Sem `--platform`, ele também deixa de fora o padding dentro de um componente. Reproduza o tamanho ou o alinhamento que o design tem: ele gera esse espaço de novo. Sem `--platform`, `apply` aparece só quando difere do espaço visível, ou quando há padding dentro de um componente.
+
+Um padding declarado não passa da distância entre a caixa e o conteúdo. Um botão com tamanho fixo de 40 pode declarar 16 e mostrar o texto a 11: a linha diz 11. Quando o conteúdo sai da caixa, o padding é 0 e o resto é espaço `free` negativo.
+
+Uma linha com padding dentro de um componente termina com o valor entre as caixas. Quando só o padding forma a caixa, ela traz também o valor para código sem a caixa:
+
+```console
+$ underpeel measure design.fig 280:19104
+Align=Stack [280:19104]
+  y Button → Button: 28 = 12 padding in component Button + 16 gap → apply 16 between boxes, 28 without them
+```
+
+Reproduza a caixa do `Button`, pelo padding ou pelo tamanho, e escreva 16. Escreva 28 só em um código sem essa caixa. Quando o tamanho da caixa define o recuo, como em um botão de tamanho fixo, a linha tem só o valor entre as caixas. Só o componente mais externo de cada lado conta, e o padding fora da caixa dele é do quadro.
+
+Com `--json` e sem plataforma, `apply` é o valor entre as caixas, e `applyWithoutBoxes` é o outro.
 
 Um componente do seu design system pode já ter um recuo no código. O perfil diz quanto, por plataforma, componente e lado. Ele fica no `underpeel.json`, e um lado ausente vale 0:
 
@@ -272,6 +290,13 @@ no profile: "Text Link List", "Text Strong"
 - O espaço `free` de um lado absorve primeiro o desconto dele. Sai só o resto do desconto.
 - Com `--platform`, toda linha tem `apply`.
 - `--platform` mostra também os espaços com desconto que não têm recuo no design. `--config` indica outro arquivo.
+
+## O texto tem caixa
+
+O underpeel mede a partir da caixa do texto, como o Figma. A altura de linha deixa espaço acima e abaixo das letras. O valor só fica certo quando o código tem a mesma altura de linha:
+
+- Compose: defina `lineHeight`. Defina `LineHeightStyle` com `Alignment.Center` e `Trim.None`, porque `LineHeightStyle.Default` corta a primeira e a última linha. Defina `includeFontPadding = false`, o padrão desde o Compose BOM 2024.01.01. Veja [Style paragraph](https://developer.android.com/develop/ui/compose/text/style-paragraph) e [LineHeightStyle](https://developer.android.com/reference/kotlin/androidx/compose/ui/text/style/LineHeightStyle).
+- Views: defina `android:includeFontPadding="false"`, porque o padrão é true. `android:lineHeight` e `setLineHeight` (API 28) definem a distância entre as linhas de base: confira a altura da view. Veja [TextView](https://developer.android.com/reference/android/widget/TextView).
 
 ## Revise a tela pronta
 
