@@ -6,6 +6,8 @@ import { after, test } from 'node:test';
 import { findCommand } from '../src/commands/find.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-find-'));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A fake engine whose search stops at its deadline, with `count` results. */

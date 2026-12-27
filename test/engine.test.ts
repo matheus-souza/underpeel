@@ -7,6 +7,8 @@ import { findNodes, readNode } from '../src/engine.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-engine-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
+// The turn of the engine stays out of the cache of the person.
+process.env['XDG_CACHE_HOME'] = dir;
 
 /** A fake engine: a shell script that stands in for figlens. */
 function fakeEngine(name: string, script: string): void {
