@@ -307,7 +307,7 @@ npm run test:e2e
 
 `check` roda o lint, os tipos e os testes de unidade. Toda mudança entra na `main` por um pull request que passa no CI. `samples` baixa os `.fig` públicos que o `test:e2e` lê. `npm run validate` compara as medidas com valores publicados no código do Simple Design System e, depois de `npm run samples:large`, do Material 3.
 
-Leia também o [glossário](GLOSSARY.md), as [decisões de arquitetura](docs/adr/) e a [identidade visual](docs/brand/index.html).
+Leia também o [glossário](GLOSSARY.md) e as [decisões de arquitetura](docs/adr/), em inglês, e a [identidade visual](docs/brand/index_pt.html).
 
 ## Agradecimentos
 
