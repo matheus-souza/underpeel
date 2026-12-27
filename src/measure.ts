@@ -5,8 +5,17 @@ export type Side = 'top' | 'right' | 'bottom' | 'left';
 /** Space between a node's box and the first thing a person sees inside it, on one side. */
 export interface Inset {
   total: number;
-  /** What the design declares as padding. The rest of `total` is free space: negative when content overflows. */
+  /**
+   * The padding that the design declares and that fits in its box. The rest of `total` is free space: negative when
+   * content overflows.
+   */
   padding: number;
+  /** The part of `padding` inside the box of the outermost component on this side. `name` is its layer. */
+  component?: { name: string; padding: number };
+  /** Set when a declared padding does not fit: the size of a box sets the distance, not the padding. */
+  squeezed?: true;
+  /** Set when the box of the component on this side is not just its padding around the content: its size counts. */
+  sized?: true;
 }
 
 export interface PairSpacing {
@@ -36,8 +45,10 @@ export interface EdgeSpacing {
   visual: number;
   /** Space between the container's box and the child's box. */
   outer: number;
-  /** Padding the container declares on this side. The rest of `outer` is free space: negative on overflow. */
+  /** Padding the container declares on this side that fits in `outer`. The rest of `outer` is free space. */
   outerPadding: number;
+  /** As `Inset.squeezed`, for the padding of the container. */
+  outerSqueezed?: true;
   /**
    * Set when the child is placed by position (`layoutPositioning: ABSOLUTE`): the distance between the two boxes,
    * which the design declares. It is all of `outer`, so `outerPadding` is 0.
@@ -48,14 +59,22 @@ export interface EdgeSpacing {
 
 export type Spacing = PairSpacing | EdgeSpacing;
 
-/** A spacing without a profile. It can have `apply`, but never the fields that only a profile gives. */
-export type Unprofiled = Spacing & { apply?: number; discounts?: never; conflict?: never };
+/**
+ * A spacing without a profile. It can have `apply`, but never the fields that only a profile gives. With padding
+ * inside a component, `apply` goes between the boxes, and `applyWithoutBoxes` is for code that has no such box.
+ */
+export type Unprofiled = Spacing & { apply?: number; applyWithoutBoxes?: number; discounts?: never; conflict?: never };
 
 /** The part of `outer` that the design does not declare. */
 export const outerFree = (s: EdgeSpacing): number => s.outer - s.outerPadding - (s.position ?? 0);
 
 /** A component on the way to a painted node. `name` is null when the file does not identify it. */
-export interface Step { name: string | null; layer: string }
+export interface Step {
+  name: string | null;
+  layer: string;
+  /** Set when the box of this component is squeezed on the side: the padding that fits, the most a discount takes. */
+  limit?: number;
+}
 /**
  * One side of a spacing that touches a child. Each path has the components from that child to a first painted
  * node, from the outside in. There is more than one path when several nodes are equally close.
@@ -168,10 +187,18 @@ function isDrawing(n: DesignNode): boolean {
 
 type Insets = Record<Side, Inset>;
 
-/** The padding a node declares on one side of a child. Larger than the real space when the content overflows. */
-function paddingOf(n: DesignNode, side: Side, child: DesignNode): number {
+/**
+ * The padding a node declares on one side of a child. It cannot pass the distance between the two boxes: with a fixed
+ * size or an overflow, the declared value does not fit.
+ */
+function paddingOf(n: DesignNode, side: Side, child: DesignNode): { padding: number; squeezed: boolean } {
   const inFlow = child.layoutPositioning !== 'ABSOLUTE';
-  return inFlow && n.layoutMode && n.layoutMode !== 'NONE' ? n[PADDING[side]] ?? 0 : 0;
+  const declared = inFlow && n.layoutMode && n.layoutMode !== 'NONE' ? n[PADDING[side]] ?? 0 : 0;
+  const real = Math.max(0, distance(boxOf(n), boxOf(child), side));
+  // Within the tolerance, the difference is noise of the boxes: the declared value stays.
+  // Boxes have float noise, so a difference of exactly the tolerance is inside it.
+  const squeezed = declared - real > TOLERANCE + 0.001;
+  return { padding: squeezed ? real : declared, squeezed };
 }
 
 class Measurer {
@@ -195,8 +222,19 @@ class Measurer {
     for (const side of SIDES) {
       const first = this.nearest(n, side);
       if (!first) return null;
+      const own = paddingOf(n, side, first.child);
+      const padding = own.padding + first.inset.padding;
+      // A component holds all that is inside its box, so it replaces the components inside it.
+      const component = n.component === undefined ? first.inset.component
+        : padding > 0 ? { name: n.name, padding } : undefined;
       const total = first.outer + first.inset.total;
-      result[side] = { total, padding: paddingOf(n, side, first.child) + first.inset.padding };
+      const sized = n.component === undefined ? first.inset.sized : Math.abs(total - padding) > TOLERANCE;
+      result[side] = {
+        total, padding,
+        ...(sized ? { sized: true as const } : {}),
+        ...(component ? { component } : {}),
+        ...(own.squeezed || first.inset.squeezed ? { squeezed: true as const } : {}),
+      };
     }
     return result as Insets;
   }
@@ -217,8 +255,12 @@ class Measurer {
       const inset = insets[side];
       // Higher is better, from the first value to the last.
       const distanceTo = outer + inset.total;
-      // The last value only keeps the measure stable between layers that the others do not tell apart.
-      const rank = [-round(distanceTo), round(paddingOf(n, side, child) + inset.padding), round(inset.total), -distanceTo];
+      // The last values only keep the measure stable between layers that the others do not tell apart.
+      const rank = [
+        -round(distanceTo), round(paddingOf(n, side, child).padding + inset.padding), round(inset.total), -distanceTo,
+        // Less padding in a component wins: the mark shows only what all of these layers have.
+        -(inset.component?.padding ?? 0),
+      ];
       const first = rank.findIndex((value, i) => value !== bestRank[i]);
       if (!best || (first >= 0 && rank[first]! > bestRank[first]!)) [best, bestRank] = [{ child, outer, inset }, rank];
     }
@@ -234,7 +276,12 @@ class Measurer {
     const known = this.known.get(n)?.get(key);
     if (known) return known;
     const inner = isPainted(n) ? [[]] : this.pathsInside(n, side, slack);
-    const result = n.component === undefined ? inner : inner.map(path => [{ name: n.component!, layer: n.name }, ...path]);
+    let result = inner;
+    if (n.component !== undefined) {
+      const inset = this.insets(n)?.[side];
+      const step = { name: n.component, layer: n.name, ...(inset?.squeezed ? { limit: round(inset.padding) } : {}) };
+      result = inner.map(path => [step, ...path]);
+    }
     this.known.set(n, (this.known.get(n) ?? new Map()).set(key, result));
     return result;
   }
@@ -269,7 +316,10 @@ class Measurer {
   }
 }
 
-const tidy = (i: Inset): Inset => ({ total: round(i.total), padding: round(i.padding) });
+const tidy = ({ component, ...i }: Inset): Inset => ({
+  ...i, total: round(i.total), padding: round(i.padding),
+  ...(component ? { component: { name: component.name, padding: round(component.padding) } } : {}),
+});
 
 /**
  * Measures the visual spacing in every container under `root`, with or without auto layout.
@@ -334,7 +384,7 @@ export function measure(root: DesignNode, chains?: Chains, ends?: Ends): Spacing
       const [above, below] = [a, b].map(line => ({ ...n, absoluteBoundingBox: line.box, children: line.nodes })) as [DesignNode, DesignNode];
       const from = measurer.nearest(above, crossEnd)!;
       const to = measurer.nearest(below, crossStart)!;
-      const inset = (side: typeof from): Inset => ({ total: side.outer + side.inset.total, padding: side.inset.padding });
+      const inset = (side: typeof from): Inset => ({ ...side.inset, total: side.outer + side.inset.total });
       const gap = startOf(b.box, cross) - endOf(a.box, cross);
       // Without a counter axis spacing, lines are apart by the item spacing.
       const source = n.counterAxisAlignContent === 'SPACE_BETWEEN' ? 'auto' : sourceOf(gap, n.counterAxisSpacing ?? n.itemSpacing);
@@ -366,12 +416,15 @@ export function measure(root: DesignNode, chains?: Chains, ends?: Ends): Spacing
     const distanceOf = (c: { outer: number; inset: Inset }): number => c.outer + c.inset.total;
     for (const side of SIDES) {
       const inFlow = measurer.nearest(flow, side), absolute = measurer.nearest(placed, side);
-      const edge = (group: DesignNode, first: NonNullable<typeof inFlow>): void => add({
-        kind: 'edge', container: ref(n), side, to: ref(first.child),
-        visual: round(distanceOf(first)), outer: round(first.outer),
-        outerPadding: round(paddingOf(n, side, first.child)),
-        ...(group === placed ? { position: round(first.outer) } : {}), toInset: tidy(first.inset),
-      }, () => [{ side, paths: measurer.pathsInside(group, side) }], () => [measurer.paintedInside(group, side)]);
+      const edge = (group: DesignNode, first: NonNullable<typeof inFlow>): void => {
+        const own = paddingOf(n, side, first.child);
+        add({
+          kind: 'edge', container: ref(n), side, to: ref(first.child),
+          visual: round(distanceOf(first)), outer: round(first.outer),
+          outerPadding: round(own.padding), ...(own.squeezed ? { outerSqueezed: true as const } : {}),
+          ...(group === placed ? { position: round(first.outer) } : {}), toInset: tidy(first.inset),
+        }, () => [{ side, paths: measurer.pathsInside(group, side) }], () => [measurer.paintedInside(group, side)]);
+      };
       if (inFlow) edge(flow, inFlow);
       if (absolute && (!inFlow || distanceOf(absolute) < distanceOf(inFlow) - TOLERANCE)) edge(placed, absolute);
     }
@@ -399,22 +452,40 @@ function insetOn(s: Spacing, side: Side): Inset {
 }
 
 const freeOf = (i: Inset): number => i.total - i.padding;
+const insetsOf = (s: Spacing): Inset[] => s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
+
+/** The padding inside the boxes of the components next to a spacing. */
+export const componentPadding = (s: Spacing): number =>
+  insetsOf(s).reduce((sum, i) => sum + (i.component?.padding ?? 0), 0);
+
+/** True when padding alone does not make the boxes next to a spacing: the code needs their size too. */
+const needsSize = (s: Spacing): boolean => insetsOf(s).some(i => i.sized || i.squeezed);
 
 /**
  * The number to write in code: the padding, the gap and the position, without the free space. The code keeps the sizes and the
  * alignment of the design, so they make that space again. A discount is what the component of one side already has in
- * code. Its free space absorbs the discount first. The free space of the container is outside the component.
+ * code. Its free space absorbs the discount first. The free space of the container is outside the component. A
+ * `limit` is set when the box of that component is squeezed: the discount takes no more than it.
  */
-export function codeValue(s: Spacing, discounts: { side: Side; value: number }[] = []): number {
-  const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
-  const free = insets.reduce((sum, i) => sum + freeOf(i), s.kind === 'edge' ? outerFree(s) : 0);
-  const taken = discounts.reduce((sum, d) => sum + Math.max(0, d.value - Math.max(0, freeOf(insetOn(s, d.side)))), 0);
+export function codeValue(s: Spacing, discounts: { side: Side; value: number; limit?: number }[] = []): number {
+  const free = insetsOf(s).reduce((sum, i) => sum + freeOf(i), s.kind === 'edge' ? outerFree(s) : 0);
+  const taken = discounts.reduce((sum, d) => {
+    const rest = Math.max(0, d.value - Math.max(0, freeOf(insetOn(s, d.side))));
+    return sum + Math.min(rest, d.limit ?? rest);
+  }, 0);
   return round(s.visual - free - taken);
 }
 
-/** Without a platform, `apply` is news only when it prints as a number other than the visual spacing. */
+/**
+ * Without a platform, `apply` is news when it prints as a number other than the visual spacing, or when there is padding
+ * inside a component. Then the value between the boxes is right for any code that reproduces them, by padding or size.
+ */
 export function withApply(s: Spacing): Unprofiled {
   const apply = codeValue(s);
+  const inside = componentPadding(s);
+  if (inside >= 0.05) {
+    return { ...s, apply: round(apply - inside), ...(needsSize(s) ? {} : { applyWithoutBoxes: apply }) };
+  }
   return Math.round(apply * 10) === Math.round(s.visual * 10) ? s : { ...s, apply };
 }
 
@@ -422,8 +493,10 @@ export function withApply(s: Spacing): Unprofiled {
 export function isDeclared(s: Spacing): boolean {
   // A position is neither padding nor gap, so a scale of spacings does not judge it.
   if (s.kind === 'edge' && s.position !== undefined) return false;
-  const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
-  if (insets.some(i => Math.abs(i.total - i.padding) > TOLERANCE)) return false;
+  const insets = insetsOf(s);
+  // A padding that does not fit is not a decision either: the size of the box sets the space.
+  if (s.kind === 'edge' && s.outerSqueezed) return false;
+  if (insets.some(i => i.squeezed || Math.abs(i.total - i.padding) > TOLERANCE)) return false;
   return s.kind === 'pair'
     ? s.gapSource === 'declared' && s.gap >= -TOLERANCE
     : Math.abs(s.outer - s.outerPadding) <= TOLERANCE;
@@ -431,8 +504,7 @@ export function isDeclared(s: Spacing): boolean {
 
 /** True when a child adds space of its own to the visual spacing. */
 export function hasInset(s: Spacing): boolean {
-  const insets = s.kind === 'pair' ? [s.fromInset, s.toInset] : [s.toInset];
-  return insets.some(i => Math.abs(i.total) > TOLERANCE);
+  return insetsOf(s).some(i => Math.abs(i.total) > TOLERANCE);
 }
 
 /** True when the visual spacing is not what the container alone declares. */

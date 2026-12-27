@@ -6,7 +6,8 @@
 - **Nó pintado**: nó que mostra algo na própria caixa: texto, forma, preenchimento, borda ou efeito. No código: `painted`.
 - **Gap**: distância entre as caixas de dois irmãos. É `declared` quando o design a declara, `auto` quando vem de tamanho ou alinhamento e `derived` quando não há Auto Layout.
 - **Recuo interno**: distância entre a caixa de um nó e o primeiro nó pintado dentro dela, em um lado. No código: `inset`. _Evitar_: margem.
-- **Padding**: parte do recuo interno que o design declara como padding.
+- **Padding**: parte do recuo interno que o design declara como padding e que cabe na caixa.
+- **Parte de componente**: padding dentro da caixa do componente mais externo de um lado. O que está fora dessa caixa é do quadro. No código: `component`.
 - **Espaço livre**: parte do espaço que vem de tamanho ou alinhamento. É negativo quando o conteúdo passa da caixa. No código: `free`.
 - **Posição**: distância que o design declara entre a borda de um contêiner com Auto Layout e um filho de posição absoluta. Não é padding nem gap. No código: `position`.
 - **Espaço visual**: distância entre dois nós pintados. É a soma do gap com os recuos internos. No código: `visual`. _Evitar_: espaçamento real.
@@ -14,7 +15,8 @@
 - **Nome repetido**: nome do perfil que vale para dois ou mais componentes diferentes no nó medido. No código: `sameName`.
 - **Cadeia**: componentes entre o irmão medido e o nó pintado mais próximo, em um lado. É o caminho do recuo interno. No código: `Chains`.
 - **Desconto**: recuo que o componente de um lado já tem no código. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
-- **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding, gap e posição. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
+- **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding, gap e posição. Sem perfil, sai também a parte de componente. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
+- **Entre caixas**: aplicar menos a parte de componente. É o valor recomendado: vale para todo código que reproduz a caixa do componente, pelo padding ou pelo tamanho. Na saída: `between boxes`. O valor para um código sem a caixa é `without them`.
 - **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
 - **Variável de gap**: variável numérica do `.fig` que o design limita a gap. O conjunto delas é a escala que o próprio design declara. No código: `variables`.
 - **Soma**: espaço declarado que junta duas ou mais partes, como `16 + 12`. No código: `sums`.

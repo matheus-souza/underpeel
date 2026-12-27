@@ -50,11 +50,11 @@ test('rule 1: the free space of the children is not part of apply', () => {
   assert.equal(withApply(pair(measure(fixed()))).apply, 16);
 });
 
-test('rule 1: negative free space goes back into apply', () => {
+test('rule 1: the negative free space of content that leaves its box goes back into apply', () => {
   const spacing = pair(measure(overflow()));
   assert.equal(spacing.visual, 4);
-  assert.equal(withApply(spacing).apply, 18);
-  assert.equal(pair(applied(overflow(), {})).apply, 18);
+  assert.equal(withApply(spacing).apply, 10);
+  assert.equal(pair(applied(overflow(), {})).apply, 10);
 });
 
 test('rule 1: the free space at the edge of a container is not part of apply', () => {
@@ -71,7 +71,7 @@ test('rule 2: the free space of a side absorbs the discount of that side', () =>
   assert.equal(pair(applied(fixed(), {})).apply, 16);
 });
 
-test('rule 2: without free space, or with negative free space, the whole discount goes out', () => {
+test('rule 2: without free space the whole discount goes out, and a padding that does not fit gives none', () => {
   assert.equal(pair(applied(padded(), {})).apply, 28);
   assert.equal(pair(applied(padded(), { Title: { bottom: 16 } })).apply, 12);
   assert.equal(pair(applied(overflow(), { Box: { bottom: 8 } })).apply, 10);
@@ -94,8 +94,10 @@ const pick = (s: { apply?: number; conflict?: true }) => [s.apply, s.conflict];
 
 test('rule 3: without a platform, apply shows only when it differs from the visual spacing', () => {
   assert.match(formatText(icon(), measure(icon())), /12 = 4 free in Icon \+ 8 gap → apply 8$/m);
-  assert.match(formatText(padded(), measure(padded())), /28 = 16 padding in Title \+ 12 gap$/m);
-  assert.ok(!('apply' in withApply(pair(measure(padded())))));
+  const frames = padded();
+  delete frames.children![0]!.component;
+  assert.match(formatText(frames, measure(frames)), /28 = 16 padding in Title \+ 12 gap$/m);
+  assert.ok(!('apply' in withApply(pair(measure(frames)))));
 });
 
 test('rule 3: with a platform, apply is in every line', () => {
@@ -135,10 +137,11 @@ test('an absolute child closer to the edge does not hide the padding of the flow
   assert.equal(rest.length, 0);
   assert.deepEqual([flow?.to.name, flow?.visual, flow?.outerPadding, flow?.position], ['Text', 32, 32, undefined]);
   assert.deepEqual([absolute?.to.name, absolute?.visual, absolute?.position, absolute?.outerPadding], ['Close', 21, 8, 0]);
-  assert.equal(withApply(absolute!).apply, 16);
+  // The offset of the box of the button.
+  assert.equal(withApply(absolute!).apply, 8);
   const out = formatText(root, measure(root), true);
   assert.match(out, /top → Text: 32 = 32 padding$/m);
-  assert.match(out, /top → Close: 21 = 8 position \+ 8 padding in Close \+ 5 free in Close → apply 16$/m);
+  assert.match(out, /top → Close: 21 = 8 position \+ 8 padding in component Close \+ 5 free in Close → apply 8 between boxes$/m);
 });
 
 test('an absolute child farther than the flow has no line, and without flow it has one', () => {
