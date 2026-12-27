@@ -1,0 +1,337 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { after, afterEach, beforeEach, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { removeCuts, sweepCuts } from '../src/cuts.ts';
+import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, renderNode, stopEngines } from '../src/engine.ts';
+import { acquire, orphanIn } from '../src/lock.ts';
+import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'underpeel-cuts-test-'));
+/** The folders of the cuts, apart from those of the other tests. */
+const temp = join(dir, 'tmp');
+mkdirSync(temp);
+Object.assign(process.env, { XDG_CACHE_HOME: dir, TMPDIR: temp });
+delete process.env['UNDERPEEL_CUT'];
+const inherited = { ...process.env };
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+/** A canvas.fig large enough to be worth a cut. */
+const PADDING = Buffer.alloc(800_000);
+const nodes = [node('0:0', 'DOCUMENT'), node('0:1', 'CANVAS', '0:0'), node('1:1', 'FRAME', '0:1'), node('2:1', 'FRAME', '0:1')];
+const fig = (name: string, message = encode({ nodeChanges: nodes }), padding = PADDING): string =>
+  writeFig(join(dir, name), [entry('canvas.fig', canvasBytes(message, { extra: [padding] }))]);
+const file = fig('design.fig');
+
+const log = join(dir, 'engine.log');
+const REPLY = `'{"document":{"id":"1:1","name":"A","type":"FRAME"}}'`;
+/** An engine that writes the command and the file of each call, and then runs `body`, with the file as `$2`. */
+function engine(body = `echo ${REPLY}`): void {
+  const path = join(dir, 'engine');
+  writeFileSync(path, `#!/bin/sh\nprintf '%s %s\\n' "$1" "$2" >> '${log}'\n${body}\n`);
+  chmodSync(path, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = path;
+}
+
+/** The files that the engine read, since the start of the test. */
+const read = (): string[] => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(line => line.slice(line.indexOf(' ') + 1)) : [];
+const isCut = (path: string, of = file): boolean => path.startsWith(join(temp, `underpeel-cut-${process.pid}-`)) && basename(path) === basename(of);
+const left = (): string[] => readdirSync(temp);
+
+beforeEach(() => {
+  rmSync(log, { force: true });
+  engine();
+});
+// In place: from Node 24.23, a child process does not see a `process.env` that another object replaced.
+afterEach(() => {
+  removeCuts();
+  assert.deepEqual(left(), []);
+  for (const key of Object.keys(process.env)) if (!(key in inherited)) delete process.env[key];
+  Object.assign(process.env, inherited);
+});
+
+async function until(condition: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 500 && !condition(); i++) await sleep(20);
+  assert.ok(condition(), what);
+}
+
+/** Makes each cut process wait, so that a test can act while it runs. The fake engine is a shell. */
+const slowCut = (): void => {
+  process.env['NODE_OPTIONS'] = `--import=data:text/javascript,${encodeURIComponent('setInterval(()=>{},1000);await new Promise(()=>{})')}`;
+};
+
+test('the engine reads a cut, with the name of the file, that only the person can read', async () => {
+  engine(`stat -c %a "$2" "$(dirname "$2")" > '${join(dir, 'modes')}'\necho ${REPLY}`);
+  await readNode(file, '1:1');
+  const [path] = read();
+  assert.ok(isCut(path!), path);
+  assert.ok(statSync(path!).size < statSync(file).size + 1000);
+  if (process.platform === 'linux') assert.equal(readFileSync(join(dir, 'modes'), 'utf8'), '600\n700\n');
+});
+
+test('the same file and nodes are cut once, and another node or another time of the file cuts again', async () => {
+  await readNode(file, '1:1');
+  await readNode(file, '1-1');
+  await readNode(file, '2:1');
+  utimesSync(file, new Date(), new Date(Date.now() + 5000));
+  await readNode(file, '1:1');
+  const [first, again, other, changed] = read();
+  assert.equal(again, first);
+  assert.notEqual(other, first);
+  assert.notEqual(changed, first);
+  assert.equal(left().length, 3);
+});
+
+test('the reads of the whole file that need little of it take a cut, and a search does not', async () => {
+  engine(`case $1 in\n  tree) echo '{"children":[]}' ;;\n  variables) echo '{"variables":[]}' ;;\n  *) echo '{"results":[]}' ;;\nesac`);
+  await listPages(file);
+  await readGapVariables(file);
+  await findNodes(file, 'a', 1);
+  await findNodes(file, 'a', 1, undefined, '1:1');
+  const [pages, variables, search, inside] = read();
+  assert.ok(isCut(pages!) && isCut(variables!) && isCut(inside!));
+  assert.equal(search, file);
+});
+
+test('a small file, and UNDERPEEL_CUT=off, give the engine the whole file', async () => {
+  const small = fig('small.fig', encode({ nodeChanges: nodes }), Buffer.alloc(0));
+  await readNode(small, '1:1');
+  process.env['UNDERPEEL_CUT'] = 'off';
+  await readNode(file, '1:1');
+  assert.deepEqual(read(), [small, file]);
+  process.env['UNDERPEEL_CUT'] = 'no';
+  await assert.rejects(readNode(file, '1:1'), { message: 'UNDERPEEL_CUT takes only "off", not "no"' });
+  assert.equal(read().length, 2);
+});
+
+test('an output that is the .fig itself has no cut', async () => {
+  const linked = join(dir, 'linked.png');
+  linkSync(file, linked);
+  engine(`echo '{"path":"a.png","width":1,"height":1,"screenshot":{},"frame":{"width":1},"regions":[],"regionCount":0,"mismatch":0,"scale":1}'`);
+  await renderNode(file, '1:1', linked);
+  await compareImage(file, '1:1', 'capture.png', { limit: 1, diff: linked });
+  await compareImage(file, '1:1', 'capture.png', { limit: 1, ignore: ['2:1, 1:1'] });
+  const [render, diff, ignored] = read();
+  assert.equal(render, file);
+  assert.equal(diff, file);
+  assert.ok(isCut(ignored!));
+  rmSync(linked);
+});
+
+test('without a cut, for any reason, the engine reads the whole file', async () => {
+  const unknown = fig('unknown.fig', encode({ sessionID: 1 }));
+  await readNode(unknown, '1:1');
+  await readNode(unknown, '1:1');
+  // A message larger than what the cut can take under the limit of the engine.
+  const large = fig('large.fig', Buffer.concat(
+    [encode({ nodeChanges: nodes }).subarray(0, -1), Buffer.from([5]), Buffer.alloc(40_000_000, 'x'), Buffer.from([0, 0])]));
+  process.env['UNDERPEEL_MEMORY'] = '128';
+  await readNode(large, '1:1');
+  delete process.env['UNDERPEEL_MEMORY'];
+  // A cut process that cannot start.
+  process.env['NODE_OPTIONS'] = '--require=/no/such/module';
+  await readNode(file, '1:1');
+  assert.deepEqual(read(), [unknown, unknown, large, file]);
+  await assert.rejects(readNode(join(dir, 'none.fig'), '1:1').then(() => Promise.reject(new Error(read().at(-1)!))), /none\.fig/);
+});
+
+test('when the engine fails on a cut, the whole file has the last word, once for each file and node', async () => {
+  engine(`case $2 in\n  '${temp}'/*) echo "figlens: $2: broken" >&2; exit 1 ;;\n  *) echo ${REPLY} ;;\nesac`);
+  assert.equal((await readNode(file, '1:1')).id, '1:1');
+  await readNode(file, '1:1');
+  const [part, ...whole] = read();
+  assert.ok(isCut(part!));
+  assert.deepEqual(whole, [file, file]);
+});
+
+test('an error of the whole file comes out, and never the path of the cut', async () => {
+  engine('echo "figlens: $2: broken" >&2; exit 1');
+  await assert.rejects(readNode(file, '1:1'), { message: `${file}: broken` });
+  assert.equal(read().length, 2);
+});
+
+test('a node that is not there is an error of the cut, without a second read', async () => {
+  engine('echo "figlens: node 9:9 not found; list ids with \\`figlens tree x\\`" >&2; exit 1');
+  await assert.rejects(readNode(file, '9:9'), /^Error: node 9:9 not found; find ids with `underpeel find`$/);
+  assert.equal(read().length, 1);
+});
+
+test('an answer that names the cut names the file', async () => {
+  const named = fig('a "quoted".fig');
+  engine(`name=$(printf '%s' "$2" | sed 's/"/\\\\"/g')\nprintf '{"document":{"id":"1:1","name":"%s","type":"FRAME"}}\\n' "$name"`);
+  assert.equal((await readNode(named, '1:1')).name, named);
+  assert.ok(isCut(read()[0]!, named));
+});
+
+test('a cancel during the engine or the cut ends the call, without another read', async () => {
+  engine('exec sleep 60');
+  const first = readNode(file, '1:1');
+  await until(() => read().length === 1, 'the engine started');
+  stopEngines();
+  await assert.rejects(first, Cancelled);
+  assert.equal(read().length, 1);
+  removeCuts();
+  slowCut();
+  const second = readNode(file, '1:1');
+  await until(() => left().length === 1, 'the cut started');
+  await sleep(200);
+  stopEngines();
+  await assert.rejects(second, Cancelled);
+  assert.equal(read().length, 1);
+  assert.deepEqual(left(), []);
+});
+
+test('the cut and the engine have one turn, and a cut that is late gives the whole file', async () => {
+  slowCut();
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '2';
+  const call = readNode(file, '1:1');
+  await until(() => left().length === 1, 'the cut started');
+  assert.equal(await acquire(join(dir, 'underpeel'), 0.3, () => false), 'late');
+  await call;
+  assert.deepEqual(read(), [file]);
+});
+
+test('a whole search that runs out of memory also says to search one screen', { skip: process.platform !== 'linux' }, async () => {
+  engine('echo "memory allocation of 8 bytes failed" >&2; exit 134');
+  const narrow = /give its link or id \(find --node\)/;
+  await assert.rejects(findNodes(file, 'a', 1), narrow);
+  await assert.rejects(findNodes(file, 'a', 1, undefined, '1:1'), (e: Error) => !narrow.test(e.message));
+});
+
+const cli = (...args: string[]) => spawn(process.execPath, ['src/cli.ts', ...args], { stdio: 'ignore', env: { ...process.env } });
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  test(`${signal} removes the cut`, async () => {
+    engine('exec sleep 60');
+    const run = cli('measure', file, '1:1');
+    const closed = new Promise(resolve => run.once('close', (_, by) => resolve(by)));
+    await until(() => read().length === 1, 'the engine started');
+    assert.equal(left().length, 1);
+    run.kill(signal);
+    assert.equal(await closed, signal);
+    assert.deepEqual(left(), []);
+  });
+}
+
+test('the CLI removes the cut at its end, and the next run removes what a killed one left', { timeout: 60_000 }, async () => {
+  engine('[ -e "$0.stuck" ] && exec sleep 2\necho ' + REPLY);
+  const stuck = join(dir, 'engine.stuck');
+  writeFileSync(stuck, '');
+  const killed = cli('measure', file, '1:1');
+  const closed = new Promise(resolve => killed.once('close', resolve));
+  await until(() => read().length === 1, 'the engine started');
+  killed.kill('SIGKILL');
+  await closed;
+  rmSync(stuck);
+  assert.equal(left().length, 1);
+  // Folders that are not ours, or of a process that lives.
+  const others = [`underpeel-cut-${process.ppid}-abcdef`, 'underpeel-cut-abcdef', 'underpeel-cut-1-2-abcdef'];
+  for (const name of others) mkdirSync(join(temp, name));
+  const ended = dirname(read()[0]!);
+  const link = join(temp, `${basename(ended).slice(0, -6)}linked`);
+  symlinkSync(dir, link);
+  const next = cli('measure', file, '1:1');
+  assert.equal(await new Promise(resolve => next.once('close', resolve)), 0);
+  assert.deepEqual(left().sort(), [...others, basename(link)].sort());
+  for (const name of left()) rmSync(join(temp, name), { recursive: true, force: true });
+  sweepCuts(join(dir, 'no such folder'));
+});
+
+/** The processes that the turn names: underpeel, and then what it runs. */
+function turn(): { path: string; owners: { pid: number; until: number }[] } {
+  const folder = join(dir, 'underpeel');
+  const path = join(folder, readdirSync(folder).find(name => name.startsWith('turn.'))!);
+  const content = readFileSync(path, 'utf8');
+  return { path, owners: content.startsWith('[') ? JSON.parse(content) as { pid: number; until: number }[] : [] };
+}
+
+const alive = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test('after a SIGKILL of underpeel during the cut, the cut keeps the turn until its time limit', { timeout: 30_000, skip: process.platform !== 'linux' }, async () => {
+  const hang = "if (process.argv[1]?.endsWith('main.ts')) { setInterval(() => {}, 1000); await new Promise(() => {}); }";
+  const run = spawn(process.execPath, ['src/cli.ts', 'measure', file, '1:1'],
+    { stdio: 'ignore', env: { ...process.env, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(hang)}` } });
+  const closed = new Promise(resolve => run.once('close', resolve));
+  await until(() => left().length === 1 && turn().owners.length === 2, 'the turn names the cut');
+  const [owner, cutting] = turn().owners;
+  assert.equal(owner!.pid, run.pid);
+  // Its own limit starts with it, so the turn holds for the cut and then for the engine.
+  assert.ok(cutting!.until >= owner!.until);
+  run.kill('SIGKILL');
+  await closed;
+  try {
+    const folder = join(dir, 'underpeel');
+    assert.equal(await acquire(folder, 0.3, () => false), 'late');
+    assert.equal(orphanIn(folder), cutting!.pid);
+    const held = turn();
+    writeFileSync(held.path, JSON.stringify([held.owners[0], { ...held.owners[1], until: Date.now() - 1 }]));
+    await readNode(file, '1:1');
+    await until(() => !alive(cutting!.pid), 'the cut was stopped');
+    assert.ok(isCut(read()[0]!));
+    // The folder of the killed run is gone, at this run or at the next one of another process.
+    sweepCuts();
+    assert.equal(left().length, 1);
+  } finally {
+    if (alive(cutting!.pid)) process.kill(cutting!.pid, 'SIGKILL');
+  }
+});
+
+test('the MCP server removes the cut after each call', { timeout: 30_000 }, async () => {
+  const server = spawn(process.execPath, ['src/cli.ts', 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env } });
+  const closed = new Promise(resolve => server.once('close', resolve));
+  let output = '';
+  server.stdout.on('data', data => { output += String(data); });
+  const send = (message: object) => server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'raw', version: '1.0.0' } } });
+  send({ method: 'notifications/initialized' });
+  send({ id: 2, method: 'tools/call', params: { name: 'measure', arguments: { file, node: '1:1' } } });
+  await until(() => output.includes('"id":2'), 'the call ended');
+  assert.ok(isCut(read()[0]!.replace(/-\d+-(?=\w{6}\/)/, `-${process.pid}-`)));
+  assert.deepEqual(left(), []);
+  server.stdin.end();
+  assert.equal(await closed, 0);
+});
+
+/** An engine that fails with `onCut` for a cut, and with `onWhole` for the file itself. */
+const failing = (onCut: string, onWhole: string): void => engine(`if [ "$2" = '${file}' ]; then ${onWhole}; else ${onCut}; fi`);
+const OUT_OF_MEMORY = 'echo "memory allocation of 8 bytes failed" >&2; exit 134';
+const WRONG = 'echo "$2: the capture must be a PNG" >&2; exit 1';
+
+test('the error of the cut stays when the whole file has no memory or no time for an answer', async () => {
+  failing(WRONG, OUT_OF_MEMORY);
+  await assert.rejects(readNode(file, '1:1'), { message: `${file}: the capture must be a PNG` });
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '2';
+  failing(WRONG, 'exec sleep 30');
+  await assert.rejects(readNode(file, '2:1'), { message: `${file}: the capture must be a PNG` });
+});
+
+test('the whole file has the last word when the cut itself had no memory or no time, or when it has another error', async () => {
+  failing(OUT_OF_MEMORY, WRONG);
+  await assert.rejects(readNode(file, '1:1'), { message: `${file}: the capture must be a PNG` });
+  failing(WRONG, 'echo "another error" >&2; exit 1');
+  await assert.rejects(readNode(file, '2:1'), { message: 'another error' });
+});
+
+test('a temporary folder that cannot be made gives the engine the whole file', async () => {
+  process.env['TMPDIR'] = join(dir, 'no-such-folder');
+  await readNode(file, '1:1');
+  assert.deepEqual(read(), [file]);
+});
+
+test('no answer says the path of the cut when the temporary folder is a link', async () => {
+  const link = join(dir, 'link');
+  symlinkSync(temp, link);
+  process.env['TMPDIR'] = link;
+  engine(`printf '{"document":{"id":"1:1","type":"FRAME","name":"%s"}}' "$(readlink -f "$2")"`);
+  assert.equal((await readNode(file, '1:1')).name, file);
+  assert.notEqual(read()[0], file);
+});

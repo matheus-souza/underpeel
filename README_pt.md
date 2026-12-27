@@ -557,9 +557,28 @@ underpeel measure design.fig 373:12778 --all --part
 - Com `--json`, a resposta continua JSON válido, com um campo `incomplete`.
 - `--out <file>` grava tudo em um arquivo novo. Ele nunca escreve sobre um arquivo que existe. O `render` grava a imagem no caminho dele, por isso não tem `--from` nem `--out`.
 
+### O recorte
+
+Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. Ele entrega um **recorte**: um `.fig` temporário com os nós que o comando pede, o que está dentro e acima deles, e o que eles usam. A resposta é a mesma.
+
+| Comando | Arquivo inteiro | Com o recorte |
+|---|---|---|
+| `measure` | 0,6 s, 420 MB | 0,2 s, 90 MB |
+| `props` | 1,1 s, 420 MB | 0,3 s, 90 MB |
+| `compare`, três telas | 2,0 s, 450 MB | 1,1 s, 135 MB |
+
+São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
+
+- `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
+- `find` lê o arquivo inteiro. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Sem memória para isso, os resultados vêm com um aviso.
+- Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
+- Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro.
+- O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
+- `UNDERPEEL_CUT=off` desliga o recorte.
+
 ### Memória
 
-O motor mantém o arquivo inteiro na memória. Por isso o underpeel protege o resto do computador:
+O motor mantém na memória tudo do arquivo que ele lê. Por isso o underpeel protege o resto do computador:
 
 - Só um motor roda por vez para cada usuário, entre todos os processos do underpeel. Os outros esperam, e avisam no stderr depois de 2 s. Um processo que terminou não segura a vez. Quando o underpeel é morto, o motor dele segura a vez até terminar.
 - No Linux e no WSL, o motor tem um teto de memória (`ulimit -v`). Ele é a memória livre menos uma reserva de 512 MB ou 10% da memória, o que for maior. O teto nunca fica abaixo de 640 MB mais 8 MB por núcleo, que leem um arquivo de 8 MB.
@@ -703,6 +722,7 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - O underpeel lê uma cópia salva. Salve outra quando o design mudar.
 - O motor tem 120 s para cada resposta, e depois o underpeel o encerra. `UNDERPEEL_ENGINE_TIMEOUT` define outro número de segundos. Uma chamada que espera outro motor tem o mesmo tempo, à parte.
 - `UNDERPEEL_MEMORY` define o teto de memória do motor, em MB. Veja [Arquivos grandes](#arquivos-grandes).
+- `UNDERPEEL_CUT=off` entrega o arquivo inteiro ao motor em toda leitura. Veja [O recorte](#o-recorte).
 - O motor para uma busca em 15 s. O `find` então avisa na primeira linha, ou falha quando não tem resultado. Rode de novo com a CPU livre.
 - O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
 - A medida de um texto usa a caixa da linha, e não o contorno das letras.
