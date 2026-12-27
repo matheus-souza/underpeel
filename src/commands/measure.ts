@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { loadConfig } from '../config.ts';
+import { findConfig } from '../config.ts';
 import { readNode } from '../engine.ts';
 import { formatText, isShown } from '../format.ts';
 import { bytes, isOver, MAX_BYTES } from '../limit.ts';
@@ -12,10 +12,12 @@ import { oneLine, pathArgument } from '../text.ts';
 import { target } from '../target.ts';
 
 async function loadProfile(platform: string, explicit?: string): Promise<Profile> {
-  const { path, config } = await loadConfig(explicit);
-  const { profiles } = config;
+  const loaded = await findConfig(explicit);
+  if (!loaded) throw new Error('no underpeel.json in this folder or above, so no "profiles": leave out platform');
+  const { path, config: { profiles } } = loaded;
   if (!profiles || !Object.keys(profiles).length) {
-    throw new Error(`${path}: no "profiles". Add one like "profiles": {"android": {"Button": {"top": 4}}}`);
+    throw new Error(`${path}: no "profiles". Add one only with the real insets of the components, else leave out platform. `
+      + 'Example: "profiles": {"android": {"Button": {"top": 4}}}');
   }
   if (!Object.hasOwn(profiles, platform)) {
     const available = Object.keys(profiles).map(oneLine).join(', ');
@@ -38,7 +40,7 @@ export const measureCommand: Command = {
         own: { type: 'boolean' }, part: { type: 'boolean' },
       },
     });
-    const { file, asked, rest, linked } = await target(positionals, { config: values.config || undefined });
+    const { file, asked, rest, link } = await target(positionals, { config: values.config || undefined });
     const node = asked[0]?.node;
     if (!file || !node || rest.length) throw new UsageError('measure needs a file and a node');
     if (values.platform === '') throw new UsageError('--platform needs a name');
@@ -73,8 +75,8 @@ export const measureCommand: Command = {
     const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
     if (values.json) {
       const { spacings: _, ...names } = result ?? { spacings: [] };
-      return { full, map: JSON.stringify({ incomplete: { reason }, ...(linked && { file }), node: { id: root.id, name: root.name }, parts: rows, ...names }) };
+      return { full, map: JSON.stringify({ incomplete: { reason }, ...(link !== undefined && { file: link }), node: { id: root.id, name: root.name }, parts: rows, ...names }) };
     }
-    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows, linked ? `measure ${pathArgument(file)} <id> <flags>` : undefined) };
+    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows, link === undefined ? undefined : `measure ${pathArgument(link)} <id> <flags>`) };
   },
 };

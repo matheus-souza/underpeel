@@ -31,10 +31,17 @@ function timeLimit(): number {
 }
 
 const running = new Set<ChildProcess>();
+const cancelled = new WeakSet<ChildProcess>();
+
+/** The engine was stopped by `stopEngines`: nobody waits for the answer. */
+export class Cancelled extends Error {}
 
 /** Kills every engine that runs now. An engine that is stuck can ignore a softer signal. */
 export function stopEngines(): void {
-  for (const child of running) child.kill('SIGKILL');
+  for (const child of running) {
+    cancelled.add(child);
+    child.kill('SIGKILL');
+  }
 }
 
 process.on('exit', stopEngines);
@@ -54,6 +61,7 @@ function execute(file: string, args: string[], late: (seconds: number) => string
     const child = execFile(file, args, options, (error, stdout, stderr) => {
       running.delete(child);
       if (!error) resolve(stdout);
+      else if (cancelled.has(child)) reject(new Cancelled('the call was cancelled'));
       // `killed` is also true for too much output, which has a code.
       else if (error.killed && error.code === null) reject(new Error(late(seconds)));
       else reject(new Error(ownWords(stderr.trim() || error.message)));
@@ -203,7 +211,17 @@ export async function listPages(file: string): Promise<Page[]> {
   return reply.children.filter(page => page.visible !== false).map(({ id, name }) => ({ id, name }));
 }
 
-export interface FoundNode { id: string; type: string; name: string; /** Names from the page to the parent. */ path: string[] }
+export interface FoundNode {
+  id: string;
+  type: string;
+  name: string;
+  /** Names from the page to the parent. */
+  path: string[];
+  /** Ids from the child of the page to the node. */
+  chain?: string[];
+  /** The part of the text that matched, when the text did. */
+  text?: string;
+}
 export interface Found {
   results: FoundNode[];
   more: boolean;
@@ -218,13 +236,29 @@ export interface Found {
 /** The highest limit that `findNodes` takes. */
 export const MAX_RESULTS = 200;
 
+interface Match { field?: string; span?: { start?: number }; snippet?: { text?: string; sourceStart?: number; truncatedStart?: boolean; truncatedEnd?: boolean } }
+
+/** Characters of a text before and after the start of what matched. */
+const BEFORE = 30, SHOWN = 80;
+
+function matched(matches: Match[] = []): string | undefined {
+  const match = matches.find(m => m.field === 'text');
+  const { text, sourceStart = 0, truncatedStart, truncatedEnd } = match?.snippet ?? {};
+  if (!text) return undefined;
+  const start = Math.max(0, (match!.span?.start ?? 0) - sourceStart - BEFORE);
+  // An index in the middle of a character of two units, as an emoji, goes back to its start.
+  const whole = (at: number): number => /[\udc00-\udfff]/.test(text.charAt(at)) && /[\ud800-\udbff]/.test(text.charAt(at - 1)) ? at - 1 : at;
+  const from = whole(start), to = whole(start + SHOWN);
+  return `${from || truncatedStart ? '…' : ''}${text.slice(from, to)}${to < text.length || truncatedEnd ? '…' : ''}`;
+}
+
 /** `types` is a list of node types, as the engine takes it. */
-async function search(file: string, query: string, limit: number, types?: string): Promise<Found> {
+async function search(file: string, query: string, limit: number, types?: string, node?: string): Promise<Found> {
   // The engine reads a query that starts with a dash as an option. It ignores spaces around the query.
   const text = query.startsWith('-') ? ` ${query}` : query;
-  const args = ['search', file, text, ...(types ? ['--type', types] : []), '--limit', String(limit)];
+  const args = ['search', file, text, ...(node ? ['--node', node] : []), ...(types ? ['--type', types] : []), '--limit', String(limit)];
   const reply = JSON.parse(await run(args)) as {
-    results?: { ref: { nodeId: string }; type: string; name: string; path: { name: string }[] }[];
+    results?: { ref: { nodeId: string }; type: string; name: string; path: { id?: string; name: string }[]; matches?: Match[] }[];
     hasMore?: boolean;
     coverage?: {
       complete?: boolean; excluded?: { hidden?: number; internal?: number };
@@ -234,7 +268,14 @@ async function search(file: string, query: string, limit: number, types?: string
   if (!reply.results) throw new Error('the engine returned no search results');
   return {
     // The engine path goes from the document to the node itself.
-    results: reply.results.map(r => ({ id: r.ref.nodeId, type: r.type, name: r.name, path: r.path.slice(1, -1).map(p => p.name) })),
+    results: reply.results.map(r => {
+      const chain = r.path.slice(2).flatMap(p => p.id ?? []);
+      const said = matched(r.matches);
+      return {
+        id: r.ref.nodeId, type: r.type, name: r.name, path: r.path.slice(1, -1).map(p => p.name),
+        ...(chain.length && { chain }), ...(said !== undefined && { text: said }),
+      };
+    }),
     more: reply.hasMore === true,
     excluded: (reply.coverage?.excluded?.hidden ?? 0) + (reply.coverage?.excluded?.internal ?? 0),
     complete: reply.coverage?.complete !== false,
@@ -242,13 +283,16 @@ async function search(file: string, query: string, limit: number, types?: string
   };
 }
 
-/** Finds nodes by name or text, with instances expanded. `component` leaves out every other kind of node. */
-export async function findNodes(file: string, query: string, limit: number, type?: 'component'): Promise<Found> {
-  if (!type) return search(file, query, limit);
+/**
+ * Finds nodes by name or text, with instances expanded. `component` leaves out every other kind of node. With `node`,
+ * only inside that node.
+ */
+export async function findNodes(file: string, query: string, limit: number, type?: 'component', node?: string): Promise<Found> {
+  if (!type) return search(file, query, limit, undefined, node);
   // The engine ranks instances among the definitions, and hundreds of them can come first. Two searches
   // put every definition ahead. They run one after the other: each one holds the whole file in memory.
-  const definitions = await search(file, query, limit, 'COMPONENT,COMPONENT_SET');
-  const instances = await search(file, query, limit, 'INSTANCE');
+  const definitions = await search(file, query, limit, 'COMPONENT,COMPONENT_SET', node);
+  const instances = await search(file, query, limit, 'INSTANCE', node);
   const results = [...definitions.results, ...instances.results];
   return {
     results: results.slice(0, limit),
@@ -257,6 +301,31 @@ export async function findNodes(file: string, query: string, limit: number, type
     complete: definitions.complete && instances.complete,
     ...((definitions.deadline ?? instances.deadline) !== undefined && { deadline: definitions.deadline ?? instances.deadline }),
   };
+}
+
+/** Levels of the outline: a page, the sections in it, a screen and two levels inside, which tell a drawing apart. */
+const OUTLINE_DEPTH = 6;
+
+interface OutlineNode { id: string; type: string; name: string; size?: [number, number]; visible?: boolean; layoutMode?: string; children?: OutlineNode[] }
+
+/**
+ * The first levels of the whole file, by id, with types and sizes, and without places and fills. It takes a fraction of
+ * the time of a search.
+ */
+export async function readOutline(file: string): Promise<Map<string, DesignNode>> {
+  const reply = JSON.parse(await run(['tree', file, '--depth', String(OUTLINE_DEPTH), '--json'])) as { children?: OutlineNode[] };
+  const byId = new Map<string, DesignNode>();
+  const read = ({ size, children, ...node }: OutlineNode): DesignNode => {
+    const one: DesignNode = {
+      ...node,
+      ...(size && { absoluteBoundingBox: { x: 0, y: 0, width: size[0], height: size[1] } }),
+      ...(children && { children: children.map(read) }),
+    };
+    byId.set(one.id, one);
+    return one;
+  };
+  reply.children?.forEach(read);
+  return byId;
 }
 
 export interface RenderedImage { path: string; width: number; height: number; warnings: string[] }

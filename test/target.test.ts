@@ -75,7 +75,7 @@ test('what is not a link to a Figma file is an error', () => {
 });
 
 test('a link alone takes the .fig of underpeel.json, from the folder of that file', async () => {
-  assert.deepEqual(await target([link()]), { file: APP, asked: [{ node: '1:2' }], rest: [], linked: true });
+  assert.deepEqual(await target([link()]), { file: APP, asked: [{ node: '1:2' }], rest: [], linked: true, link: 'https://www.figma.com/design/Key1/Name' });
   mkdirSync(join(root, 'deep'), { recursive: true });
   process.chdir(join(root, 'deep'));
   assert.equal((await target([link()])).file, `../${APP}`);
@@ -118,7 +118,7 @@ test('all links of a call are of one Figma file', async () => {
     await assert.rejects(target(args, options), /^Error: one call takes links of one Figma file: run one call for each$/);
   }
   assert.deepEqual(await target([`A=${link()}`, '3:4', `B=${link('Key1', '5-6')}`], options),
-    { file: APP, asked: [{ node: '1:2', label: 'A' }, { node: '3:4' }, { node: '5:6', label: 'B' }], rest: [], linked: true });
+    { file: APP, asked: [{ node: '1:2', label: 'A' }, { node: '3:4' }, { node: '5:6', label: 'B' }], rest: [], linked: true, link: 'https://www.figma.com/design/Key1/Name' });
 });
 
 test('a node id alone says that a .fig is needed, and a link without node-id says that too', async () => {
@@ -134,7 +134,7 @@ test('every command that reads a .fig takes the link alone', async () => {
   const cases: [Command, string[], string | RegExp][] = [
     [treeCommand, [link()], `engine: nodes ${APP} 1:2`],
     [treeCommand, ['figma.com/design/Key1/n'], `engine: tree ${APP} --depth 1 --json`],
-    [findCommand, [link(), 'Footer'], `engine: search ${APP} Footer --limit 10`],
+    [findCommand, [link(), 'Footer'], `engine: search ${APP} Footer --node 1:2 --limit 10`],
     [findCommand, ['figma.com/design/Key1/n', 'Footer'], `engine: search ${APP} Footer --limit 10`],
     [screensCommand, [link(), `B=${link('Key1', '3-4')}`], `engine: nodes ${APP} --ids 1:2 3:4`],
     [compareCommand, [link(), link('Key1', '3-4')], `engine: nodes ${APP} --ids 1:2 3:4`],
