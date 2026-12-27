@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Cancelled, readNode, renderNode, stopEngines } from '../src/engine.ts';
-import { acquire } from '../src/lock.ts';
+import { acquire, orphanIn } from '../src/lock.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-process-'));
 // The turn of the engine stays out of the cache of the person.
@@ -293,19 +293,38 @@ test('an engine that cannot start is an error that names it', async () => {
   await assert.rejects(readNode('a.fig', '1:2'), /^Error: (the engine cannot start: \/no\/engine|spawn \/no\/engine ENOENT)/);
 });
 
-test('after a SIGKILL of underpeel, its engine keeps the turn until it ends', { timeout: 30_000, ...linux }, async () => {
+test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped after its time limit', { timeout: 30_000, ...linux }, async () => {
   const log = join(dir, 'orphan.log');
   const engine = script(join(dir, 'orphan'), stuck(log));
-  const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'], { stdio: 'ignore', env: { ...inherited, UNDERPEEL_ENGINE: engine } });
+  const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'],
+    { stdio: ['ignore', 'ignore', 'inherit'], env: { ...inherited, UNDERPEEL_ENGINE: engine } });
   const closed = new Promise(resolve => cli.once('close', resolve));
   await until(() => engines(log).length === 1, 'the engine started');
   const [orphan] = engines(log);
   cli.kill('SIGKILL');
   await closed;
-  assert.equal(await acquire(join(dir, 'underpeel'), 0.3, () => false), 'late');
+  const folder = join(dir, 'underpeel');
+  assert.equal(await acquire(folder, 0.3, () => false), 'late');
   assert.equal(alive(orphan!.pid), true);
-  process.kill(orphan!.pid, 'SIGKILL');
+  assert.equal(orphanIn(folder), orphan!.pid);
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.3';
+  await assert.rejects(readNode('a.fig', '1:2'), new RegExp(`still runs, as process ${orphan!.pid}: stop that process`));
+  delete process.env['UNDERPEEL_ENGINE_TIMEOUT'];
+  const turn = join(folder, readdirSync(folder).find(name => name.startsWith('turn.'))!);
+  const names = JSON.parse(readFileSync(turn, 'utf8')) as { start: string; until: number }[];
+  const past = (start: string): void =>
+    writeFileSync(turn, JSON.stringify([names[0], { ...names[1], start, until: Date.now() - 1 }]));
+  // The same id with another start is another program: it is never stopped.
+  past('1');
+  const other = await acquire(folder, 5, () => false);
+  assert.ok(typeof other === 'function');
+  assert.equal(alive(orphan!.pid), true);
+  other();
+  rmSync(join(folder, readdirSync(folder).find(name => name.startsWith('turn.'))!));
+  past(names[1]!.start);
   const release = await acquire(join(dir, 'underpeel'), 5, () => false);
   assert.ok(typeof release === 'function');
+  await until(() => !alive(orphan!.pid), 'the engine was stopped');
   release();
 });

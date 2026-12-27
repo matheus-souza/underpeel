@@ -36,6 +36,8 @@ test('with little free memory, the limit does not go below the floor, which grow
   // Measured on the sample of 8 MB: a search with 12 cores needs more than 650 MB.
   assert.ok(floor(12) >= 700);
   for (const cores of [1, 12]) assert.equal(limitFor({ total: 8192, free: 100 }, cores), floor(cores));
+  // A container that has less than that.
+  assert.equal(limitFor({ total: 512, free: 400 }, 12), 512);
 });
 
 test('the limit that the process already has is read in MB', () => {

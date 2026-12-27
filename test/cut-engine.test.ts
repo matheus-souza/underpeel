@@ -7,7 +7,7 @@ import { after, afterEach, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
 import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, renderNode, stopEngines } from '../src/engine.ts';
-import { acquire } from '../src/lock.ts';
+import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-cuts-test-'));
@@ -238,6 +238,51 @@ test('the CLI removes the cut at its end, and the next run removes what a killed
   assert.deepEqual(left().sort(), [...others, basename(link)].sort());
   for (const name of left()) rmSync(join(temp, name), { recursive: true, force: true });
   sweepCuts(join(dir, 'no such folder'));
+});
+
+/** The processes that the turn names: underpeel, and then what it runs. */
+function turn(): { path: string; owners: { pid: number; until: number }[] } {
+  const folder = join(dir, 'underpeel');
+  const path = join(folder, readdirSync(folder).find(name => name.startsWith('turn.'))!);
+  const content = readFileSync(path, 'utf8');
+  return { path, owners: content.startsWith('[') ? JSON.parse(content) as { pid: number; until: number }[] : [] };
+}
+
+const alive = (pid: number): boolean => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test('after a SIGKILL of underpeel during the cut, the cut keeps the turn until its time limit', { timeout: 30_000, skip: process.platform !== 'linux' }, async () => {
+  const hang = "if (process.argv[1]?.endsWith('main.ts')) { setInterval(() => {}, 1000); await new Promise(() => {}); }";
+  const run = spawn(process.execPath, ['src/cli.ts', 'measure', file, '1:1'],
+    { stdio: 'ignore', env: { ...process.env, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(hang)}` } });
+  const closed = new Promise(resolve => run.once('close', resolve));
+  await until(() => left().length === 1 && turn().owners.length === 2, 'the turn names the cut');
+  const [owner, cutting] = turn().owners;
+  assert.equal(owner!.pid, run.pid);
+  // Its own limit starts with it, so the turn holds for the cut and then for the engine.
+  assert.ok(cutting!.until >= owner!.until);
+  run.kill('SIGKILL');
+  await closed;
+  try {
+    const folder = join(dir, 'underpeel');
+    assert.equal(await acquire(folder, 0.3, () => false), 'late');
+    assert.equal(orphanIn(folder), cutting!.pid);
+    const held = turn();
+    writeFileSync(held.path, JSON.stringify([held.owners[0], { ...held.owners[1], until: Date.now() - 1 }]));
+    await readNode(file, '1:1');
+    await until(() => !alive(cutting!.pid), 'the cut was stopped');
+    assert.ok(isCut(read()[0]!));
+    // The folder of the killed run is gone, at this run or at the next one of another process.
+    sweepCuts();
+    assert.equal(left().length, 1);
+  } finally {
+    if (alive(cutting!.pid)) process.kill(cutting!.pid, 'SIGKILL');
+  }
 });
 
 test('the MCP server removes the cut after each call', { timeout: 30_000 }, async () => {
