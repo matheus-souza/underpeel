@@ -155,7 +155,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel mcp` | Serves `find`, `tree`, `screens`, `compare`, `measure`, `props`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
-`<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
+`<node>` is a node id, such as `12:34`, or a Figma link with `node-id`. With `files` in `underpeel.json`, the link alone replaces `<file.fig> <node>`: see [A link is enough](#a-link-is-enough).
 
 `audit` reads the scale from `underpeel.json`, in the current folder or above. `--config` selects another file:
 
@@ -181,13 +181,34 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 - `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum. The parts are the gap and the padding on each side. Nested paddings on one side show as one part.
 - `gap variables in this file` are the number variables that the design limits to gap, in every mode. Negative values and variables with an open scope are left out. They are of the whole file, not of the node. The line is not there when the file has none. When the engine cannot read them, the line says `not read` and why.
 
+## A link is enough
+
+Tell underpeel once which local `.fig` is which Figma file. The key is the part of the link after `/design/`. Put it in `underpeel.json`, in the project:
+
+```json
+{ "files": { "AbC123xyz": "designs/app.fig" } }
+```
+
+```bash
+underpeel screens "https://www.figma.com/design/AbC123xyz/App?node-id=227-17739"
+underpeel measure "https://www.figma.com/design/AbC123xyz/App?node-id=175-4454"
+```
+
+- The path starts at the folder of `underpeel.json`, and can leave it. An address such as `https://` is refused.
+- Every command that takes `<file.fig> <node>` takes the link alone. Over MCP, leave out `file`. `find` and `tree` also take a link without `node-id`.
+- The links can be of `/design/`, `/file/`, `/proto/` or `/board/`. A branch has its own key, the one after `/branch/`.
+- A link with no entry is an error that has the line to add. underpeel never picks a `.fig` on its own.
+- All the links of one command are of one Figma file.
+- You can still give the `.fig` before the link. It is an error when `files` has another `.fig` for that link.
+- The link shows the version in the cloud, and the copy can be old. The first line of `screens` says when the copy was saved, `copy saved 2026-02-16`. A `.fig` without that date gives the date of the file, `file date 2026-02-16`.
+
 ## Screens of a section
 
 A designer puts the screens and the variations of a task in one section. Give its link to `screens`, before you read any screen:
 
 ```console
 $ underpeel screens design.fig 227:17739
-227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
+227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden, file date 2025-12-03
 same structure (guess), base 321:9427 (top left):
   321:9427 text "🍪 We use cookies!" 768x480, no Auto Layout
   321:9718 text "🍪 We use cookies!" 375x812, other width, 2 of 2 parts equal, no Auto Layout
