@@ -18,7 +18,8 @@ CLI that measures the real visual spacing in local `.fig` files, for AI agents. 
 - Every change enters `main` through a PR with a Conventional Commits title. Merge (squash) only with green CI: `gh pr checks --watch && gh pr merge --squash`.
 - Do not turn a rule off or lower the coverage to make CI pass. Explain the reason in the PR.
 - `npm run samples && npm run test:e2e` when the change touches the engine, the measure or the CLI.
-- `npm run test:install` when the change touches `install.sh` or the scripts of `package.json`.
+- `npm run test:package` when the change touches `install.sh`, `scripts/package.sh` or the launcher. It needs the sample.
+- `npm run test:install`, the npm path, when the change touches the scripts or the files of `package.json`.
 
 ## Limits
 

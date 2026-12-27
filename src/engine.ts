@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { DesignNode } from './node.ts';
 
 const MAX_OUTPUT = 512 * 1024 * 1024;
@@ -69,6 +70,12 @@ function execute(file: string, args: string[], late: (seconds: number) => string
   });
 }
 
+/** An installed package carries the engine of its platform next to `dist`, with the companion beside it. */
+const PACKAGED = fileURLToPath(new URL('../engine/figlens', import.meta.url));
+
+/** The engine that needs no search: the one that UNDERPEEL_ENGINE names, or else the one of the package. */
+const given = (): string | undefined => process.env['UNDERPEEL_ENGINE'] || (existsSync(PACKAGED) ? PACKAGED : undefined);
+
 /** Where the engine is, without a download. `ready` is false when a file of it is not there yet. */
 function installed(): { path: string; launcher: string; ready: boolean } {
   const load = createRequire(import.meta.url);
@@ -92,8 +99,8 @@ function installed(): { path: string; launcher: string; ready: boolean } {
  * file, and `unsupported` that there is no engine for this computer.
  */
 export function engineState(): 'ready' | 'download' | 'missing' | 'unsupported' {
-  const custom = process.env['UNDERPEEL_ENGINE'];
-  if (custom) return existsSync(custom) ? 'ready' : 'missing';
+  const engine = given();
+  if (engine) return existsSync(engine) ? 'ready' : 'missing';
   try {
     return installed().ready ? 'ready' : 'download';
   } catch {
@@ -106,8 +113,8 @@ export function engineState(): 'ready' | 'download' | 'missing' | 'unsupported' 
  * underpeel runs the binary, and calls the launcher only to download it.
  */
 async function binary(): Promise<string> {
-  const custom = process.env['UNDERPEEL_ENGINE'];
-  if (custom) return custom;
+  const engine = given();
+  if (engine) return engine;
   const { path, launcher, ready } = installed();
   if (!ready) {
     await execute(process.execPath, [launcher, '--help'], seconds =>

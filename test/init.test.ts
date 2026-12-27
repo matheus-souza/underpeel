@@ -174,3 +174,14 @@ test('a write leaves no partial file behind, and an unknown home is an error', a
   assert.deepEqual(readdirSync(join(at.cwd, '.claude/skills/underpeel')), ['SKILL.md']);
   for (const home of ['', 'relative']) await assert.rejects(init({ global: true, agents: ['claude'] }, home, at.cwd), /set HOME/);
 });
+
+test('init of an installed package shows the MCP configuration with the full path, only without one', async () => {
+  const at = setup();
+  const command = '/home/a b/.local/bin/underpeel';
+  const shown = await install(at, { global: true, agents: ['claude'], command });
+  const last = shown.text.split('\n').at(-1)!;
+  assert.deepEqual(JSON.parse(last), { mcpServers: { underpeel: { command, args: ['mcp'] } } });
+  assert.doesNotMatch((await install(at, { global: true, agents: ['claude'] })).text, /MCP/);
+  writeFileSync(join(at.home, '.claude.json'), '{"mcpServers": {"underpeel": {"command": "underpeel"}}}');
+  assert.doesNotMatch((await install(at, { global: true, agents: ['claude'], command })).text, /MCP/);
+});

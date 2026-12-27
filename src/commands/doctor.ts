@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir, release } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { engineState } from '../engine.ts';
 import { listAgents, loads } from '../kiro.ts';
+import { mcpConfigs, read } from '../mcp-config.ts';
 import { oneLine } from '../text.ts';
 import { AGENTS, exists, INSIDE, isIntact, NAMES, packagedSkill, type Agent } from './init.ts';
 
@@ -23,20 +24,9 @@ const OTHER_SKILLS: Record<Agent, [string[], string[]]> = {
   kiro: [['.agents'], ['.agents']],
 };
 
-const MAX_CONFIG = 32 * 1024 * 1024;
-
-interface System { home: string; cwd: string; node: string; platform: string; arch: string; release: string; path: string; wsl: boolean }
-
-/** The text of a regular file, or null when it is not there. */
-async function read(path: string): Promise<string | null> {
-  const stats = await stat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
-    throw error;
-  });
-  if (!stats) return null;
-  if (!stats.isFile() || stats.size > MAX_CONFIG) throw new Error('not a file to read');
-  return readFile(path, 'utf8');
-}
+interface System { home: string; cwd: string; node: string; platform: string; arch: string; release: string; path: string; wsl: boolean;
+  /** The command of an installed package, which brings its own Node. */
+  command?: string | undefined }
 
 const atLeast = (version: string, minimum: string): boolean => {
   const [a = 0, b = 0] = version.split('.').map(Number);
@@ -108,39 +98,9 @@ async function customAgentLines({ home, cwd }: System, names: boolean): Promise<
   return [`ok Kiro custom agents: ${agents.length} load the skill by skill:// (CLI 3 and IDE; CLI 2: see the README)`];
 }
 
-const object = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
-
-/** True when a server of this list runs underpeel. */
-const runsUnderpeel = (servers: unknown): boolean => Object.entries(object(servers)).some(([name, server]) => {
-  const { command, args } = object(server);
-  const parts = [command, ...(Array.isArray(args) ? args : [])];
-  return name === 'underpeel' || parts.some(part => typeof part === 'string' && /(^|[\\/])underpeel([\\/@]|$)/.test(part));
-});
-
 async function mcpLine({ home, cwd }: System): Promise<{ line: string; configured: boolean }> {
-  const files: [Agent, string][] = [
-    ['claude', join(home, '.claude.json')], ['claude', join(cwd, '.mcp.json')],
-    ['copilot', join(home, '.copilot', 'mcp-config.json')], ['copilot', join(cwd, '.mcp.json')],
-    ['copilot', join(cwd, '.github', 'mcp.json')], ['copilot', join(cwd, '.vscode', 'mcp.json')],
-    ['kiro', join(home, '.kiro', 'settings', 'mcp.json')], ['kiro', join(cwd, '.kiro', 'settings', 'mcp.json')],
-  ];
-  const agents = new Set<Agent>();
-  // One file can serve two agents.
-  const unread = new Set<string>();
-  for (const [agent, file] of files) {
-    try {
-      const content = await read(file);
-      if (content === null) continue;
-      const config = object(JSON.parse(content));
-      // ~/.claude.json also has the servers of each project: only those of this one count.
-      const lists = [config['mcpServers'], config['servers'], object(object(config['projects'])[resolve(cwd)])['mcpServers']];
-      if (lists.some(runsUnderpeel)) agents.add(agent);
-    } catch {
-      unread.add(file);
-    }
-  }
-  const skipped = unread.size ? `, ${unread.size} configuration ${unread.size === 1 ? 'file' : 'files'} not read` : '';
+  const { agents, unread } = await mcpConfigs(home, cwd);
+  const skipped = unread ? `, ${unread} configuration ${unread === 1 ? 'file' : 'files'} not read` : '';
   const line = agents.size
     ? `ok mcp: a configuration names underpeel for ${NAMES.filter(agent => agents.has(agent)).join(', ')}${skipped}`
     : `ok mcp: no configuration names underpeel (only an agent that runs no commands needs one)${skipped}`;
@@ -160,7 +120,7 @@ export async function doctor(system: System, names = false): Promise<{ text: str
   };
   const lines = [
     `ok underpeel ${version}`,
-    atLeast(node, minimum) ? `ok Node ${node}` : stop(`Node ${node} is too old: install Node ${minimum} or newer`),
+    atLeast(node, minimum) ? `ok Node ${node}${system.command ? ', the one of the installed package' : ''}` : stop(`Node ${node} is too old: install Node ${minimum} or newer`),
     // Only the numbers of the release: a kernel can carry any text after them.
     `ok system ${platform} ${arch} ${/^\d+(\.\d+)*/.exec(system.release)?.[0] ?? ''}${wsl ? ' (WSL)' : ''}`,
   ];
@@ -172,7 +132,10 @@ export async function doctor(system: System, names = false): Promise<{ text: str
   const mcp = await mcpLine(system);
   if (await inPath(system.path)) lines.push('ok underpeel is in PATH');
   else {
-    const line = 'underpeel is not in PATH: the skill cannot run it. Install it, or add its folder to PATH';
+    const fix = system.command === join(home, '.local', 'bin', 'underpeel')
+      ? 'Add this line to your shell profile: export PATH="$HOME/.local/bin:$PATH"'
+      : 'Install it, or add its folder to PATH';
+    const line = `underpeel is not in PATH: the skill cannot run it. ${fix}`;
     // With MCP, an agent can start it by its full path.
     lines.push(mcp.configured ? line : stop(line));
   }
@@ -191,7 +154,7 @@ export const doctorCommand: Command<string> = {
     const system = release();
     const { text, failed } = await doctor({
       home: homedir(), cwd: process.cwd(), node: process.versions.node, platform: process.platform, arch: process.arch,
-      release: system, path: process.env['PATH'] ?? '',
+      release: system, path: process.env['PATH'] ?? '', command: process.env['UNDERPEEL_COMMAND'],
       wsl: process.platform === 'linux' && (!!process.env['WSL_DISTRO_NAME'] || /microsoft/i.test(system)),
     }, values.names);
     if (failed) process.exitCode = 1;

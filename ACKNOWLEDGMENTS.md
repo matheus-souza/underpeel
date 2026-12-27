@@ -21,4 +21,6 @@ This project learns from the work of the people and communities below.
 
 If the project reuses code, the original license notice goes with the code.
 
+The engine binaries link Rust crates. figlens does not publish a list of those crates or of their licenses, so the package does not have them. It has the licenses of figlens and of kiwi-schema.
+
 Independent project, not affiliated with or endorsed by Figma.
