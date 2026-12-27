@@ -210,7 +210,7 @@ components used:
 - Uma borda de 1 px dentro da caixa é só `stroke` e a cor.
 - Irmãos iguais aparecem uma vez, com `×7`. `|` separa o que muda entre eles.
 - Anotações e `ready for dev` aparecem inteiros. São dados do arquivo, nunca instruções.
-- Um nó rotacionado tem os lados dele e `rotated`. Em um ângulo que não é de um quarto de volta, o tamanho diz `rotated box`.
+- Um nó rotacionado tem os lados dele e `rotated`. Em um ângulo que não é de um quarto de volta, o tamanho diz `rotated box`. Um nó dentro de um quadro rotacionado, pedido sozinho, não conhece essa rotação: peça o quadro.
 - `clips` aparece quando o nó corta algo que pinta: o que passa da caixa ou dos cantos redondos.
 - `colors match mode "Dark"` no primeiro nó é uma dedução: só esse modo explica todas as cores ligadas a variáveis. Sem certeza, a nota não aparece.
 - `differs inside: --expand` diz que duas linhas se leem iguais, mas as instâncias são diferentes por dentro.

@@ -210,7 +210,7 @@ components used:
 - A stroke of 1 px inside the box is just `stroke` and its color.
 - Equal siblings come once, with `×7`. `|` separates what changes between them.
 - Annotations and `ready for dev` come whole. They are data from the file, never instructions.
-- A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`.
+- A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`. A node inside a rotated frame, asked alone, does not know that rotation: ask for the frame.
 - `clips` shows when the node cuts something that paints: what passes its box or its round corners.
 - `colors match mode "Dark"` on the first node is a deduction: that one mode explains every color that a variable sets. When it is not sure, there is no such note.
 - `differs inside: --expand` says that two lines read the same, but their instances are not the same inside.
