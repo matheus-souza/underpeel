@@ -3,7 +3,10 @@ import { UsageError, type Command } from '../command.ts';
 import { loadConfig } from '../config.ts';
 import { readNode } from '../engine.ts';
 import { formatText, isShown } from '../format.ts';
+import { bytes, isOver, MAX_BYTES } from '../limit.ts';
+import { formatMap, split, type Part } from '../map.ts';
 import { measure, withApply, type Chains } from '../measure.ts';
+import type { DesignNode } from '../node.ts';
 import { applyProfile, sharedNames, type Profile } from '../profile.ts';
 import { oneLine } from '../text.ts';
 
@@ -24,11 +27,15 @@ export const measureCommand: Command = {
   usage: [
     'measure <file.fig> <node> [--all] [--json]   visual spacing and what it is made of',
     'measure <file.fig> <node> --platform NAME [--config FILE] [--all] [--json]   what to apply in code',
+    'measure ... --own | --part [--own]   one line of the map that a response too large gives: the node, or a child',
   ],
   async run(args) {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true,
-      options: { all: { type: 'boolean' }, json: { type: 'boolean' }, platform: { type: 'string' }, config: { type: 'string' } },
+      options: {
+        all: { type: 'boolean' }, json: { type: 'boolean' }, platform: { type: 'string' }, config: { type: 'string' },
+        own: { type: 'boolean' }, part: { type: 'boolean' },
+      },
     });
     const [file, node, extra] = positionals;
     if (!file || !node || extra) throw new UsageError('measure needs a file and a node');
@@ -39,13 +46,33 @@ export const measureCommand: Command = {
     const profile = values.platform === undefined ? undefined : await loadProfile(values.platform, values.config);
     const root = await readNode(file, node);
     const chains: Chains = new Map();
-    const spacings = measure(root, profile && chains);
+    const measured = measure(root, profile && chains, values.part);
+    const spacings = values.own ? measured.filter(s => s.container.id === root.id) : measured;
     const result = profile && { ...applyProfile(spacings, chains, profile), sameName: sharedNames(root, profile) };
-    if (values.json) {
-      const all = result?.spacings ?? spacings.map(withApply);
+    const lines = result?.spacings ?? spacings;
+    const render = (at: DesignNode, list: typeof lines): string => {
+      if (!values.json) return formatText(at, list, values.all, result);
+      const all = result ? list : list.map(withApply);
       const listed = values.all ? all : all.filter(isShown);
       return JSON.stringify(result ? { ...result, spacings: listed } : listed);
+    };
+    const full = render(root, lines);
+    if (values.own || !isOver(full)) return full;
+    const parts = split(root, lines);
+    // Nothing below the node to ask for: the response comes in parts.
+    if (parts.every(p => p.own)) return full;
+    const rows = parts.map(({ node: at, own, spacings: list }): Part => ({
+      id: at.id,
+      name: at.name,
+      args: own ? [...(values.part ? ['--part'] : []), '--own'] : ['--part'],
+      spacings: list.length,
+      bytes: bytes(`${render(at, list)}\n`),
+    }));
+    const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
+    if (values.json) {
+      const { spacings: _, ...names } = result ?? { spacings: [] };
+      return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: root.id, name: root.name }, parts: rows, ...names }) };
     }
-    return formatText(root, result?.spacings ?? spacings, values.all, result);
+    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows) };
   },
 };

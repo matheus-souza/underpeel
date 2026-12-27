@@ -119,7 +119,8 @@ export async function init(options: InitOptions, home: string, cwd: string): Pro
   return { text: lines.join('\n'), failed };
 }
 
-export const initCommand: Command = {
+export const initCommand: Command<string> = {
+  plain: true,
   usage: [`init [-g] [--agent ${NAMES.join('|')}] [--dry-run]   install the skill for your agents`],
   async run(args) {
     const { values, positionals } = parseArgs({

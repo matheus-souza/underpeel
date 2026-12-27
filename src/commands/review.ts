@@ -93,7 +93,7 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
   return lines.join('\n');
 }
 
-export const reviewCommand: Command = {
+export const reviewCommand: Command<string> = {
   usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json]   screen against design'],
   async run(args) {
     const { values, positionals } = parseArgs({

@@ -16,7 +16,8 @@ export function formatRendered({ path, width, height, warnings }: RenderedImage)
   return [`${path} ${width}x${height}`, ...warnings.map(w => `warning: ${oneLine(w)}`)].join('\n');
 }
 
-export const renderCommand: Command = {
+export const renderCommand: Command<string> = {
+  plain: true,
   usage: ['render <file.fig> <node> <out.png|jpg|webp|svg> [--scale N]   image of a node'],
   async run(args) {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { scale: { type: 'string' } } });
