@@ -9,7 +9,6 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-4a1f4f" alt="Node.js 22.18+">
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/reads-100%25%20local-e63e5c" alt="Local reading">
   <img src="https://img.shields.io/badge/status-prototype-6a4b6e" alt="Prototype">
@@ -32,13 +31,26 @@
 
 ## Install
 
-On macOS, Linux or WSL:
+On macOS, Linux or WSL. You do not need Node.js, npm or Git:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | sh
+~/.local/bin/underpeel init -g
+```
+
+The first command installs underpeel. The second one prepares your agents.
+
+> The repository is private for now, so `curl` gets a 404. With the [GitHub CLI](https://cli.github.com) and access to the repository (`gh auth login`), use this command in place of the first one. The installer then downloads the release with `gh`. Until the first release, install from the code, as below.
 
 ```bash
 gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
 ```
 
-> The repository is private for now. You need Node.js 22.18 or newer and the [GitHub CLI](https://cli.github.com) with access to it (`gh auth login`). The script downloads the code, builds it and installs the `underpeel` command. The installation is tested on Linux and macOS, but not on WSL yet.
+The installer downloads the package of your system from a release and checks its SHA-256. The package has underpeel, its engine and its own Node.js, about 170 MB on disk. It goes to `~/.local/share/underpeel/<version>`, and the command is `~/.local/bin/underpeel`. The installer does not use `sudo` and does not change the files of your shell. When `~/.local/bin` is not in your `PATH`, it shows the line to add.
+
+The packages are for x64 and arm64. Linux needs glibc 2.28 or newer, so Alpine does not work. CI tests the installation on Linux and macOS, but not on WSL yet.
+
+Behind a proxy, set `HTTPS_PROXY`, as for any `curl` command.
 
 **Measure your first screen**
 
@@ -50,17 +62,11 @@ gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application
 underpeel measure design.fig "<frame link>"
 ```
 
-The first run downloads the reading engine and checks its SHA-256. After that, underpeel works offline. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB.
+The package has the engine, so underpeel works without a network. With npm, the first run downloads the engine and checks its SHA-256. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB.
 
 **Tell your agent**
 
-Install the skill for Claude Code, GitHub Copilot and Kiro:
-
-```bash
-underpeel init -g
-```
-
-It installs for each agent that has a folder in your home. `--agent claude`, `copilot` or `kiro` chooses the agent, and you can repeat it. Without `-g`, the skill goes into the current project. `--dry-run` only shows the changes. A skill file that you changed stays as it is.
+`underpeel init -g` installs the skill for Claude Code, GitHub Copilot and Kiro. It installs for each agent that has a folder in your home. `--agent claude`, `copilot` or `kiro` chooses the agent, and you can repeat it. Without `-g`, the skill goes into the current project. `--dry-run` only shows the changes. A skill file that you changed stays as it is.
 
 For another agent, add this to the instructions of your project:
 
@@ -68,6 +74,26 @@ For another agent, add this to the instructions of your project:
 Before you implement spacing from a .fig file, run `underpeel measure <file.fig> <node> --all`.
 Write the `apply` value of a line in code. Without one, write the first number.
 Reproduce the box of each component, by its padding or its size.
+```
+
+### Other ways to install
+
+**With npm**, if you have Node.js 22.18 or newer. The package is **not published yet**:
+
+```bash
+npm install -g underpeel
+# Or, without an installation, as the command of an MCP server:
+npx -y underpeel mcp
+```
+
+**From the code**, with Git, npm and Node.js 22.18 or newer:
+
+```bash
+git clone https://github.com/matheus-souza/underpeel.git
+cd underpeel
+npm ci
+npm pack
+npm install -g ./underpeel-*.tgz
 ```
 
 ## Agents
@@ -83,12 +109,7 @@ Each agent needs three things: the skill, the permission to run `underpeel`, and
 
 The MCP server itself is tested on Linux with a test client, for the protocol versions 2024-11-05, 2025-06-18 and 2025-11-25.
 
-An application with a window, such as an IDE, may not find Node.js or `underpeel`. Then give the MCP configuration the two full paths. This command prints them. With nvm, the paths change when you change the version of Node.js.
-
-```bash
-command -v node
-echo "$(npm root -g)/underpeel/dist/cli.js"
-```
+An application with a window, such as an IDE, may not have the `PATH` of your shell. Then give the MCP configuration the full path of the command. With the installer, the path is `/home/<you>/.local/bin/underpeel`, or `/Users/<you>/.local/bin/underpeel` on macOS. `underpeel init` shows the configuration with that path when it finds none. With npm, give the path of Node.js and then the path of `underpeel/dist/cli.js`, as `command -v node` and `npm root -g` show them.
 
 ### Claude Code
 
@@ -113,7 +134,7 @@ MCP:
 ```bash
 claude mcp add --transport stdio --scope user underpeel -- underpeel mcp
 # With the full path:
-claude mcp add --transport stdio --scope user underpeel -- "$(command -v node)" "$(npm root -g)/underpeel/dist/cli.js" mcp
+claude mcp add --transport stdio --scope user underpeel -- "$HOME/.local/bin/underpeel" mcp
 ```
 
 ### Kiro
@@ -159,7 +180,7 @@ rules:
 
 Kiro checks each part of a command with `;`, `&&`, `||` or `|`. Its documentation does not say how `underpeel *` treats a redirect `>` or a substitution `$(…)`.
 
-MCP, in `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`. The second form has the full paths:
+MCP, in `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`. The second form has the full path:
 
 ```json
 {
@@ -172,7 +193,7 @@ MCP, in `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`. The second for
 ```json
 {
   "mcpServers": {
-    "underpeel": { "command": "/full/path/to/node", "args": ["/full/path/to/underpeel/dist/cli.js", "mcp"] }
+    "underpeel": { "command": "/full/path/to/underpeel", "args": ["mcp"] }
   }
 }
 ```
@@ -239,7 +260,7 @@ MCP:
 ```bash
 copilot mcp add underpeel -- underpeel mcp
 # With the full path:
-copilot mcp add underpeel -- "$(command -v node)" "$(npm root -g)/underpeel/dist/cli.js" mcp
+copilot mcp add underpeel -- "$HOME/.local/bin/underpeel" mcp
 ```
 
 ### VS Code
@@ -254,7 +275,7 @@ Install the skill as for Copilot CLI. Allow only underpeel in your user settings
 }
 ```
 
-MCP, with the Copilot harness, is in `~/.copilot/mcp-config.json`, the file of Copilot CLI. To give the full paths, set `command` to the Node.js path and `args` to the path of `cli.js` and `mcp`:
+MCP, with the Copilot harness, is in `~/.copilot/mcp-config.json`, the file of Copilot CLI. To give the full path, set `command` to the path of `underpeel`:
 
 ```json
 {
@@ -679,12 +700,21 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 
 ## Update and uninstall
 
-The install command also updates. Then run `underpeel init` again, to update the skill. Uninstall does not remove the skill: delete its `underpeel` folder.
+To update, run the install command again. Then run `underpeel init -g` again, to update the skill. The installer keeps the version before the new one and removes the older ones.
+
+To install one version:
 
 ```bash
-gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
-npm uninstall -g underpeel
+curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | UNDERPEEL_VERSION=0.1.0 sh
 ```
+
+To uninstall:
+
+```bash
+rm -rf ~/.local/bin/underpeel ~/.local/share/underpeel
+```
+
+Uninstall does not remove the skill: delete its `underpeel` folder. If you installed underpeel with npm, run `npm uninstall -g underpeel` before you use the installer.
 
 ## Development
 
@@ -695,7 +725,7 @@ npm run samples
 npm run test:e2e
 ```
 
-`check` runs the lint, the types and the unit tests. Every change reaches `main` through a pull request that passes CI. `samples` downloads the public `.fig` files that `test:e2e` reads. `npm run validate` compares the measures with values published in the code of Simple Design System and, after `npm run samples:large`, Material 3.
+`check` runs the lint, the types and the unit tests. `npm run test:package` builds the package of your system and tests `install.sh`. Every change reaches `main` through a pull request that passes CI. `samples` downloads the public `.fig` files that `test:e2e` reads. `npm run validate` compares the measures with values published in the code of Simple Design System and, after `npm run samples:large`, Material 3.
 
 Read also the [glossary](GLOSSARY.md), the [architecture decisions](docs/adr/) and the [visual identity](docs/brand/index.html).
 

@@ -1,15 +1,15 @@
 #!/bin/sh
-# Runs the installer on the current commit, in a temporary npm prefix.
+# The npm path: packs the current folder and installs it in a temporary npm prefix. test-package.sh tests install.sh.
 set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git clone --quiet --bare . "$work/repo.git"
-git -C "$work/repo.git" fetch --quiet "$PWD" HEAD
-git -C "$work/repo.git" update-ref refs/heads/install-test FETCH_HEAD
 export npm_config_prefix="$work/prefix"
 mkdir -p "$work/prefix/lib"
-UNDERPEEL_REPO="file://$work/repo.git" UNDERPEEL_REF=install-test sh install.sh
+package=$(npm pack --silent --pack-destination "$work" | tail -n 1)
+# The license goes with the package.
+tar -tzf "$work/$package" | grep -qx package/LICENSE
+npm install --global --silent "$work/$package"
 "$work/prefix/bin/underpeel" --help >/dev/null
 # The installed package brings the skill. A temporary home keeps the real agent folders untouched.
 mkdir -p "$work/home"

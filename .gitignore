@@ -3,3 +3,4 @@ dist/
 *.fig
 .env
 samples/
+dist-package/
