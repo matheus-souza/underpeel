@@ -102,7 +102,7 @@ Cada agente precisa de três coisas: a skill, a permissão para executar `underp
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Testado: 2.1.358 no Linux (2026-12-27), só com MCP e só com a skill |
 | Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Só documentação. Nada foi testado no Kiro, em sistema nenhum |
-| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Só documentação |
+| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Testado: 1.0.129 no Linux (2026-12-27), só com MCP e só com a skill |
 | VS Code com Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Só documentação |
 
 O servidor MCP em si é testado no Linux com um cliente de teste, nas versões 2024-11-05, 2025-06-18 e 2025-11-25 do protocolo.
@@ -285,7 +285,7 @@ O MCP, com o harness do Copilot, fica no `~/.copilot/mcp-config.json`, o arquivo
 
 ## MCP
 
-Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa de espaçamento, e a lista de ferramentas do MCP fica lá o tempo todo. Para um agente que não executa comandos, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede. As instruções dele dão o fluxo a um agente sem a skill: `screens`, depois `props` e `measure`, depois `compare`, depois `review`. A configuração de cada agente está em [Agentes](#agentes).
+Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa de espaçamento, e a lista de ferramentas do MCP fica lá o tempo todo. Para um agente que não executa comandos, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede. O erro de um argumento que a ferramenta não aceita diz o nome dele e os que ela aceita. As instruções dele dão o fluxo a um agente sem a skill: `screens`, depois `props` e `measure`, depois `compare`, depois `review`. A configuração de cada agente está em [Agentes](#agentes).
 
 Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúvida, use caminhos absolutos.
 
@@ -313,10 +313,11 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 
 | Comando | O que faz |
 |---|---|
-| `underpeel find <file.fig> <text>` | Acha nós pelo nome ou texto. Mostra 10 resultados; `--limit N` mostra mais |
+| `underpeel find <file.fig> <text>` | Acha nós pelo nome ou texto. Mostra 10 resultados; `--limit N` mostra mais. Cada resultado traz o texto que casou e a tela dele, `in <id>`. Resultados da mesma tela vêm debaixo dela |
 | `underpeel find ... --type component` | Acha só componentes, conjuntos de variantes e instâncias. Componentes e conjuntos vêm primeiro |
+| `underpeel find ... --node <node>` | Procura só dentro do nó. Um link com `node-id` antes do texto faz o mesmo |
 | `underpeel tree <file.fig>` | Lista as páginas do arquivo |
-| `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis |
+| `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis. Numa section com telas, a primeira linha traz o comando `screens`, que mostra os textos delas. Cada tela listada traz o texto que o `screens` dá a ela |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
 | `underpeel screens <file.fig> <node>...` | Lista as telas de sections ou de uma lista de nós, as variações e o que não é tela. Veja [Telas de uma section](#telas-de-uma-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lista só o que cada outra tela ou parte muda em relação à base. Veja [O que muda entre telas](#o-que-muda-entre-telas) |
@@ -379,6 +380,8 @@ underpeel measure "https://www.figma.com/design/AbC123xyz/App?node-id=175-4454"
 
 - O caminho começa na pasta do `underpeel.json` e pode sair dela. Um endereço como `https://` é recusado.
 - Todo comando que recebe `<file.fig> <node>` aceita só o link. Por MCP, deixe `file` de fora. `find` e `tree` também aceitam um link sem `node-id`.
+- Um link também pode ser o arquivo antes dos nós: um link sem `node-id`, ou qualquer link num comando de um nó só, como `measure <link> 12:34`. Aí só a chave conta. No `screens` e no `compare`, um link com `node-id` é um nó. Por MCP, um link em `file` dá só o arquivo quando há `node`, `nodes` ou `base`. Sem `file`, o link de qualquer nó dá o arquivo. No `screens`, um nome em `nodes` com o link de um nó em `file` é o rótulo desse nó.
+- Quando o arquivo vem de um link, os próximos comandos que o underpeel sugere usam o link com `node-id`, nunca o caminho do `.fig`.
 - O link pode ser de `/design/`, `/file/`, `/proto/`, `/board/`, `/slides/`, `/make/`, `/community/file/` ou um embed. Com `files`, um link de outro formato é erro. Uma branch tem chave própria, a que vem depois de `/branch/`.
 - Um link sem entrada é um erro que traz a linha a acrescentar. O underpeel nunca escolhe um `.fig` por conta própria.
 - Todos os links de um comando são do mesmo arquivo do Figma.
@@ -429,7 +432,7 @@ underpeel screens design.fig "Success=<screen link>" "Header variations=<section
 
 ## O que muda entre telas
 
-Escreva uma tela e depois só o que cada variação muda. O `compare` recebe uma base e uma ou mais telas ou partes, cada uma como id ou link do Figma, com um `"Name=<node>"` opcional. A base é uma tela. Uma section, uma página ou um conjunto de componentes como outro nó dá cada uma das suas camadas.
+Escreva uma tela e depois só o que cada variação muda. O `compare` recebe uma base e uma ou mais telas ou partes, cada uma como id ou link do Figma, com um `"Name=<node>"` opcional. A base é uma tela: com uma section como base, o erro traz o comando certo. Uma section, uma página ou um conjunto de componentes como outro nó dá cada uma das suas camadas.
 
 ```console
 $ underpeel compare design.fig 321:9427 321:9718

@@ -2,7 +2,7 @@
 import { isHidden } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import { bare } from './props.ts';
-import { oneLine, quote, pathArgument } from './text.ts';
+import { idArgument, nodeArguments, oneLine, quote } from './text.ts';
 import type { Saved } from './saved.ts';
 
 export interface Entry { document: DesignNode; /** The name that the person gave to this node. */ label?: string }
@@ -164,6 +164,30 @@ function isBoard(node: DesignNode): boolean {
 }
 
 const holds = (node: DesignNode): boolean => HOLDERS.has(node.type) || isBoard(node);
+
+/**
+ * The screen that holds the last node of `chain`, which goes down from a child of a page: the first one that holds
+ * more than screens, when it is a screen.
+ */
+export function screenOf(chain: DesignNode[]): DesignNode | undefined {
+  const node = chain.find(n => !holds(n));
+  return node && isScreen(node) ? node : undefined;
+}
+
+/** A node that can be a board: only its whole content, with the places and the fills, says it. */
+export function mayBeBoard(chain: DesignNode[]): DesignNode | undefined {
+  const node = chain.find(n => !HOLDERS.has(n.type));
+  if (!node || autoLayout(node) || (node.type !== 'FRAME' && node.type !== 'GROUP')) return undefined;
+  const large = visible(node).filter(c => isScreen(c) && (c.absoluteBoundingBox?.height ?? 0) >= MIN_HEIGHT);
+  const box = node.absoluteBoundingBox;
+  // Without places, the sizes tell: two screens side by side, or one above the other, fit in the box of the board.
+  const fit = box !== undefined && box !== null && large.every((a, i) => large.slice(i + 1).every(b => {
+    const one = a.absoluteBoundingBox!, two = b.absoluteBoundingBox!;
+    return one.width + two.width <= box.width || one.height + two.height <= box.height;
+  }));
+  const only = visible(node).every(c => large.includes(c) || LOOSE.has(c.type) || c.type === 'GROUP');
+  return large.length > 1 && fit && only ? node : undefined;
+}
 
 /**
  * The header and the footer of a screen: the instances at its top or bottom edge, lower than half of it. A frame that
@@ -618,7 +642,6 @@ export function screens(entries: Entry[]): Screens {
 
 const said = (text: string): string => quote(oneLine(text));
 const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
-const argument = (id: string): string => /^[\w:-]+$/.test(id) ? id : quote(id);
 
 /** The longest name of a difference on a line, in characters. */
 const MAX_NAME = 40;
@@ -665,8 +688,11 @@ function listed(list: Screen[], groups: Group[], kind: string): string[] {
   ];
 }
 
-/** `file` goes into the next commands. `copy` says how old the local .fig is: the link shows the cloud version. */
-export function formatScreens(answer: Screens, file: string, copy?: Saved): string {
+/**
+ * `file`, or else `link`, goes into the next commands. `copy` says how old the local .fig is: the link shows the cloud
+ * version.
+ */
+export function formatScreens(answer: Screens, file: string, copy?: Saved, link?: string): string {
   const asked = answer.nodes.map(({ id, name, label }) => {
     const title = label ?? name;
     return `${id}${title === undefined ? '' : ` ${said(title)}`}`;
@@ -674,7 +700,9 @@ export function formatScreens(answer: Screens, file: string, copy?: Saved): stri
   const [group] = answer.groups;
   const next = group?.base ?? answer.screens[0]?.id ?? answer.parts[0]?.id;
   // The base comes first in its group: a few screens are enough to show the command.
-  const compared = group ? `underpeel compare ${pathArgument(file)} ${group.screens.slice(0, 4).map(argument).join(' ')}; ` : '';
+  const compared = group ? `underpeel compare ${[
+    nodeArguments(file, group.base, link), ...group.screens.slice(1, 4).map(idArgument),
+  ].join(' ')}; ` : '';
   return [
     `${asked.join(', ')}: ${count(answer.screens.length, 'screen')}, ${count(answer.parts.length, 'part')}, `
       + `${answer.other.length} other, ${answer.hidden} hidden`
@@ -685,6 +713,8 @@ export function formatScreens(answer: Screens, file: string, copy?: Saved): stri
     ...(answer.other.length ? ['other:', ...answer.other.map(o => `  ${o.id} ${o.type}`
       + `${o.name === undefined ? '' : ` ${said(o.name)}`}${o.texts.length ? `: ${o.texts.map(said).join(' | ')}` : ''}`)] : []),
     ...(answer.components.length ? ['components used:', ...answer.components.map(component)] : []),
-    ...(next === undefined ? [] : [`next: ${compared}underpeel props ${pathArgument(file)} ${argument(next)}; underpeel measure ${pathArgument(file)} ${argument(next)} --all`]),
+    ...(next === undefined ? [] : [
+      `next: ${compared}underpeel props ${nodeArguments(file, next, link)}; underpeel measure ${nodeArguments(file, next, link)} --all`,
+    ]),
   ].join('\n');
 }

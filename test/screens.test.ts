@@ -8,7 +8,7 @@ import { labelled } from '../src/target.ts';
 import type { DesignNode } from '../src/node.ts';
 import { FAR, SMALL, STATES, type SmallName } from './small-screens.ts';
 import { respond } from '../src/reply.ts';
-import { formatScreens, screens } from '../src/screens.ts';
+import { formatScreens, mayBeBoard, screens } from '../src/screens.ts';
 
 let ids = 0;
 /** A node with a new id, a box at `x` and `y`, and what `over` gives. */
@@ -453,4 +453,14 @@ test('with a group, the next command compares its screens, the base first', () =
   const login = (id: string, x: number) => ({ ...frame('Login', [x, 0, 375, 812], [instance('Header'), instance('Input'), instance('Button')]), id });
   const output = textOf(section('Flow', ['3:1', '3:2', '3:3', '3:4', '3:5'].map((id, i) => login(id, i * 400))));
   assert.match(output, /\nnext: underpeel compare a\.fig 3:1 3:2 3:3 3:4; underpeel props a\.fig 3:1; underpeel measure a\.fig 3:1 --all$/);
+});
+
+test('a screen with a dialog over its page is not read again as a possible board', () => {
+  const layer = (id: string, type: string, width: number, height: number, children?: DesignNode[]): DesignNode =>
+    ({ id, name: id, type, absoluteBoundingBox: { x: 0, y: 0, width, height }, ...(children ? { children } : {}) });
+  const pair = [layer('a', 'INSTANCE', 768, 480), layer('b', 'INSTANCE', 768, 480)];
+  assert.equal(mayBeBoard([layer('over', 'FRAME', 768, 480, pair)]), undefined);
+  assert.equal(mayBeBoard([layer('wide', 'FRAME', 1700, 600, pair)])?.id, 'wide');
+  assert.equal(mayBeBoard([layer('tall', 'FRAME', 800, 1100, pair)])?.id, 'tall');
+  assert.equal(mayBeBoard([layer('mixed', 'FRAME', 1700, 600, [...pair, layer('c', 'INSTANCE', 100, 40)])]), undefined);
 });
