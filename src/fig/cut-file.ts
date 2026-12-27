@@ -3,12 +3,12 @@ import { closeSync, openSync, rmSync } from 'node:fs';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { compress, inflate, isZstd, MAX_INFLATED, readCanvas, writeCanvas } from './canvas.ts';
 import { cutMessage, type Kept } from './cut-message.ts';
-import { bad, FigFormatError } from './error.ts';
+import { bad, FigFormatError, TooLarge } from './error.ts';
 import { parseSchema } from './kiwi.ts';
 import { readAt, readZip, STORED, writeZip, type Entry } from './zip.ts';
 
 /** `cut: false` means: use the whole file. */
-export type CutResult = { cut: true; nodes: Kept; blobs: Kept } | { cut: false; reason: string };
+export type CutResult = { cut: true; nodes: Kept; blobs: Kept } | { cut: false; reason: string; memory?: true };
 
 const CANVAS = Buffer.from('canvas.fig');
 
@@ -18,27 +18,31 @@ const CANVAS = Buffer.from('canvas.fig');
  */
 export const WORTH_CUTTING = 750_000;
 
-/** True when the engine would use more on the whole file than the cut and the engine on it. It reads only the ZIP list. */
-export function worthCutting(file: string): boolean {
+/** The bytes of `canvas.fig`, from the list of the ZIP only. Undefined when the file is not a ZIP that has one. */
+export function canvasSize(file: string): number | undefined {
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
-    return readZip(fd).some(e => e.name.equals(CANVAS) && e.size >= WORTH_CUTTING);
+    return readZip(fd).find(e => e.name.equals(CANVAS))?.size;
   } catch {
     // The engine says what is wrong with the file.
-    return false;
+    return undefined;
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
 }
+
+/** True when the engine would use more on the whole file than the cut and the engine on it. */
+export const worthCutting = (file: string): boolean => (canvasSize(file) ?? 0) >= WORTH_CUTTING;
 
 function content(fd: number, { at, compressed, method }: Entry, maxOutputLength: number): Buffer {
   const data = readAt(fd, at, compressed);
   if (method === STORED) return data;
   try {
     return inflateRawSync(data, { maxOutputLength });
-  } catch {
-    return bad('canvas.fig does not decompress, or it is too large');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw new TooLarge('canvas.fig is too large to decompress');
+    return bad('canvas.fig does not decompress');
   }
 }
 
@@ -82,7 +86,7 @@ export function cutFile(file: string, ids: string[], out: string, most = MAX_INF
     }
     return { cut: true, nodes, blobs };
   } catch (error) {
-    if (error instanceof FigFormatError) return { cut: false, reason: error.message };
+    if (error instanceof FigFormatError) return { cut: false, reason: error.message, ...(error instanceof TooLarge && { memory: true }) };
     throw error;
   } finally {
     closeSync(fd);

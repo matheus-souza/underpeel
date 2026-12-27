@@ -136,7 +136,7 @@ test('--strict sees a missing light divider that the default comparison does not
 
 test('the whole document as a node is an error that says what to do', async () => {
   await assert.rejects(cli('review', SAMPLE, '0:0', same), (e: { code?: number; stderr?: string }) =>
-    e.code === 1 && /use the id of a frame, from `underpeel find`/.test(e.stderr ?? ''));
+    e.code === 1 && /use the id of a frame or a section, from `underpeel find`/.test(e.stderr ?? ''));
 });
 
 /** Lines of the spacings that differ. */

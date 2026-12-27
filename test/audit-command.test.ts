@@ -68,13 +68,13 @@ test('an underpeel.json without "scale" gives the same list', async () => {
 test('when the variables cannot be read, the values stay and one line says why', async () => {
   writeFileSync(join(dir, 'underpeel.json'), '{}');
   const failing = join(dir, 'failing');
-  writeFileSync(failing, `#!/bin/sh\nif [ "$1" = variables ]; then printf 'out of memory\\n    at decode\\n' >&2; exit 1; fi\ncat '${dir}'/"$1".json\n`);
+  writeFileSync(failing, `#!/bin/sh\nif [ "$1" = variables ]; then printf 'no variables here\\n    at decode\\n' >&2; exit 1; fi\ncat '${dir}'/"$1".json\n`);
   chmodSync(failing, 0o755);
   process.env['UNDERPEEL_ENGINE'] = failing;
   try {
-    assert.equal((await audit()).out, LIST.replace('gap variables in this file: 8, 16, 24', 'gap variables: not read (out of memory)'));
+    assert.equal((await audit()).out, LIST.replace('gap variables in this file: 8, 16, 24', 'gap variables: not read (figlens: no variables here)'));
     const json = JSON.parse((await audit('--json')).out) as { values: unknown[]; variables: null; variablesError: string };
-    assert.deepEqual([json.values.length, json.variables, json.variablesError], [2, null, 'out of memory']);
+    assert.deepEqual([json.values.length, json.variables, json.variablesError], [2, null, 'figlens: no variables here']);
   } finally {
     process.env['UNDERPEEL_ENGINE'] = engine;
   }

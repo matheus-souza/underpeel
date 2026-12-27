@@ -1,8 +1,9 @@
-import { lstat, writeFile } from 'node:fs/promises';
+import { lstat, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, usageOf, type Command } from './command.ts';
 import { assertLocal } from './engine.ts';
+import { explain } from './failure.ts';
 import { bytes, clip, fit } from './limit.ts';
 
 interface Common { rest: string[]; help?: boolean; from?: number; out?: string }
@@ -37,12 +38,22 @@ function common(command: Command, args: string[]): Common {
 
 const occupied = (out: string): Error => new Error(`--out does not write over a file that exists: ${out}`);
 
+const WHY: Record<string, string> = {
+  ENOSPC: 'the disk is full.\nFree space on that disk, or use another path.',
+  ENOENT: 'the folder does not exist.\nCreate the folder, or use another path.',
+  EACCES: 'no permission.\nUse another folder.',
+  EROFS: 'the disk is read-only.\nUse another folder.',
+};
+
 /** Writes the whole response to a new file. Returns where it went, its size and its first line. */
 async function save(out: string, text: string): Promise<string> {
   const path = resolve(out);
   // `wx` fails on any path that is there, also a link: the .fig can never be written over.
-  await writeFile(path, `${text}\n`, { flag: 'wx' }).catch((e: NodeJS.ErrnoException) => {
-    throw e.code === 'EEXIST' ? occupied(out) : new Error(`cannot write ${out}: ${e.message}`);
+  await writeFile(path, `${text}\n`, { flag: 'wx' }).catch(async (e: NodeJS.ErrnoException) => {
+    if (e.code === 'EEXIST') throw occupied(out);
+    // A full disk leaves a part of the file, which would stop the next try.
+    await rm(path, { force: true }).catch(() => {});
+    throw new Error(`cannot write ${out}: ${WHY[e.code ?? ''] ?? e.message}`, { cause: e });
   });
   const lines = text.split('\n');
   const isJson = /^[[{]/.test(text) && lines.length === 1;
@@ -71,7 +82,8 @@ async function answer(command: Command, args: string[]): Promise<string> {
 export async function respond(command: Command, args: string[]): Promise<string> {
   try {
     return await answer(command, args);
-  } catch (error) {
+  } catch (thrown) {
+    const error = explain(thrown);
     if (error instanceof Error) error.message = clip(error.message);
     throw error;
   }

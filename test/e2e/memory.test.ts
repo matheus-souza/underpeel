@@ -19,7 +19,7 @@ test('with a limit of 250 MB, only the engine ends on the whole file, and the er
     assert.equal(e.code, 1);
     // Another test can have the turn of the engine.
     assert.equal(e.stderr.replace(/^underpeel: waiting for another .*\n/, ''), 'underpeel: the engine ran out of memory (it could use 250 MB).\n'
-      + 'Close other programs, or use a copy of the .fig with only this page (in Figma, File > Save local copy), or set UNDERPEEL_MEMORY (MB)\n');
+      + 'Unset UNDERPEEL_CUT: with a cut, the engine reads much less.\n');
     return true;
   });
 });

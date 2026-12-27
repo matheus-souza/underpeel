@@ -571,15 +571,17 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
-- `find` lê o arquivo inteiro. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Sem memória para isso, os resultados vêm com um aviso.
+- `find` lê o arquivo inteiro. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando essa leitura falha, por falta de memória, por exemplo, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
-- Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro.
+- Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
 - `UNDERPEEL_CUT=off` desliga o recorte.
 
 ### Memória
 
-O motor mantém na memória tudo do arquivo que ele lê. Por isso o underpeel protege o resto do computador:
+O motor mantém na memória tudo do arquivo que ele lê. Mais memória nem sempre basta: o motor se recusa a ler mais de 16.777.216 itens, ou 256 MB de dados das camadas, com qualquer memória. O recorte de uma tela é o jeito de ler um arquivo assim.
+
+Por isso o underpeel protege o resto do computador:
 
 - Só um motor roda por vez para cada usuário, entre todos os processos do underpeel. Os outros esperam, e avisam no stderr depois de 2 s. Um processo que terminou não segura a vez. Quando o underpeel é morto, o motor dele segura a vez até terminar.
 - No Linux e no WSL, o motor tem um teto de memória (`ulimit -v`). Ele é a memória livre menos uma reserva de 512 MB ou 10% da memória, o que for maior. O teto nunca fica abaixo de 640 MB mais 8 MB por núcleo, que leem um arquivo de 8 MB.
@@ -731,6 +733,25 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - O `review` pode não ver uma borda, divisória ou fundo claro. Ele ignora diferença de cor de até 48 níveis em 255, e de até 16 com `--strict`.
 - O `review` não distingue uma janela mais larga de uma densidade maior. Capture na largura do nó.
 - Confirme se os termos do Figma e o dono do design permitem ler o arquivo `.fig` fora do Figma.
+
+## Quando algo falha
+
+Um erro diz primeiro a causa, e depois o que fazer. As mensagens saem em inglês.
+
+| Situação | O que fazer |
+|---|---|
+| O arquivo é grande demais para ler inteiro: itens demais | Dê o link ou o id do nó de uma tela. No `find`, use `--node`. Mais memória não ajuda |
+| O recorte não coube na memória | Defina `UNDERPEEL_MEMORY` acima do número da mensagem, ou feche outros programas |
+| O motor ficou sem memória | Peça um nó menor, ou um `--scale` menor no `render`. Ou feche outros programas |
+| O motor não respondeu no prazo | Defina `UNDERPEEL_ENGINE_TIMEOUT` com mais segundos |
+| O arquivo está vazio, danificado ou não é de design | Salve a cópia local de novo (`File > Save local copy` no Figma) |
+| O motor quebrou, ou deu uma resposta que o underpeel não lê | Rode com `UNDERPEEL_DEBUG=1` e informe as linhas |
+| O disco está cheio, ou falta permissão | Libere o disco, mude a permissão ou use outro caminho |
+
+- `UNDERPEEL_DEBUG=1` escreve cada passo no stderr: o tempo, o teto de memória, o tamanho das camadas, por que não há recorte e como cada programa terminou. Não escreve nome nem texto do design. No MCP, fica no log do servidor.
+- No MCP, defina estas variáveis na configuração do servidor (`env`) e reinicie-o.
+- Código de saída 0: o comando respondeu. 1: falhou, ou o `doctor` achou algo que impede o uso. 2: argumentos errados.
+- No MCP, uma chamada que falha tem `isError` e o mesmo texto.
 
 ## Atualizar e desinstalar
 

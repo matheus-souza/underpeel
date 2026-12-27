@@ -149,7 +149,7 @@ test('when the engine fails on a cut, the whole file has the last word, once for
 
 test('an error of the whole file comes out, and never the path of the cut', async () => {
   engine('echo "figlens: $2: broken" >&2; exit 1');
-  await assert.rejects(readNode(file, '1:1'), { message: `${file}: broken` });
+  await assert.rejects(readNode(file, '1:1'), { message: `figlens: ${file}: broken` });
   assert.equal(read().length, 2);
 });
 
@@ -306,19 +306,24 @@ const failing = (onCut: string, onWhole: string): void => engine(`if [ "$2" = '$
 const OUT_OF_MEMORY = 'echo "memory allocation of 8 bytes failed" >&2; exit 134';
 const WRONG = 'echo "$2: the capture must be a PNG" >&2; exit 1';
 
-test('the error of the cut stays when the whole file has no memory or no time for an answer', async () => {
+test('the error of the cut comes first when the whole file has no memory or no time, and both are said', async () => {
   failing(WRONG, OUT_OF_MEMORY);
-  await assert.rejects(readNode(file, '1:1'), { message: `${file}: the capture must be a PNG` });
+  await assert.rejects(readNode(file, '1:1'), (e: Error) => {
+    const [cause, then] = e.message.split('\n');
+    assert.equal(cause, `figlens: ${file}: the capture must be a PNG`);
+    assert.match(then!, /^The whole file also failed: the engine ran out of memory/);
+    return true;
+  });
   process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '2';
   failing(WRONG, 'exec sleep 30');
-  await assert.rejects(readNode(file, '2:1'), { message: `${file}: the capture must be a PNG` });
+  await assert.rejects(readNode(file, '2:1'), /PNG\nThe whole file also failed: the engine did not answer in 2 s on the whole file/);
 });
 
-test('the whole file has the last word when the cut itself had no memory or no time, or when it has another error', async () => {
+test('when the two reads fail, the error of the whole file comes first, and the one of the cut follows', async () => {
   failing(OUT_OF_MEMORY, WRONG);
-  await assert.rejects(readNode(file, '1:1'), { message: `${file}: the capture must be a PNG` });
+  await assert.rejects(readNode(file, '1:1'), /^Error: figlens: .*PNG\.\nA cut with only the asked layers also failed: the engine ran out of memory.*\n.+$/);
   failing(WRONG, 'echo "another error" >&2; exit 1');
-  await assert.rejects(readNode(file, '2:1'), { message: 'another error' });
+  await assert.rejects(readNode(file, '2:1'), /^Error: figlens: another error\.\nA cut with only the asked layers also failed: figlens: .*PNG\./);
 });
 
 test('a temporary folder that cannot be made gives the engine the whole file', async () => {

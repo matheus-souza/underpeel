@@ -92,20 +92,20 @@ test('the names and the schemas pass the limits of the three agents', async () =
 });
 
 test('each argument reaches the command', async () => {
-  assert.match((await call('find', { file: 'a.fig', query: 'Footer', limit: 3 })).text, /^engine: search a\.fig Footer --limit 3$/);
+  assert.match((await call('find', { file: 'a.fig', query: 'Footer', limit: 3 })).text, /^figlens: engine: search a\.fig Footer --limit 3$/);
   assert.match((await call('find', { file: 'a.fig', query: 'Menu', type: 'component' })).text, /--type COMPONENT,COMPONENT_SET/);
-  assert.equal((await call('measure', { file: 'a.fig', node: '1:2', all: true })).text, 'engine: nodes a.fig 1:2');
-  assert.equal((await call('props', { file: 'a.fig', node: '1:2', expand: true })).text, 'engine: nodes a.fig 1:2');
-  assert.equal((await call('screens', { file: 'a.fig', nodes: ['1:2', 'Empty=3:4'] })).text, 'engine: nodes a.fig --ids 1:2 3:4');
+  assert.equal((await call('measure', { file: 'a.fig', node: '1:2', all: true })).text, 'figlens: engine: nodes a.fig 1:2');
+  assert.equal((await call('props', { file: 'a.fig', node: '1:2', expand: true })).text, 'figlens: engine: nodes a.fig 1:2');
+  assert.equal((await call('screens', { file: 'a.fig', nodes: ['1:2', 'Empty=3:4'] })).text, 'figlens: engine: nodes a.fig --ids 1:2 3:4');
   assert.deepEqual(await call('screens', { file: 'a.fig', nodes: ['--out'] }), { text: 'a node is an id or a Figma link', isError: true });
-  assert.equal((await call('compare', { file: 'a.fig', base: '1:2', others: ['Empty=3:4', '5:6'] })).text, 'engine: nodes a.fig --ids 1:2 3:4 5:6');
+  assert.equal((await call('compare', { file: 'a.fig', base: '1:2', others: ['Empty=3:4', '5:6'] })).text, 'figlens: engine: nodes a.fig --ids 1:2 3:4 5:6');
   for (const args of [{ base: '--json', others: ['3:4'] }, { base: '1:2', others: ['--out'] }]) {
     assert.deepEqual(await call('compare', { file: 'a.fig', ...args }), { text: 'a node is an id or a Figma link', isError: true });
   }
-  assert.match((await call('render', { file: 'a.fig', node: '1:2', out: 'o.png', scale: 2 })).text, /^engine: export a\.fig 1:2 o\.png --scale 2$/);
+  assert.match((await call('render', { file: 'a.fig', node: '1:2', out: 'o.png', scale: 2 })).text, /^figlens: engine: export a\.fig 1:2 o\.png --scale 2$/);
   const config = join(dir, 'underpeel.json');
   writeFileSync(config, '{"scale": [0, 8]}');
-  assert.equal((await call('audit', { file: 'a.fig', node: '1:2', config })).text, 'engine: nodes a.fig 1:2');
+  assert.equal((await call('audit', { file: 'a.fig', node: '1:2', config })).text, 'figlens: engine: nodes a.fig 1:2');
   assert.match((await call('measure', { file: 'a.fig', node: '1:2', platform: 'web', config })).text, /no "profiles"/);
 });
 
@@ -113,7 +113,7 @@ test('review gets each argument, and its description says what it misses', async
   const capture = join(dir, 'capture.png');
   writeFileSync(capture, '');
   const sent = await call('review', { file: 'a.fig', node: '1:2', capture, diff: 'd.png', ignore: '1:3,1:4', 'full-page': true, strict: true, scale: 2, limit: 7 });
-  assert.equal(sent.text, `engine: compare-image a.fig 1:2 ${capture} --limit 7 --scale 2 --ignore 1:3,1:4 --full-page --threshold 16 --diff d.png`);
+  assert.equal(sent.text, `figlens: engine: compare-image a.fig 1:2 ${capture} --limit 7 --scale 2 --ignore 1:3,1:4 --full-page --threshold 16 --diff d.png`);
   assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, 'crop-top': 1 })).text, /not a PNG/);
   assert.match((await call('review', { file: 'a.fig', node: '1:2', capture: '--json' })).text, /capture not found: \.\/--json/);
   assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, diff: '-d.png' })).text, /--diff \.\/-d\.png$/);
@@ -124,24 +124,24 @@ test('review gets each argument, and its description says what it misses', async
   const review = (await client.listTools()).tools.find(t => t.name === 'review')!;
   assert.match(review.description ?? '', /1 px shifts, light borders and small color differences/);
   assert.match(JSON.stringify(review.inputSchema), /experimental/);
-  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, spacing: true })).text, /^engine: compare-image a\.fig 1:2 /);
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, spacing: true })).text, /^figlens: engine: compare-image a\.fig 1:2 /);
 });
 
 test('tree and the options of a long response reach the commands', async () => {
-  assert.equal((await call('tree', { file: 'a.fig' })).text, 'engine: tree a.fig --depth 1 --json');
-  assert.equal((await call('tree', { file: 'a.fig', node: '1:2', depth: 2 })).text, 'engine: nodes a.fig 1:2');
-  assert.equal((await call('measure', { file: 'a.fig', node: '1:2', own: true, part: true, from: 2 })).text, 'engine: nodes a.fig 1:2');
+  assert.equal((await call('tree', { file: 'a.fig' })).text, 'figlens: engine: tree a.fig --depth 1 --json');
+  assert.equal((await call('tree', { file: 'a.fig', node: '1:2', depth: 2 })).text, 'figlens: engine: nodes a.fig 1:2');
+  assert.equal((await call('measure', { file: 'a.fig', node: '1:2', own: true, part: true, from: 2 })).text, 'figlens: engine: nodes a.fig 1:2');
   assert.match((await call('find', { file: 'a.fig', query: 'x', from: 0 })).text, /--from takes a number/);
 });
 
 test('a value that starts with a dash is never an option', async () => {
-  assert.equal((await call('find', { file: 'a.fig', query: '--json' })).text, 'engine: search a.fig  --json --limit 10');
-  assert.equal((await call('measure', { file: '--all.fig', node: '1:2' })).text, 'engine: nodes ./--all.fig 1:2');
-  assert.match((await call('render', { file: 'a.fig', node: '1:2', out: '-o.png' })).text, /^engine: export a\.fig 1:2 \.\/-o\.png$/);
+  assert.equal((await call('find', { file: 'a.fig', query: '--json' })).text, 'figlens: engine: search a.fig  --json --limit 10');
+  assert.equal((await call('measure', { file: '--all.fig', node: '1:2' })).text, 'figlens: engine: nodes ./--all.fig 1:2');
+  assert.match((await call('render', { file: 'a.fig', node: '1:2', out: '-o.png' })).text, /^figlens: engine: export a\.fig 1:2 \.\/-o\.png$/);
   assert.match((await call('audit', { file: 'a.fig', node: '1:2', config: '--json' })).text, /cannot read .*--json/);
   const node = await call('measure', { file: 'a.fig', node: '--help' });
   assert.ok(node.isError);
-  assert.doesNotMatch(node.text, /^engine/);
+  assert.doesNotMatch(node.text, /^figlens: engine/);
 });
 
 test('a usage error and a wrong argument come back as errors of the tool', async () => {
@@ -186,7 +186,7 @@ test('a remote address is refused before the engine starts', async () => {
   }
   const out = await call('render', { file: 'a.fig', node: '1:2', out: 'gs://bucket/a.png' });
   assert.match(out.text, /only local files/);
-  assert.match((await call('measure', { file: 'a.fig', node: 'https://www.figma.com/design/k/n?node-id=1-2' })).text, /^engine/);
+  assert.match((await call('measure', { file: 'a.fig', node: 'https://www.figma.com/design/k/n?node-id=1-2' })).text, /^figlens: engine/);
 });
 
 test('file is optional when the node is a link that underpeel.json knows', async () => {
@@ -202,9 +202,9 @@ test('file is optional when the node is a link that underpeel.json knows', async
       ['measure', { node }, 'nodes app.fig 1:2'], ['props', { node }, 'nodes app.fig 1:2'], ['audit', { node }, 'nodes app.fig 1:2'],
       ['render', { node, out: 'o.png' }, 'export app.fig 1:2 o.png'],
     ] as const) {
-      assert.equal((await call(name, args)).text, `engine: ${sent}`, name);
+      assert.equal((await call(name, args)).text, `figlens: engine: ${sent}`, name);
     }
-    assert.equal((await call('review', { node, capture: 'app.fig' })).text, 'engine: compare-image app.fig 1:2 app.fig --limit 5');
+    assert.equal((await call('review', { node, capture: 'app.fig' })).text, 'figlens: engine: compare-image app.fig 1:2 app.fig --limit 5');
     assert.match((await call('measure', { node: '1:2' })).text, /^a node id needs a \.fig/);
     assert.match((await call('measure', { node: node.replace('/k/', '/z/') })).text, /add "z": "path\/to\/copy\.fig" to "files"$/);
     assert.match((await call('tree', {})).text, /^tree needs a file$/);
@@ -231,14 +231,14 @@ test('a link in "file" gives only the file: its node-id never moves the node arg
         ['render', { node: '1:2', out: 'o.png' }, 'export app.fig 1:2 o.png'],
         ['find', { node: '1:2', query: 'x' }, 'search app.fig x --node 1:2 --limit 10'],
       ] as const) {
-        assert.equal((await call(name, { file: given, ...args })).text, `engine: ${sent}`, `${name} ${given}`);
+        assert.equal((await call(name, { file: given, ...args })).text, `figlens: engine: ${sent}`, `${name} ${given}`);
       }
     }
     for (const [name, args, sent] of [
       ['measure', {}, 'nodes app.fig 9:9'], ['tree', {}, 'nodes app.fig 9:9'], ['screens', {}, 'nodes app.fig --ids 9:9'],
       ['render', { out: 'o.png' }, 'export app.fig 9:9 o.png'],
     ] as const) {
-      assert.equal((await call(name, { file, ...args })).text, `engine: ${sent}`, name);
+      assert.equal((await call(name, { file, ...args })).text, `figlens: engine: ${sent}`, name);
     }
     for (const [name, args] of [
       ['measure', { node: other }], ['screens', { nodes: [other] }], ['compare', { base: other, others: ['3:4'] }],
@@ -292,7 +292,7 @@ test('an engine that does not answer does not block the queue', { timeout: 30_00
   delete process.env['UNDERPEEL_ENGINE_TIMEOUT'];
   assert.ok(first!.isError);
   assert.match(first!.text, /did not answer in 0\.5 s/);
-  assert.equal(second!.text, 'answered');
+  assert.equal(second!.text, 'figlens: answered');
 });
 
 for (const protocolVersion of ['2024-11-05', '2025-06-18', '2025-11-25']) {
@@ -318,7 +318,7 @@ for (const protocolVersion of ['2024-11-05', '2025-06-18', '2025-11-25']) {
     await near.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
     assert.equal((await ask('tools/list', {}) as { tools: unknown[] }).tools.length, 9);
     const answer = await ask('tools/call', { name: 'tree', arguments: { file: 'a.fig' } });
-    assert.match(JSON.stringify(answer), /engine: tree a\.fig/);
+    assert.match(JSON.stringify(answer), /figlens: engine: tree a\.fig/);
     await near.close();
   });
 }

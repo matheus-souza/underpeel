@@ -141,7 +141,7 @@ test('a crop compares a temporary copy, removes it, and keeps the capture', asyn
   for (const reply of [{}, 'figlens: boom']) {
     fakeEngine(reply);
     const run = reviewCommand.run(['a.fig', '1:1', path, '--crop-top', '1', '--crop-bottom', '1']);
-    if (typeof reply === 'string') await assert.rejects(run, { message: 'boom' });
+    if (typeof reply === 'string') await assert.rejects(run, { message: 'figlens: boom' });
     else await run;
     const used = (await sent())[3]!;
     assert.notEqual(used, path);
@@ -173,7 +173,7 @@ test('engine errors name the options of underpeel', async () => {
     ['figlens: screenshot is 1x1 px; omit scale to derive it, pass scale, or pass --full-page (MCP fullPage) to compare', 'screenshot is 1x1 px; omit --scale to derive it, pass --scale, or pass --full-page to compare'],
     ['figlens: ignore 9:9 is not a layer inside node 1:1', '--ignore 9:9 is not a layer inside node 1:1'],
     ['figlens: node 9:9 not found; list ids with `figlens tree <file.fig> --depth 2`', 'node 9:9 not found; find ids with `underpeel find`'],
-    ['figlens: output folder /x: does not exist', 'output folder /x: does not exist'],
+    ['figlens: output folder /x: does not exist', 'figlens: output folder /x: does not exist'],
   ] as const) {
     fakeEngine(engine);
     await assert.rejects(review(), { message });
@@ -182,7 +182,7 @@ test('engine errors name the options of underpeel', async () => {
 
 test('an engine reply without a comparison is an error', async () => {
   fakeEngine({ regions: null });
-  await assert.rejects(review(), { message: 'the engine returned no comparison' });
+  await assert.rejects(review(), /^Error: the engine returned no comparison\.\nRun it again with UNDERPEEL_DEBUG=1/);
 });
 
 test('a capture that does not exist is an error', async () => {
@@ -242,7 +242,7 @@ test('a remote address is refused', async () => {
 
 test('a node without a size is an error that says what to do', async () => {
   fakeEngine({ frame: { width: 0, height: 0 }, scale: null });
-  await assert.rejects(review(), { message: 'node 1:1 has no size, as the whole document: use the id of a frame, from `underpeel find`' });
+  await assert.rejects(review(), { message: 'node 1:1 has no size: use the id of a frame or a section, from `underpeel find`' });
 });
 
 test('a signal removes the temporary copy and ends the process', { timeout: 30_000 }, async () => {

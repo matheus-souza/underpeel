@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { access, readFile, rm, writeFile } from 'node:fs/promises';
+import { constants, mkdtempSync, rmSync } from 'node:fs';
+import { access, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
+import { systemError } from '../failure.ts';
 import { locate, shrink, type Gray } from '../locate.ts';
 import { cropPng, readGray } from '../png.ts';
 import { check, plan, type Check, type Difference } from '../spacing.ts';
@@ -41,6 +42,15 @@ function rows(option: string, value: string | undefined): number {
   if (value === undefined) return 0;
   if (!/^\d+$/.test(value)) throw new UsageError(`${option} takes a number of capture pixels`);
   return Number(value);
+}
+
+/** The engine says no path when it cannot read the capture, and it reads the .fig first: so this comes before it. */
+async function assertCapture(capture: string): Promise<void> {
+  const found = await stat(capture).catch((e: NodeJS.ErrnoException) => {
+    throw e.code === 'ENOENT' ? new Error(`capture not found: ${capture}`) : systemError(e.code ?? '', capture) ?? e;
+  });
+  if (found.isDirectory()) throw new Error(`the capture ${capture} is a folder.\nGive the PNG file.`);
+  await access(capture, constants.R_OK).catch((e: NodeJS.ErrnoException) => { throw systemError(e.code ?? '', capture) ?? e; });
 }
 
 /** Calls `use` with a new folder. The folder never outlives the call. */
@@ -202,7 +212,7 @@ export const reviewCommand: Command<string> = {
     if (diff !== undefined && (await sameFile(diff, capture) || await sameFile(diff, file))) {
       throw new UsageError('--diff cannot overwrite the capture or the .fig file');
     }
-    await access(capture).catch(() => { throw new Error(`capture not found: ${capture}`); });
+    await assertCapture(capture);
     let comparison = await withCrop(capture, crop, path =>
       compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], strict: values.strict, diff }));
     let spacings: Check | undefined;
