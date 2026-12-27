@@ -5,18 +5,30 @@ import { oneLine } from '../text.ts';
 
 const DEFAULT_LIMIT = 10;
 
-/** One line per result. The last line says how to see more. */
-export function formatFound(query: string, { results, more, excluded, complete }: Found, limit: number): string {
-  const partial = complete ? [] : ['warning: the search is incomplete: use a longer query'];
+/** What to say about a search that stopped early. With no result, it is an error: it never reads as "no results". */
+function warningOf({ results, complete, deadline }: Found): string | undefined {
+  if (complete) return undefined;
+  if (!results.length) {
+    throw new Error(deadline ? `the search stopped after ${deadline} s: run it again`
+      : 'the search is incomplete and found nothing: use a longer query');
+  }
+  return deadline ? `the search stopped after ${deadline} s and results can be missing: run it again`
+    : 'the search is incomplete: use a longer query';
+}
+
+/** One line per result, after the warning of an incomplete search. The last line says how to see more. */
+export function formatFound(query: string, found: Found, limit: number): string {
+  const { results, more, excluded } = found;
+  const warning = warningOf(found);
   if (results.length === 0) {
-    return [`no results for "${oneLine(query)}"${excluded ? ` (${excluded} in hidden layers or internal pages)` : ''}`, ...partial].join('\n');
+    return `no results for "${oneLine(query)}"${excluded ? ` (${excluded} in hidden layers or internal pages)` : ''}`;
   }
   const lines = results.map(r => {
     const path = r.path.length ? ` (${r.path.map(oneLine).join(' > ')})` : '';
     return `${r.id} ${r.type} ${oneLine(r.name)}${path}`;
   });
   if (more) lines.push(`more results: use ${limit < MAX_RESULTS ? `--limit ${Math.min(limit * 4, MAX_RESULTS)}` : 'a longer query'}`);
-  return [...lines, ...partial].join('\n');
+  return [...(warning ? [`warning: ${warning}`] : []), ...lines].join('\n');
 }
 
 export const findCommand: Command<string> = {
@@ -32,6 +44,9 @@ export const findCommand: Command<string> = {
     const { type } = values;
     if (type !== undefined && type !== 'component') throw new UsageError('--type takes component');
     const found = await findNodes(file, query, limit, type);
-    return values.json ? JSON.stringify(found) : formatFound(query, found, limit);
+    if (!values.json) return formatFound(query, found, limit);
+    const warning = warningOf(found);
+    const { deadline: _, ...reply } = found;
+    return JSON.stringify({ ...(warning && { warning }), ...reply });
   },
 };

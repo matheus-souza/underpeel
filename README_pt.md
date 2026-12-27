@@ -218,7 +218,7 @@ underpeel measure design.fig 373:12778 --all --part
 
 - `--part` mede um nó como parte de outro maior: sem pintura, ele não tem bordas próprias, como no todo. `--own` mantém só os espaços do próprio nó. A soma das partes é o todo.
 - Uma parte que ainda é grande devolve o mapa dela.
-- As outras respostas longas, como `find`, `audit`, `review` e `tree`, vêm em linhas inteiras. A última linha diz o que acrescentar: `--from N`.
+- As outras respostas longas, como `find`, `audit`, `review` e `tree`, vêm em linhas inteiras. A última linha diz o que acrescentar: `--from N`. Uma linha acima de 4.000 bytes sai cortada: mostra o início e o tamanho.
 - Com `--json`, a resposta continua JSON válido, com um campo `incomplete`.
 - `--out <file>` grava tudo em um arquivo novo. Ele nunca escreve sobre um arquivo que existe. O `render` grava a imagem no caminho dele, por isso não tem `--from` nem `--out`.
 
@@ -331,6 +331,8 @@ O arquivo da captura não muda. O recorte lê PNG RGB ou RGBA de 8 bits, sem ent
 ## Limites
 
 - O underpeel lê uma cópia salva. Salve outra quando o design mudar.
+- O motor tem 120 s para cada resposta, e depois o underpeel o encerra. `UNDERPEEL_ENGINE_TIMEOUT` define outro número de segundos.
+- O motor para uma busca em 15 s. O `find` então avisa na primeira linha, ou falha quando não tem resultado. Rode de novo com a CPU livre.
 - O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
 - A medida de um texto usa a caixa da linha, e não o contorno das letras.
 - O `review` pode não ver um deslocamento de 1 px, como um gap de 25 onde o design diz 24.

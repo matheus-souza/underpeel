@@ -69,3 +69,13 @@ test('a search for components keeps the limit and says that there is more', asyn
   assert.deepEqual(found.results.map(r => r.type), ['COMPONENT_SET', 'COMPONENT_SET', 'INSTANCE']);
   assert.equal(found.more, true);
 });
+
+test('a search that the engine stopped at its deadline says after how many seconds', async () => {
+  const coverage = (code: string) => answer({ results: [], coverage: { complete: false, limits: { deadlineMs: 15000 }, reasons: [{ code }] } });
+  fakeEngine('deadline', coverage('deadline'));
+  assert.equal((await findNodes('any.fig', 'Menu', 10)).deadline, 15);
+  assert.equal((await findNodes('any.fig', 'Menu', 10, 'component')).deadline, 15);
+  fakeEngine('work', coverage('work'));
+  const found = await findNodes('any.fig', 'Menu', 10);
+  assert.deepEqual([found.complete, found.deadline], [false, undefined]);
+});

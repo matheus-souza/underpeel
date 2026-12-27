@@ -8,6 +8,7 @@ import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { treeCommand } from './commands/tree.ts';
+import { stopEngines } from './engine.ts';
 import { respond } from './reply.ts';
 
 type Input = Record<string, string | number | boolean>;
@@ -136,5 +137,7 @@ export function createServer(): McpServer {
 
 /** Serves on stdin and stdout until the client closes the input. */
 export function serve(): void {
+  // Nobody reads the answer of a call that still runs. The calls in the queue are cancelled by the server.
+  process.stdin.once('end', stopEngines);
   serveStdio(createServer, { onerror: error => console.error(`underpeel: ${error.message}`) });
 }
