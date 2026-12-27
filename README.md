@@ -188,6 +188,14 @@ A custom agent sees these servers only with these two settings. Add `@underpeel`
 
 #### CLI 2
 
+Install the skill in the project, without `-g`. The path in the block below is the one of the project:
+
+```bash
+underpeel init --agent kiro
+```
+
+With `-g`, the skill is in `~/.kiro/skills`, and the path is `file://~/.kiro/skills/underpeel/SKILL.md`. The CLI 2 reference does not say whether `~` works.
+
 In the file of a custom agent, `file://` loads the whole skill at the start. The expression allows one `underpeel` command. It does not allow a second command, a redirect or a substitution:
 
 ```json
