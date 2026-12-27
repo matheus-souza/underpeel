@@ -205,9 +205,9 @@ test('content that overflows its parent gives a negative inset', () => {
     text('Item', [0, 30, 100, 20]),
   ] });
   const [pair] = pairs(root);
-  assert.deepEqual(pair?.fromInset, { total: -6, padding: 8 });
+  assert.deepEqual(pair?.fromInset, { total: -6, padding: 0, squeezed: true });
   assert.equal(pair?.visual, 4);
-  assert.match(formatText(root, measure(root)), /y Box → Item: 4 = 8 padding in Box \+ -14 free in Box \+ 10 gap/);
+  assert.match(formatText(root, measure(root)), /y Box → Item: 4 = -6 free in Box \+ 10 gap/);
 });
 
 test('a gap is declared only when the boxes are apart by the declared spacing', () => {
@@ -240,10 +240,11 @@ test('an edge separates the declared padding from the free space', () => {
 
 test('content that overflows the padding shows negative free space and is not declared', () => {
   const overflow = node('Box', [0, 0, 100, 20], { layoutMode: 'VERTICAL', paddingTop: 16, paddingBottom: 8, children: [text('T', [0, 4, 100, 30])] });
-  assert.equal(edge(overflow, 'top')?.outerPadding, 16);
-  assert.equal(edge(overflow, 'bottom')?.outerPadding, 8);
+  // The text is 4 from the top and leaves the box at the bottom.
+  assert.equal(edge(overflow, 'top')?.outerPadding, 4);
+  assert.equal(edge(overflow, 'bottom')?.outerPadding, 0);
   assert.equal(isDeclared(edge(overflow, 'top')!), false);
-  assert.match(formatText(overflow, measure(overflow), true), /top → T: 4 = 16 padding \+ -12 free → apply 16\n/);
+  assert.match(formatText(overflow, measure(overflow), true), /top → T: 4 = 4 padding\n/);
   const floating = node('Box', [0, 0, 100, 40], { layoutMode: 'VERTICAL', paddingTop: 8, children: [
     text('Badge', [0, 8, 10, 10], { layoutPositioning: 'ABSOLUTE' }),
   ] });
@@ -252,7 +253,7 @@ test('content that overflows the padding shows negative free space and is not de
 
 test('free space inside a child stays free when the outer space already uses the padding', () => {
   const root = node('Screen', [0, 0, 100, 40], { layoutMode: 'VERTICAL', paddingTop: 16, children: [
-    node('Wrapper', [0, 0, 100, 40], { children: [text('T', [0, 10, 100, 20])] }),
+    node('Wrapper', [0, 16, 100, 40], { children: [text('T', [0, 26, 100, 20])] }),
   ] });
   assert.deepEqual(edge(root, 'top')?.toInset, { total: 10, padding: 0 });
   assert.equal(edge(root, 'top')?.outerPadding, 16);
