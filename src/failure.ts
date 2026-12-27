@@ -122,7 +122,7 @@ function known(happened: Happened): EngineError | undefined {
   }
   if (/^node .+ not found/.test(said) || /^--ignore .+ is not a layer/.test(said)) return new EngineError('node', said);
   // It says the two sizes and the options that solve it.
-  if (/^screenshot is \d+x\d+ px/.test(said)) return new EngineError('file', said);
+  if (/^screenshot is \d+(?:x\d+)? px/.test(said)) return new EngineError('file', said);
   if (said === 'screenshot must be a PNG') return new EngineError('file', 'the capture is not a PNG.\nSave the capture as a PNG.');
   if (said === 'invalid PNG screenshot') return new EngineError('file', 'the capture is a damaged PNG.\nCapture the screen again.');
   if (/output is read-only$/.test(said)) return new EngineError('file', 'the output file is read-only.\nAllow writes to it, or give another path.');

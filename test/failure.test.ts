@@ -77,7 +77,8 @@ test('the errors of the system in the words of the engine are said in ours', () 
 test('a wrong capture or --ignore is not a failure of the engine', () => {
   const size = 'screenshot is 2x1 px but node 1:2 (2x2) is 2x2 px at scale 1; capture the whole frame';
   const layer = '--ignore 9:9 is not a layer inside node 1:2';
-  for (const [said, kind] of [[size, 'file'], [layer, 'node']] as const) {
+  const narrow = 'screenshot is 6 px wide, narrower than node 1:2 (12x4 px); capture it at a viewport of the node\'s width';
+  for (const [said, kind] of [[size, 'file'], [narrow, 'file'], [layer, 'node']] as const) {
     const error = run({ said, command: 'compare-image' });
     assert.deepEqual([error.kind, error.message], [kind, said]);
   }
