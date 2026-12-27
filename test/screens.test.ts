@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { labelled, screensCommand } from '../src/commands/screens.ts';
+import { screensCommand } from '../src/commands/screens.ts';
+import { labelled } from '../src/target.ts';
 import type { DesignNode } from '../src/node.ts';
 import { FAR, SMALL, STATES, type SmallName } from './small-screens.ts';
 import { respond } from '../src/reply.ts';
@@ -171,6 +172,17 @@ test('the command reads the file once for every node, and ends with the next com
   const id = /^ {2}(\S+) "Login"/m.exec(output)![1];
   assert.ok(output.endsWith(`\nnext: underpeel props a.fig ${id}; underpeel measure a.fig ${id} --all`), output);
   assert.doesNotMatch(output, /compare/);
+});
+
+test('the summary says when the local copy was saved, and the next commands quote its path', async () => {
+  const file = join(dir, 'my app.fig');
+  writeFileSync(file, '');
+  utimesSync(file, new Date('2025-03-04T12:00:00Z'), new Date('2025-03-04T12:00:00Z'));
+  const output = await respond(screensCommand, [file, '2:1']);
+  assert.match(output, /, 0 hidden, file date 2025-03-04\n/);
+  assert.ok(output.includes(`next: underpeel props '${file}' `), output);
+  const data = JSON.parse(await respond(screensCommand, [file, '2:1', '--json'])) as { copy: unknown };
+  assert.deepEqual(data.copy, { date: '2025-03-04', source: 'file date' });
 });
 
 test('--json has the same data', async () => {

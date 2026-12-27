@@ -49,3 +49,5 @@
 - **Match**: pair of layers of two trees that are one: by equal content first, then by order, type, position, area and shape. In code: `match`, `Layer`.
 - **Replaced layer**: layer of the base that a part stands for: by component (fact), or by name and structure (guess). In code: `candidates`.
 - **Label**: name that the person gives to a node, as `Name=<node>`. It replaces the name in the file. In code: `label`.
+- **File key**: the part of a Figma link that names the file, or the branch. `files` in `underpeel.json` gives the local `.fig` of each key. In code: `key`.
+- **Local copy**: the `.fig` that a person saves from Figma. It can be older than what the link shows. In the output: `copy saved <date>`, from the `.fig`, or else `file date <date>`. In code: `Saved`.

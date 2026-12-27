@@ -42,7 +42,7 @@ test('the parts of a map give each spacing of the whole once', async () => {
 });
 
 test('a node with more spacings of its own than the cap holds gives them all, part by part', async () => {
-  const found = await collect('wide');
+  const found = await collect('7:1');
   assert.equal(new Set(found.map(s => JSON.stringify(s))).size, 903);
 });
 
@@ -82,10 +82,10 @@ test('with a platform, the map and its parts apply the profile', async () => {
 });
 
 test('a map larger than the cap comes in parts too, as text and as JSON', async () => {
-  const text = await respond(measureCommand, ['a.fig', 'many', '--all']);
+  const text = await respond(measureCommand, ['a.fig', '8:1', '--all']);
   assert.ok(Buffer.byteLength(`${text}\n`) <= MAX_BYTES);
   assert.match(text, /\nincomplete: lines 1 to \d+ of \d+: add --from \d+$/);
-  const first = JSON.parse(await respond(measureCommand, ['a.fig', 'many', '--all', '--json'])) as { incomplete: { reason: string; next: number } };
+  const first = JSON.parse(await respond(measureCommand, ['a.fig', '8:1', '--all', '--json'])) as { incomplete: { reason: string; next: number } };
   assert.ok(first.incomplete.reason && first.incomplete.next);
-  assert.equal((await collect('many')).length, measure(MANY).length);
+  assert.equal((await collect('8:1')).length, measure(MANY).length);
 });

@@ -25,9 +25,9 @@ const bytes = (text: string): number => Buffer.byteLength(`${text}\n`);
 
 const LONG: [Command, string[]][] = [
   [measureCommand, [fig, '1:0', '--all']],
-  [measureCommand, [fig, 'wide', '--all']],
+  [measureCommand, [fig, '7:1', '--all']],
   [auditCommand, [fig, '1:0', '--config', config]],
-  [auditCommand, [fig, 'wide', '--config', config]],
+  [auditCommand, [fig, '7:1', '--config', config]],
   [findCommand, [fig, 'x', '--limit', '200']],
   [reviewCommand, [fig, '1:0', capture, '--limit', '50']],
 ];
@@ -55,8 +55,8 @@ test('--from gives the next part of a list, in the command and in MCP form', asy
 test('very long names never make a part pass the cap', async t => {
   let largest = 0;
   for (const [command, args] of [
-    [measureCommand, ['huge', '--all', '--own']], [measureCommand, ['huge', '--all']],
-    [treeCommand, ['huge', '--depth', '9']], [auditCommand, ['huge', '--config', config]],
+    [measureCommand, ['9:1', '--all', '--own']], [measureCommand, ['9:1', '--all']],
+    [treeCommand, ['9:1', '--depth', '9']], [auditCommand, ['9:1', '--config', config]],
   ] as const) {
     for (const json of [[], ['--json']]) {
       for (let from: number | undefined = 1; from !== undefined;) {

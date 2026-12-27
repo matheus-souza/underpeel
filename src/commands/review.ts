@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { access, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,7 @@ import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comp
 import { locate, shrink, type Gray } from '../locate.ts';
 import { cropPng, readGray } from '../png.ts';
 import { check, plan, type Check, type Difference } from '../spacing.ts';
+import { sameFile, target } from '../target.ts';
 import { oneLine } from '../text.ts';
 import { parseScale } from './render.ts';
 
@@ -68,12 +69,6 @@ async function withCrop<T>(capture: string, { top, bottom }: Crop, use: (path: s
     await writeFile(path, cropped);
     return use(path);
   });
-}
-
-/** True when both paths reach one file, through symbolic links, hard links or linked folders. */
-async function sameFile(a: string, b: string): Promise<boolean> {
-  const [first, second] = await Promise.all([a, b].map(path => stat(path).catch(() => undefined)));
-  return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
 }
 
 /** The capture without the rows of `crop`, as `withCrop` gives it to the engine. */
@@ -191,7 +186,8 @@ export const reviewCommand: Command<string> = {
         'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' }, spacing: { type: 'boolean' },
       },
     });
-    const [file, node, capture, extra] = positionals;
+    const { file, asked, rest: [capture, extra] } = await target(positionals);
+    const node = asked[0]?.node;
     if (!file || !node || !capture || extra !== undefined) throw new UsageError('review needs a file, a node and a capture');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REGIONS) throw new UsageError(`--limit takes 1 to ${MAX_REGIONS}`);

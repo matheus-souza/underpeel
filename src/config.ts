@@ -1,9 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { assertLocal } from './engine.ts';
 import type { Side } from './measure.ts';
 import { oneLine } from './text.ts';
 
 export interface Config {
+  /** The key of a file in Figma, then the local .fig of it, from the folder of underpeel.json. */
+  files?: Record<string, string>;
   /** The spacing values the app accepts. */
   scale?: number[];
   /** Platform, then component, then the inset the component already has in code. A missing side is 0. */
@@ -48,6 +51,12 @@ function validate(value: unknown): Config {
     if (key === 'scale') {
       if (!Array.isArray(field) || !field.length) throw new Error('scale: expected a non-empty list of numbers');
       field.forEach((n, i) => amount(n, `scale[${i}]`));
+    } else if (key === 'files') {
+      for (const [name, path] of object(field, key)) {
+        if (!/^[A-Za-z0-9]+$/.test(name)) throw new Error(`files.${name}: expected the key of a Figma file, as in figma.com/design/<key>`);
+        if (typeof path !== 'string' || !path) throw new Error(`files.${name}: expected a path to a .fig`);
+        assertLocal(path);
+      }
     } else if (key === 'profiles') {
       for (const [platform, components] of object(field, key)) {
         for (const [component, sides] of object(components, `profiles.${platform}`)) {

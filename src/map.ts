@@ -29,12 +29,13 @@ export function split<T extends Spacing>(root: DesignNode, spacings: T[]): { nod
 
 /**
  * The map in text. `detail` is the text of the whole, and `empty` is the same with no spacing: their first line is the
- * summary, and the other lines of `empty` are warnings about the whole.
+ * summary, and the other lines of `empty` are warnings about the whole. `command` shows the form to run, when the
+ * command that was run does not have the file.
  */
-export function formatMap(detail: string, empty: string, reason: string, parts: Part[]): string {
+export function formatMap(detail: string, empty: string, reason: string, parts: Part[], command?: string): string {
   return [
     detail.split('\n')[0],
-    `incomplete: ${reason}. Measure one line at a time: add the flags after its id to the same command.`,
+    `incomplete: ${reason}. Measure one line at a time: add the flags after its id to the same command${command ? `, as ${command}` : ''}.`,
     ...parts.map(p => `[${p.id}] ${p.args.join(' ')}  ${oneLine(p.name)}: ${p.spacings} spacing${p.spacings === 1 ? '' : 's'}, ${p.bytes} bytes`),
     ...empty.split('\n').slice(1),
   ].join('\n');

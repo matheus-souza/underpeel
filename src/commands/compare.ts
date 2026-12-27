@@ -3,15 +3,14 @@ import { UsageError, type Command } from '../command.ts';
 import { compare, formatComparison } from '../compare.ts';
 import { readNodesAndNames, readStyleNodes, readVariables } from '../engine.ts';
 import { props, type Context } from '../props.ts';
-import { labelled } from './screens.ts';
+import { target } from '../target.ts';
 
 export const compareCommand: Command<string> = {
   usage: ['compare <file.fig> <base> <other>... [--json]   what changes from the base in each other screen or part'],
   async run(args) {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: 'boolean' } } });
-    const [file, ...given] = positionals;
-    if (!file || given.length < 2) throw new UsageError('compare needs a file, a base and one or more others');
-    const asked = given.map(labelled);
+    const { file, asked } = await target(positionals, { nodes: 'all', labels: true });
+    if (!file || asked.length < 2) throw new UsageError('compare needs a file, a base and one or more others');
     // One read of the file for every node.
     const { documents, styles, components } = await readNodesAndNames(file, asked.map(a => a.node));
     const context: Context = { styles, components, variables: {} };

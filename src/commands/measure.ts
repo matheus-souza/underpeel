@@ -8,7 +8,8 @@ import { formatMap, split, type Part } from '../map.ts';
 import { measure, withApply, type Chains } from '../measure.ts';
 import type { DesignNode } from '../node.ts';
 import { applyProfile, sharedNames, type Profile } from '../profile.ts';
-import { oneLine } from '../text.ts';
+import { oneLine, pathArgument } from '../text.ts';
+import { target } from '../target.ts';
 
 async function loadProfile(platform: string, explicit?: string): Promise<Profile> {
   const { path, config } = await loadConfig(explicit);
@@ -37,8 +38,9 @@ export const measureCommand: Command = {
         own: { type: 'boolean' }, part: { type: 'boolean' },
       },
     });
-    const [file, node, extra] = positionals;
-    if (!file || !node || extra) throw new UsageError('measure needs a file and a node');
+    const { file, asked, rest, linked } = await target(positionals, { config: values.config || undefined });
+    const node = asked[0]?.node;
+    if (!file || !node || rest.length) throw new UsageError('measure needs a file and a node');
     if (values.platform === '') throw new UsageError('--platform needs a name');
     if (values.config === '') throw new UsageError('--config needs a file');
     if (values.config !== undefined && values.platform === undefined) throw new UsageError('--config needs --platform');
@@ -71,8 +73,8 @@ export const measureCommand: Command = {
     const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
     if (values.json) {
       const { spacings: _, ...names } = result ?? { spacings: [] };
-      return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: root.id, name: root.name }, parts: rows, ...names }) };
+      return { full, map: JSON.stringify({ incomplete: { reason }, ...(linked && { file }), node: { id: root.id, name: root.name }, parts: rows, ...names }) };
     }
-    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows) };
+    return { full, map: formatMap(formatText(root, lines, values.all, result), formatText(root, [], false, result), reason, rows, linked ? `measure ${pathArgument(file)} <id> <flags>` : undefined) };
   },
 };

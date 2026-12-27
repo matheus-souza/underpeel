@@ -17,15 +17,15 @@ const column = (id: string, count: number) => ({ id, type: 'FRAME', name: `Colum
 const NODES: Record<string, object> = {
   '1:1': { id: '1:1', type: 'INSTANCE', name: 'x', componentId: 'c:1', fills: fill('v:1'), styles: { fill: 's:1' } },
   '2:1': { id: '2:1', type: 'FRAME', name: 'Plain', fills: fill() },
-  big: { id: 'big', type: 'FRAME', name: 'Big', layoutMode: 'VERTICAL', children: [column('3:1', 150), column('3:2', 150), column('3:3', 1)] },
+  '10:1': { id: '10:1', type: 'FRAME', name: 'Big', layoutMode: 'VERTICAL', children: [column('3:1', 150), column('3:2', 150), column('3:3', 1)] },
   '3:1': column('3:1', 150),
-  many: { id: 'many', type: 'FRAME', name: 'Many', layoutMode: 'VERTICAL', children: Array.from({ length: 90 }, (_, i) => (
+  '11:1': { id: '11:1', type: 'FRAME', name: 'Many', layoutMode: 'VERTICAL', children: Array.from({ length: 90 }, (_, i) => (
     { id: `8:${i}`, type: 'FRAME', name: 'Row', layoutMode: 'HORIZONTAL', children: [{ id: `9:${i}`, type: 'TEXT', name: 't', characters: `${i} ${'é'.repeat(100)}` }] })) },
   '4:1': { id: '4:1', type: 'FRAME', name: 'Card', effects: [], styles: { effect: '7:1' } },
   '4:2': { id: '4:2', type: 'FRAME', name: 'Far', effects: [], styles: { effect: '7:2' } },
   '4:3': { id: '4:3', type: 'FRAME', name: 'Night', fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, boundVariables: { color: { id: 'v:2' } } }] },
-  '6:1': { id: '6:1', type: 'INSTANCE', name: 'Turned', rotation: Math.PI / 2, children: [{ id: 'I6:1;2', type: 'VECTOR', name: 'v', fills: fill(), layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', absoluteBoundingBox: { x: 0, y: 0, width: 1, height: 12 } }] },
-  'I6:1;2': { id: 'I6:1;2', type: 'VECTOR', name: 'v', fills: fill(), absoluteBoundingBox: { x: 0, y: 0, width: 1, height: 12 } },
+  '6:1': { id: '6:1', type: 'INSTANCE', name: 'Turned', rotation: Math.PI / 2, children: [{ id: 'I6:1;2:1', type: 'VECTOR', name: 'v', fills: fill(), layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', absoluteBoundingBox: { x: 0, y: 0, width: 1, height: 12 } }] },
+  'I6:1;2:1': { id: 'I6:1;2:1', type: 'VECTOR', name: 'v', fills: fill(), absoluteBoundingBox: { x: 0, y: 0, width: 1, height: 12 } },
   '7:1': { id: '7:1', type: 'RECTANGLE', effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 4 }, radius: 4, boundVariables: { color: { id: 'v:1' } } }] },
 };
 const engine = join(dir, 'engine');
@@ -87,12 +87,12 @@ test('rule 11: --json has the same data', async () => {
 });
 
 test('rule 11: an answer over the limit is a map, with one part for each child and the size of its answer', async () => {
-  const map = await ask('big');
-  assert.match(map, /^big: 305 lines; spaces: underpeel measure a\.fig big --all\nincomplete: the detail is \d+ bytes, over 16000\. Ask one part at a time: props a\.fig <id>\nbig FRAME "Big" column\n/);
+  const map = await ask('10:1');
+  assert.match(map, /^10:1: 305 lines; spaces: underpeel measure a\.fig 10:1 --all\nincomplete: the detail is \d+ bytes, over 16000\. Ask one part at a time: props a\.fig <id>\n10:1 FRAME "Big" column\n/);
   const part = /^\[3:1\] FRAME "Column 3:1": 151 lines, (\d+) bytes$/m.exec(map);
   assert.ok(part, map);
   assert.equal(Buffer.byteLength(`${await ask('3:1')}\n`), Number(part[1]));
-  const json = JSON.parse(await ask('big', '--json')) as { incomplete: object; parts: { id: string }[] };
+  const json = JSON.parse(await ask('10:1', '--json')) as { incomplete: object; parts: { id: string }[] };
   assert.deepEqual(json.parts.map(p => p.id), ['3:1', '3:2', '3:3']);
 });
 
@@ -109,9 +109,9 @@ test('a style without values on the node is read once, and then every variable',
 });
 
 test('rule 11: the map has one line for each sibling, also for those that the detail joins', async () => {
-  const map = await ask('many');
+  const map = await ask('11:1');
   assert.equal(map.match(/^\[8:\d+\] FRAME "Row": 2 lines, \d+ bytes$/gm)?.length, 90, map.slice(0, 600));
-  const json = JSON.parse(await ask('many', '--json')) as { parts: { id: string }[] };
+  const json = JSON.parse(await ask('11:1', '--json')) as { parts: { id: string }[] };
   assert.equal(json.parts.length, 90);
 });
 
@@ -121,6 +121,6 @@ test('the mode comes from the values that the variables have in each mode, also 
 
 test('a child of a turned instance, asked alone, has its own sides', async () => {
   writeFileSync(log, '');
-  assert.match(await ask('I6:1;2'), /^I6:1;2 VECTOR "v" w 12, h 1, fill #000000$/m);
-  assert.equal(calls(), 'nodes I6:1;2\nnodes 6:1\n');
+  assert.match(await ask('I6:1;2:1'), /^I6:1;2:1 VECTOR "v" w 12, h 1, fill #000000$/m);
+  assert.equal(calls(), 'nodes I6:1;2:1\nnodes 6:1\n');
 });

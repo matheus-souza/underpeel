@@ -18,6 +18,7 @@ export const usageOf = (command: Command): string => [
   ...(command.plain ? [] : ['', `  ${COMMON_USAGE}`]),
   '',
   '  <node> is a node id (12:34) or a Figma link with node-id',
+  '  <link> alone replaces <file.fig> <node>, with "files" in underpeel.json',
 ].join('\n');
 
 /** Wrong arguments: the CLI prints the message and the usage, and exits with code 2. */
