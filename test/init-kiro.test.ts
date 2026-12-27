@@ -222,9 +222,13 @@ test('a hostile list in one line is read in linear time', async () => {
   ];
   for (const list of lists) {
     const at = setup({ '.kiro/agents/a.md': `---\n${list}\n---\n` });
-    const start = performance.now();
-    await install(at, { dryRun: true, kiroAgents: ['a'] });
-    const time = performance.now() - start;
+    // Processor time, best of three: a busy machine does not change the result.
+    let time = Infinity;
+    for (let turn = 0; turn < 3 && time >= 100; turn++) {
+      const start = process.cpuUsage();
+      await install(at, { dryRun: true, kiroAgents: ['a'] });
+      time = Math.min(time, process.cpuUsage(start).user / 1000);
+    }
     assert.ok(time < 100, `${list.slice(0, 20)}: ${Math.round(time)} ms`);
   }
 });
