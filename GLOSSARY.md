@@ -25,3 +25,6 @@
 - **Region**: area where the capture differs from the node. In code: `region`.
 - **Reference**: padding or gap value published in the code of a design system. The validation compares the measure with it. In code: `reference`.
 - **Known difference**: reference that the design does not follow, with the value of the design and the probable reason. In code: `known`.
+- **Limit**: the largest response of a command, in bytes. It is below the smallest return limit of the agents. In code: `MAX_BYTES`.
+- **Map**: the response that replaces a measure larger than the limit. It lists one line for each part. In code: `map`.
+- **Part**: a line of the map that the agent asks for alone: the node itself or one of its children. In code: `Part`.
