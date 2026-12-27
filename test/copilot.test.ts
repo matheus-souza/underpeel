@@ -186,14 +186,12 @@ test('without "file", the link of any node gives the file, and no argument moves
 test('find shows the text that matched, and the screen that holds each result, once', async () => {
   const output = await mcp('find', { file: 'app.fig', query: 'Cookie' });
   assert.equal(output, [
-    '227:17739 SECTION Cookie section (Dialog)',
     'in 321:9427 768x480 (Dialog > 227:17739)',
     '  I321:9429;1:2 TEXT Button "Reject Cookie policy" (I321:9429;1:1)',
     `  I321:9429;1:3 TEXT Button "…${'x'.repeat(29)} Cookie ${'y'.repeat(43)}…"`,
-    'in 321:9718 768x480 (Dialog > 227:17739)',
-    '  I321:9720;1:2 TEXT Button "Accept Cookie policy"',
-    'in 5:3 "Screen 5:3" 768x600 (Dialog > 5:1)',
-    '  5:31 TEXT Cookie',
+    'I321:9720;1:2 TEXT Button "Accept Cookie policy" (Dialog > 227:17739 > 321:9718) in 321:9718',
+    '5:31 TEXT Cookie (Dialog > 5:1 > 5:3) in 5:3',
+    '227:17739 SECTION Cookie section (Dialog)',
   ].join('\n'));
   const json = JSON.parse(await cli(findCommand, 'app.fig', 'Cookie', '--json')) as { results: { screen?: string; text?: string }[] };
   assert.deepEqual(json.results.map(r => r.screen), ['321:9427', '321:9718', '321:9427', '5:3', undefined]);

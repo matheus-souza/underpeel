@@ -15,7 +15,7 @@ Run `underpeel screens design.fig "<label>=<link>" ...` first, with every link o
 
 ## Steps
 
-1. Find the smallest node that you build. A Figma link with `node-id` is already a `<node>`: put it between quotes. Else use `underpeel find design.fig "Footer"` with whole words (`--node <node>` searches only inside it; `--type component` shows only components and their instances; the path tells equal names apart), or go down with `underpeel tree design.fig` (the pages) and `underpeel tree design.fig <node>` (its children).
+1. Find the smallest node that you build. A Figma link with `node-id` is already a `<node>`: put it between quotes. Else use `underpeel find design.fig "Footer"` with whole words (`--node <node>` searches only inside it; `--type component` shows only components and their instances; each result has its screen, as `in <id>`), or go down with `underpeel tree design.fig` (the pages) and `underpeel tree design.fig <node>` (its children).
 2. Look for `underpeel.json` in the current folder or above. Then run `underpeel audit design.fig <node>` before you implement. With `scale`, it lists the declared spaces that are off the scale. Report them to the user. Do not round them on your own.
    Without `scale`, it lists the values that the design uses. Look at the rare ones, against `gap variables` when present, and ask the user. `28 = 16 + 12` is a sum: judge each part. `--all` shows every value.
 3. Measure it: `underpeel measure design.fig <node> --all`. Without `--all`, plain padding, gaps and the free space at the edges are left out. The id in brackets, such as `Text Link List [I175:4454;2162:8659]`, is the `<node>` of that container. Put it between quotes: it can contain `;`.

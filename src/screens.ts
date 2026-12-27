@@ -178,7 +178,15 @@ export function screenOf(chain: DesignNode[]): DesignNode | undefined {
 export function mayBeBoard(chain: DesignNode[]): DesignNode | undefined {
   const node = chain.find(n => !HOLDERS.has(n.type));
   if (!node || autoLayout(node) || (node.type !== 'FRAME' && node.type !== 'GROUP')) return undefined;
-  return visible(node).filter(c => isScreen(c) && (c.absoluteBoundingBox?.height ?? 0) >= MIN_HEIGHT).length > 1 ? node : undefined;
+  const large = visible(node).filter(c => isScreen(c) && (c.absoluteBoundingBox?.height ?? 0) >= MIN_HEIGHT);
+  const box = node.absoluteBoundingBox;
+  // Without places, the sizes tell: two screens side by side, or one above the other, fit in the box of the board.
+  const fit = box !== undefined && box !== null && large.every((a, i) => large.slice(i + 1).every(b => {
+    const one = a.absoluteBoundingBox!, two = b.absoluteBoundingBox!;
+    return one.width + two.width <= box.width || one.height + two.height <= box.height;
+  }));
+  const only = visible(node).every(c => large.includes(c) || LOOSE.has(c.type) || c.type === 'GROUP');
+  return large.length > 1 && fit && only ? node : undefined;
 }
 
 /**

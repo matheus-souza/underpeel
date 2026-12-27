@@ -51,31 +51,32 @@ function lineOf({ id, type, name, path, text }: FoundNode, under = 0): string {
   return `${id} ${type} ${oneLine(name)}${said}${rest.length ? ` (${rest.map(oneLine).join(' > ')})` : ''}`;
 }
 
-/** The results that are in no screen, then each screen once, with its results under it, in the order of the search. */
+/**
+ * In the order of the search: a result alone in its screen ends with it, and a screen with more results comes once,
+ * with its results under it. A result in no screen stays as it is.
+ */
 function grouped(results: FoundNode[], screens: Map<string, DesignNode>): string[] {
-  const groups = new Map<DesignNode, FoundNode[]>();
-  const loose: FoundNode[] = [];
+  const groups = new Map<DesignNode | FoundNode, FoundNode[]>();
   for (const result of results) {
-    const screen = screens.get(result.id);
-    if (!screen) loose.push(result);
-    else groups.set(screen, [...groups.get(screen) ?? [], result]);
+    const key = screens.get(result.id) ?? result;
+    groups.set(key, [...groups.get(key) ?? [], result]);
   }
-  return [
-    ...loose.map(r => lineOf(r)),
-    ...[...groups].flatMap(([screen, held]) => {
-      const [first] = held as [FoundNode];
-      // The names of the path start at the page, and the chain at its child.
-      const at = first.chain!.indexOf(screen.id) + 1;
-      const name = meaningful(screen.name);
-      const above = first.path.slice(0, at);
-      const { width, height } = screen.absoluteBoundingBox!;
-      return [
-        `in ${screen.id}${name === undefined ? '' : ` ${quote(oneLine(name))}`} ${Math.round(width)}x${Math.round(height)}`
-          + (above.length ? ` (${above.map(oneLine).join(' > ')})` : ''),
-        ...held.map(r => `  ${lineOf(r, at + 1)}`),
-      ];
-    }),
-  ];
+  return [...groups.values()].flatMap(held => {
+    const [first] = held as [FoundNode];
+    const screen = screens.get(first.id);
+    if (!screen) return [lineOf(first)];
+    if (held.length === 1) return [`${lineOf(first)} in ${screen.id}`];
+    // The names of the path start at the page, and the chain at its child.
+    const at = first.chain!.indexOf(screen.id) + 1;
+    const name = meaningful(screen.name);
+    const above = first.path.slice(0, at);
+    const { width, height } = screen.absoluteBoundingBox!;
+    return [
+      `in ${screen.id}${name === undefined ? '' : ` ${quote(oneLine(name))}`} ${Math.round(width)}x${Math.round(height)}`
+        + (above.length ? ` (${above.map(oneLine).join(' > ')})` : ''),
+      ...held.map(r => `  ${lineOf(r, at + 1)}`),
+    ];
+  });
 }
 
 /** One line per result, after the warning of an incomplete search. The last line says how to see more. */

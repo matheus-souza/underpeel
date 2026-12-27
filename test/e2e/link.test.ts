@@ -64,9 +64,14 @@ test('measure and props take the link alone, with the answer of the file and the
 
 test('the engine searches inside the node, and compare and tree take a section to screens', async () => {
   const footer = await mcp('find', { file: link('175-4454'), query: 'Explore' });
-  assert.match(footer, /^I175:4454;\S+ TEXT /);
+  assert.match(footer, /^I175:4454;\S+ TEXT Text Strong "Explore" .* in 175:4613\n$/);
   assert.equal(await mcp('find', { file: link('227-17739').replace(/\?.*/, ''), node: '175-4454', query: 'Explore' }), footer);
   assert.match(await mcp('find', { node: FLOW, query: 'Explore' }), /^no results for "Explore" inside 227:17739/);
+  // Each result says its screen: the texts of the cookie dialog are in the desktop one and in the mobile one.
+  const cookies = await mcp('find', { node: FLOW, query: 'cookie' });
+  assert.match(cookies, /^in 321:9427 768x480 /m);
+  assert.match(cookies, /^in 321:9718 375x812 /m);
+  assert.match(await mcp('tree', { node: FLOW, depth: 2 }), /321:9427 FRAME .*, text "🍪 We use cookies!"\n/);
   assert.match(await mcp('tree', { file: link('227-17739').replace(/\?.*/, ''), node: '227-17739', depth: 3 }), /^first: underpeel screens 'https:/);
   await assert.rejects(cli('compare', FLOW, '321:9427', '321:9718'),
     { code: 1, stderr: /run: underpeel compare 'https:\/\/www\.figma\.com\/design\/SdsKey\/Simple-Design-System\?node-id=321-9427' 321:9718\n$/ });

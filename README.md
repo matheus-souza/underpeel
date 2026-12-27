@@ -294,11 +294,11 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 
 | Command | What it does |
 |---|---|
-| `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more |
+| `underpeel find <file.fig> <text>` | Finds nodes by name or text. Shows 10 results; `--limit N` shows more. Each result has the text that matched and its screen, `in <id>`. Results of one screen come under it |
 | `underpeel find ... --type component` | Finds only components, variant sets and instances. Lists components and variant sets first |
 | `underpeel find ... --node <node>` | Searches only inside the node. A link with `node-id` before the text does the same |
 | `underpeel tree <file.fig>` | Lists the pages of the file |
-| `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels. For a section with screens, the first line has the `screens` command, which shows their texts |
+| `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels. For a section with screens, the first line has the `screens` command, which shows their texts. Each screen listed has the text that `screens` gives it |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel screens <file.fig> <node>...` | Lists the screens of sections or of a list of nodes, their variations and what is not a screen. See [Screens of a section](#screens-of-a-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lists only what each other screen or part changes from the base. See [What changes between screens](#what-changes-between-screens) |
@@ -361,7 +361,7 @@ underpeel measure "https://www.figma.com/design/AbC123xyz/App?node-id=175-4454"
 
 - The path starts at the folder of `underpeel.json`, and can leave it. An address such as `https://` is refused.
 - Every command that takes `<file.fig> <node>` takes the link alone. Over MCP, leave out `file`. `find` and `tree` also take a link without `node-id`.
-- A link can also be the file before the nodes: a link without `node-id`, or any link in a command of one node, such as `measure <link> 12:34`. Only its key counts then. In `screens` and `compare`, a link with `node-id` is a node. Over MCP, a link in `file` gives only the file when `node`, `nodes` or `base` is there.
+- A link can also be the file before the nodes: a link without `node-id`, or any link in a command of one node, such as `measure <link> 12:34`. Only its key counts then. In `screens` and `compare`, a link with `node-id` is a node. Over MCP, a link in `file` gives only the file when `node`, `nodes` or `base` is there. Without `file`, the link of any node gives the file. In `screens`, one name in `nodes` with the link of a node in `file` is the label of that node.
 - When the file comes from a link, the next commands that underpeel suggests have the link with `node-id`, never the path of the `.fig`.
 - The links can be of `/design/`, `/file/`, `/proto/`, `/board/`, `/slides/`, `/make/`, `/community/file/` or an embed. With `files`, a link of another form is an error. A branch has its own key, the one after `/branch/`.
 - A link with no entry is an error that has the line to add. underpeel never picks a `.fig` on its own.
