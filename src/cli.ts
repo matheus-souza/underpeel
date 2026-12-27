@@ -36,6 +36,7 @@ const usage = (): string => [
   `  ${COMMON_USAGE}`,
   '  underpeel <command> --help shows one command',
   '  <node> is a node id (12:34) or a Figma link with node-id',
+  '  <link> alone replaces <file.fig> <node>, with "files" in underpeel.json',
 ].join('\n');
 
 const isUsageError = (e: unknown): boolean =>

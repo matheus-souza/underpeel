@@ -31,14 +31,14 @@ export const PAGE: DesignNode = {
 
 /** A page with more columns than one map holds. */
 export const MANY: DesignNode = {
-  id: 'many', name: 'Many', type: 'CANVAS',
+  id: '8:1', name: 'Many', type: 'CANVAS',
   children: Array.from({ length: 400 }, (_, i) => column(`5:${i}`, i * 200, 2, true)),
 };
 
 /** A node whose name and children names are very long, as a long text layer gives. */
 const huge = (size: number, mark: string): string => `${mark} ${'é'.repeat(size / 2)}`;
 export const HUGE: DesignNode = {
-  id: 'huge', name: huge(7900, 'Root'), type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 7, paddingTop: 3, fills: fill,
+  id: '9:1', name: huge(7900, 'Root'), type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 7, paddingTop: 3, fills: fill,
   absoluteBoundingBox: box(0, 0, 100, 400),
   children: Array.from({ length: 12 }, (_, i): DesignNode => ({
     id: `6:${i}`, name: huge([2500, 4000, 5000, 7900][i % 4]!, `Child ${i}`), type: 'FRAME', fills: fill,
@@ -56,7 +56,7 @@ function reply(args: string[]): object {
   const [command, , id] = args;
   switch (command) {
     case 'nodes': {
-      const document = id === 'wide' ? column('wide', 0, 900, true) : find(PAGE, id!) ?? find(MANY, id!) ?? find(HUGE, id!);
+      const document = id === '7:1' ? column('7:1', 0, 900, true) : find(PAGE, id!) ?? find(MANY, id!) ?? find(HUGE, id!);
       if (!document) throw new Error(`no node ${id}`);
       return { document };
     }

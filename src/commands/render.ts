@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { renderNode, type RenderedImage } from '../engine.ts';
 import { oneLine } from '../text.ts';
+import { target } from '../target.ts';
 
 const MAX_SCALE = 8;
 
@@ -21,7 +22,8 @@ export const renderCommand: Command<string> = {
   usage: ['render <file.fig> <node> <out.png|jpg|webp|svg> [--scale N]   image of a node'],
   async run(args) {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { scale: { type: 'string' } } });
-    const [file, node, out, extra] = positionals;
+    const { file, asked, rest: [out, extra] } = await target(positionals);
+    const node = asked[0]?.node;
     if (!file || !node || !out || extra !== undefined) throw new UsageError('render needs a file, a node and an output path');
     if (!/\.(png|jpg|webp|svg)$/i.test(out)) throw new UsageError('the output must end in .png, .jpg, .webp or .svg');
     const scale = parseScale(values.scale);

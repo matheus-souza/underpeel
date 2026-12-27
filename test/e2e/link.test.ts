@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
+import { after, test } from 'node:test';
+import { promisify } from 'node:util';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
+const SDS = resolve('samples/simple-design-system.fig');
+const CLI = resolve('src/cli.ts');
+/** A made key: the sample does not say the key that it has in Figma. */
+const link = (node: string, key = 'SdsKey') => `https://www.figma.com/design/${key}/Simple-Design-System?node-id=${node}&t=a-1`;
+const FLOW = link('227-17739');
+const FOOTER = link('175-4454');
+
+assert.ok(existsSync(SDS), 'run `npm run samples` first');
+
+const project = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-link-')));
+const file = relative(project, SDS);
+writeFileSync(join(project, 'underpeel.json'), JSON.stringify({ files: { SdsKey: file } }));
+
+const client = new Client({ name: 'test', version: '1.0.0' });
+await client.connect(new StdioClientTransport({ command: process.execPath, args: [CLI, 'mcp'], cwd: project }));
+after(async () => {
+  await client.close();
+  rmSync(project, { recursive: true, force: true });
+});
+
+const run = promisify(execFile);
+const cli = async (...args: string[]) => (await run(process.execPath, [CLI, ...args], { cwd: project })).stdout;
+async function mcp(name: string, args: Record<string, unknown>): Promise<string> {
+  const [first] = (await client.callTool({ name, arguments: args })).content;
+  assert.ok(first?.type === 'text');
+  return `${first.text}\n`;
+}
+
+test('screens takes the link alone, says the date of the copy, and its next commands run', async () => {
+  const output = await cli('screens', FLOW);
+  assert.match(output, /^227:17739 .*: 4 screens, .*, file date \d{4}-\d{2}-\d{2}\n/);
+  assert.equal(await mcp('screens', { nodes: [FLOW] }), output);
+  const [, props, id] = /underpeel props (\S+) (\S+); underpeel measure/.exec(output)!;
+  assert.equal(props, file);
+  assert.match(await cli('props', props!, id!.replaceAll('"', '')), /spaces: underpeel measure /);
+});
+
+test('measure and props take the link alone, with the answer of the file and the id', async () => {
+  for (const command of ['measure', 'props']) {
+    const output = await cli(command, FOOTER);
+    assert.equal(output, await cli(command, file, '175:4454'), command);
+    assert.equal(await mcp(command, { node: FOOTER }), output, command);
+  }
+  assert.match(await cli('measure', FOOTER), /y Title → Text Link List Item: 28 = 16 padding in Title \+ 12 gap/);
+});
+
+test('a link of another file is an error, never an answer', async () => {
+  await assert.rejects(cli('measure', link('175-4454', 'Other')), { code: 1, stdout: '', stderr: /add "Other": "path\/to\/copy\.fig" to "files"\n$/ });
+  assert.match(await mcp('measure', { node: link('175-4454', 'Other') }), /add "Other"/);
+});

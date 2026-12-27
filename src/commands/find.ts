@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { findNodes, MAX_RESULTS, type Found } from '../engine.ts';
 import { oneLine } from '../text.ts';
+import { target } from '../target.ts';
 
 const DEFAULT_LIMIT = 10;
 
@@ -37,7 +38,7 @@ export const findCommand: Command<string> = {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true, options: { type: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' } },
     });
-    const [file, query, extra] = positionals;
+    const { file, rest: [query, extra] } = await target(positionals, { nodes: 0 });
     if (!file || !query?.trim() || extra !== undefined) throw new UsageError('find needs a file and a query');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RESULTS) throw new UsageError(`--limit takes 1 to ${MAX_RESULTS}`);

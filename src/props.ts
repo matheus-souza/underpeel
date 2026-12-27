@@ -1,7 +1,7 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
 import { isHidden } from './measure.ts';
 import type { Alias, Color, DesignNode, Paint, TextStyle } from './node.ts';
-import { oneLine, quote } from './text.ts';
+import { oneLine, quote, pathArgument } from './text.ts';
 
 /** What the nodes refer to by id. */
 export interface Context {
@@ -717,7 +717,7 @@ export function lines(l: NodeProps, indent: string): string[] {
 export const summary = (answer: Props, file: string): string => {
   const count = countLines(answer.nodes);
   const id = /^[\w:-]+$/.test(answer.id) ? answer.id : quote(answer.id);
-  return `${answer.id}: ${count} line${count === 1 ? '' : 's'}; spaces: underpeel measure ${oneLine(file)} ${id} --all`;
+  return `${answer.id}: ${count} line${count === 1 ? '' : 's'}; spaces: underpeel measure ${pathArgument(file)} ${id} --all`;
 };
 
 export function formatProps(answer: Props, file: string): string {
