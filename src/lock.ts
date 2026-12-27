@@ -1,4 +1,4 @@
-import { linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -101,7 +101,11 @@ function busy(file: string, proc: string): boolean {
   const orphan = orphanOf(owners, proc);
   // Past its time limit, it is stuck. Its start time and namespace say that the id is still the one of that engine.
   if (orphan?.start && Date.now() >= orphan.until && orphan.ns === namespaceOf(proc) && startOf(orphan.pid, proc) === orphan.start) {
-    process.kill(orphan.pid, 'SIGKILL');
+    try {
+      process.kill(orphan.pid, 'SIGKILL');
+    } catch {
+      // It ended by itself.
+    }
     return false;
   }
   return owners.some(owner => alive(owner, proc));
@@ -123,14 +127,20 @@ const numbers = (folder: string): number[] => readdirSync(folder).flatMap(name =
 
 const draftIn = (folder: string): string => join(folder, `draft.${process.pid}.${++drafts}`);
 
-/** Changes the content of the turn in one step: an empty file would hold the turn. A failure changes nothing. */
-function replace(folder: string, file: string, content: string): void {
+/** Changes the content of the turn in one step: an empty file would hold the turn. On a failure it changes nothing and returns false. */
+function replace(folder: string, file: string, content: string): boolean {
   const draft = draftIn(folder);
   try {
     writeFileSync(draft, content);
     renameSync(draft, file);
+    return true;
   } catch {
-    rmSync(draft, { force: true });
+    try {
+      rmSync(draft, { force: true });
+    } catch {
+      // A draft that stays holds nothing.
+    }
+    return false;
   }
 }
 
@@ -211,8 +221,13 @@ export async function acquire(
       const file = mine;
       const release = Object.assign((): void => {
         held.delete(release);
-        // When it fails, the folder is gone, and the turn with it.
-        replace(folder, file, 'free');
+        if (replace(folder, file, 'free')) return;
+        try {
+          // The disk is full. To empty the file needs no space, and an empty turn ends soon.
+          truncateSync(file);
+        } catch {
+          // The folder is gone, and the turn with it.
+        }
       }, {
         engine(pid: number): void {
           // When it fails, the turn keeps only its owner.
