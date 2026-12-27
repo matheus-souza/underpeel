@@ -17,7 +17,8 @@ const measure = (env: Record<string, string>) =>
 test('with a limit of 250 MB, only the engine ends on the whole file, and the error says what to do', linux, async () => {
   await assert.rejects(measure({ UNDERPEEL_MEMORY: '250', UNDERPEEL_CUT: 'off' }), (e: { code: number; stderr: string }) => {
     assert.equal(e.code, 1);
-    assert.equal(e.stderr, 'underpeel: the engine ran out of memory (it could use 250 MB).\n'
+    // Another test can have the turn of the engine.
+    assert.equal(e.stderr.replace(/^underpeel: waiting for another .*\n/, ''), 'underpeel: the engine ran out of memory (it could use 250 MB).\n'
       + 'Close other programs, or use a copy of the .fig with only this page (in Figma, File > Save local copy), or set UNDERPEEL_MEMORY (MB)\n');
     return true;
   });

@@ -9,14 +9,14 @@ import { cutDir } from './cut.ts';
 
 const run = promisify(execFile);
 
-/** Standard output, or else the exit code and the error. */
+/** Standard output, or else the exit code and the error, without the note that another test has the turn of the engine. */
 export async function cli(args: string[], env: Record<string, string> = {}): Promise<string> {
   try {
     const done = await run(process.execPath, ['src/cli.ts', ...args], { env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 });
     return done.stdout;
   } catch (error) {
     const { code, stderr } = error as { code: number; stderr: string };
-    return `failed ${code}: ${stderr}`;
+    return `failed ${code}: ${stderr.replace(/^underpeel: waiting for another .*\n/, '')}`;
   }
 }
 
