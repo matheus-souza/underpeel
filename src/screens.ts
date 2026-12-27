@@ -166,6 +166,22 @@ function isBoard(node: DesignNode): boolean {
 const holds = (node: DesignNode): boolean => HOLDERS.has(node.type) || isBoard(node);
 
 /**
+ * The screen that holds the last node of `chain`, which goes down from a child of a page: the first one that holds
+ * more than screens, when it is a screen.
+ */
+export function screenOf(chain: DesignNode[]): DesignNode | undefined {
+  const node = chain.find(n => !holds(n));
+  return node && isScreen(node) ? node : undefined;
+}
+
+/** A node that can be a board: only its whole content, with the places and the fills, says it. */
+export function mayBeBoard(chain: DesignNode[]): DesignNode | undefined {
+  const node = chain.find(n => !HOLDERS.has(n.type));
+  if (!node || autoLayout(node) || (node.type !== 'FRAME' && node.type !== 'GROUP')) return undefined;
+  return visible(node).filter(c => isScreen(c) && (c.absoluteBoundingBox?.height ?? 0) >= MIN_HEIGHT).length > 1 ? node : undefined;
+}
+
+/**
  * The header and the footer of a screen: the instances at its top or bottom edge, lower than half of it. A frame that
  * only wraps the screen does not count.
  */

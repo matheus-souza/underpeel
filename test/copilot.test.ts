@@ -25,11 +25,32 @@ const dialog = (id, x, title) => ({ id, name: 'Frame ' + x, type: 'FRAME', layou
 const section = { id: '227:17739', name: 'Examples', type: 'SECTION', absoluteBoundingBox: box(0, 0, 4000, 1000),
   children: [dialog('321:9427', 0, 'Cookies'), dialog('321:9718', 900, 'Cookies policy')] };
 const page = { id: '1:1', name: 'Only notes', type: 'SECTION', children: [text('1:2', 'note', 0, 0)] };
+// Two screens side by side in a frame without Auto Layout: a board, which holds screens as a section does.
+const board = { id: '5:1', name: 'Board', type: 'FRAME', absoluteBoundingBox: box(0, 2000, 1700, 800),
+  children: [dialog('5:2', 0, 'Left'), dialog('5:3', 900, 'Right')].map(d => ({ ...d, name: 'Screen ' + d.id,
+    absoluteBoundingBox: box(d.absoluteBoundingBox.x, 2000, 768, 600) })) };
+// What \`search\` gives: the ids from the document to the layer, and the snippet of the text.
+const hit = (ids, name, type, words) => ({ ref: { nodeId: ids.at(-1) }, type, name,
+  path: ['0:0', '9:9', ...ids].map(id => ({ id, name: id === '9:9' ? 'Dialog' : id === ids.at(-1) ? name : id })),
+  matches: words ? [{ field: 'text', span: { start: words.indexOf('Cookie') }, snippet: { text: words, sourceStart: 0 } }] : [] });
+const hits = [
+  hit(['227:17739', '321:9427', 'I321:9429;1:1', 'I321:9429;1:2'], 'Button', 'TEXT', 'Reject Cookie policy'),
+  hit(['227:17739', '321:9718', 'I321:9720;1:2'], 'Button', 'TEXT', 'Accept\\nCookie policy'),
+  hit(['227:17739', '321:9427', 'I321:9429;1:3'], 'Button', 'TEXT', 'x'.repeat(200) + ' Cookie ' + 'y'.repeat(200)),
+  hit(['5:1', '5:3', '5:31'], 'Cookie', 'TEXT'),
+  hit(['227:17739'], 'Cookie section', 'SECTION'),
+];
+const outline = node => ({ id: node.id, name: node.name, type: node.type, ...(node.layoutMode ? { layoutMode: node.layoutMode } : {}),
+  ...(node.absoluteBoundingBox ? { size: [node.absoluteBoundingBox.width, node.absoluteBoundingBox.height] } : {}),
+  ...(node.children ? { children: node.children.map(outline) } : {}) });
 const all = node => [node, ...(node.children ?? []).flatMap(all)];
-const get = id => all(section).concat(all(page)).find(n => n.id === id.replaceAll('-', ':'));
+const get = id => all(section).concat(all(page), all(board)).find(n => n.id === id.replaceAll('-', ':'));
 const args = process.argv.slice(2);
 if (args[0] === 'nodes' && args[2] === '--ids') for (const id of args.slice(3)) console.log(JSON.stringify({ document: get(id) }));
 else if (args[0] === 'nodes') console.log(JSON.stringify({ document: get(args[2]) }));
+else if (args[0] === 'search' && args[2] === 'Cookie') console.log(JSON.stringify({ results: hits }));
+else if (args[0] === 'tree') console.log(JSON.stringify({ id: '0:0', children: [{ id: '9:9', name: 'Dialog', type: 'CANVAS',
+  children: [outline(section), outline(board)] }] }));
 else { console.error('engine: ' + args.join(' ')); process.exit(1); }
 `);
 writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(root, 'engine.mjs')}' "$@"\n`);
@@ -121,12 +142,90 @@ test('a section as the base gives the base that screens suggests', async () => {
   assert.equal(await cli(compareCommand, SECTION, '321:9427'), suggests(`'${link('321-9427')}' 321:9718`));
   assert.equal(await cli(compareCommand, 'app.fig', '227:17739', 'B=321:9718'), suggests('app.fig 321:9427 B=321:9718'));
   assert.equal(await mcp('compare', { file: FILE, base: '227:17739', others: ['321:9718'] }), suggests(`'${link('321-9427')}' 321:9718`));
-  assert.equal(await cli(compareCommand, 'app.fig', '1:1', '321:9718'),
-    'the base is one screen, not a section: list its screens with `underpeel screens app.fig 1:1`');
+  assert.equal(await cli(compareCommand, 'app.fig', '1:1', '321:9718'), 'the base is one screen, not a section: '
+    + '`screens` finds no group with 321:9718. Choose the base with `underpeel screens app.fig 1:1`');
 });
 
 test('b: a link without node-id, or before the node of a command with one node, is the file', async () => {
   assert.match(await cli(compareCommand, FILE, '321:9427', '321:9718'), /^base 321:9427 /);
   assert.equal(await cli(measureCommand, SECTION, '321:9427'), await cli(measureCommand, 'app.fig', '321:9427'));
   assert.equal(await cli(measureCommand, FILE, '321:9427'), await cli(measureCommand, 'app.fig', '321:9427'));
+});
+
+test('the text of a search is never read as a node', async () => {
+  assert.equal(await cli(findCommand, link('175-4454'), '9:41'), 'engine: search app.fig 9:41 --node 175:4454 --limit 10');
+  assert.equal(await cli(findCommand, FILE, '9:41'), 'engine: search app.fig 9:41 --limit 10');
+  assert.equal(await cli(findCommand, 'app.fig', '9:41', '--node', '1:2'), 'engine: search app.fig 9:41 --node 1:2 --limit 10');
+  assert.equal(await mcp('find', { node: FILE, query: 'Cookies' }), 'engine: search app.fig Cookies --limit 10');
+  assert.equal(await mcp('find', { file: FILE, query: '9:41' }), 'engine: search app.fig 9:41 --limit 10');
+});
+
+test('compare with a section suggests the base of screens, when the link is not the base', async () => {
+  const suggested = `underpeel compare '${link('321-9427')}' 321:9718`;
+  const expected = `the base is one screen, not a section. \`screens\` suggests the base 321:9427 (guess), run: ${suggested}`;
+  assert.equal(await cli(compareCommand, FILE, '227:17739', '321:9718', '321:9427'), expected);
+  assert.equal(await mcp('compare', { base: SECTION, others: ['321:9718', '321:9427'] }), expected);
+});
+
+test('a section and a node of no group say so, and no base is suggested', async () => {
+  assert.equal(await cli(compareCommand, 'app.fig', '227:17739', '5:2'), 'the base is one screen, not a section: '
+    + '`screens` finds no group with 5:2. Choose the base with `underpeel screens app.fig 227:17739`');
+});
+
+test('without "file", the link of any node gives the file, and no argument moves', async () => {
+  const [one, two] = [link('321-9427'), link('321-9718')];
+  for (const base of ['321:9427', '321-9427', 'A=321:9427']) {
+    assert.match(await mcp('compare', { base, others: [two] }), /^base 321:9427 /, base);
+  }
+  assert.match(await mcp('compare', { base: 'other.fig', others: [one, two] }), /other\.fig/);
+  assert.doesNotMatch(await mcp('compare', { base: 'other.fig', others: [one, two] }), /^base/);
+  assert.match(await mcp('screens', { nodes: ['321:9427', two] }), /^321:9427, 321:9718: /);
+  assert.match(await mcp('compare', { base: 'A=321:9427', others: ['321:9718'] }), /^a node id needs a \.fig: call compare /);
+});
+
+test('find shows the text that matched, and the screen that holds each result, once', async () => {
+  const output = await mcp('find', { file: 'app.fig', query: 'Cookie' });
+  assert.equal(output, [
+    '227:17739 SECTION Cookie section (Dialog)',
+    'in 321:9427 768x480 (Dialog > 227:17739)',
+    '  I321:9429;1:2 TEXT Button "Reject Cookie policy" (I321:9429;1:1)',
+    `  I321:9429;1:3 TEXT Button "…${'x'.repeat(29)} Cookie ${'y'.repeat(43)}…"`,
+    'in 321:9718 768x480 (Dialog > 227:17739)',
+    '  I321:9720;1:2 TEXT Button "Accept Cookie policy"',
+    'in 5:3 "Screen 5:3" 768x600 (Dialog > 5:1)',
+    '  5:31 TEXT Cookie',
+  ].join('\n'));
+  const json = JSON.parse(await cli(findCommand, 'app.fig', 'Cookie', '--json')) as { results: { screen?: string; text?: string }[] };
+  assert.deepEqual(json.results.map(r => r.screen), ['321:9427', '321:9718', '321:9427', '5:3', undefined]);
+  assert.equal(json.results[0]!.text, 'Reject Cookie policy');
+});
+
+test('tree of a section says the text that tells each screen apart', async () => {
+  const output = await mcp('tree', { file: 'app.fig', node: '227:17739' });
+  assert.match(output, /\n321:9427 FRAME Frame 0 768x480, 5 inside, text "Cookies"\n321:9718 FRAME Frame 900 768x480, 5 inside, text "Cookies policy"$/);
+});
+
+test('screens with the link of a node as "file" takes one name as its label', async () => {
+  const file = link('321-9427');
+  assert.match(await mcp('screens', { file, nodes: ['Cookie screens'] }), /^321:9427 "Cookie screens": 1 screen/);
+  assert.equal(await mcp('screens', { file, nodes: ['Cookie', 'Login'] }),
+    `not a node: "Cookie", "Login". For the node of the link, call screens {"file":"${file}"}, or give ids or links in "nodes"`);
+});
+
+test('a platform without profiles says to leave it out', async () => {
+  assert.match(await mcp('measure', { file: 'app.fig', node: '321:9427', platform: 'web' }),
+    /underpeel\.json: no "profiles"\. Add .*leave out platform/);
+  rmSync(join(root, 'underpeel.json'));
+  assert.equal(await mcp('measure', { file: 'app.fig', node: '321:9427', platform: 'web' }),
+    'no underpeel.json in this folder or above, so no "profiles": leave out platform');
+  writeFileSync(join(root, 'underpeel.json'), '{"files": {"SdsKey1": "app.fig"}}');
+});
+
+test('an empty search as JSON says the node that it searched', async () => {
+  writeFileSync(join(root, 'none'), '#!/bin/sh\necho \'{"results": []}\'\n');
+  chmodSync(join(root, 'none'), 0o755);
+  process.env['UNDERPEEL_ENGINE'] = join(root, 'none');
+  const reply = await cli(findCommand, SECTION, 'zzz', '--json');
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  assert.equal((JSON.parse(reply) as { node?: string }).node, '227:17739');
 });

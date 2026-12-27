@@ -6,7 +6,7 @@ import { HOLDERS, screens } from '../screens.ts';
 import { idArgument, nodeArguments, pathArgument } from '../text.ts';
 import { readNodesAndNames, readStyleNodes, readVariables } from '../engine.ts';
 import { props, type Context } from '../props.ts';
-import { isFigmaLink, target, type Asked } from '../target.ts';
+import { isFigmaLink, labelled, parseLink, target, type Asked } from '../target.ts';
 
 /**
  * The error of a section as the base, with the command to run. With the link of a section and then the nodes, the person
@@ -29,13 +29,14 @@ function sectionBase(file: string, link: string | undefined, documents: DesignNo
     return `${wrong}. For the link as the file and ${second.id} as the base, run: ${command(second, after)}`;
   }
   const { groups } = screens([{ document: documents[0]! }]);
-  const group = groups.find(g => others.some(o => g.screens.includes(o.id))) ?? groups[0];
+  const group = groups.find(g => others.some(o => g.screens.includes(o.id)));
   if (group) {
     const given = others.filter(o => o.id !== group.base);
     const rest = given.length ? given : group.screens.slice(1, 4).map(id => ({ id }));
     return `${wrong}. \`screens\` suggests the base ${group.base}${group.guess ? ' (guess)' : ''}, run: ${command({ id: group.base }, rest)}`;
   }
-  return `${wrong}: list its screens with \`underpeel screens ${nodeArguments(file, holder!.id, link)}\``;
+  return `${wrong}: \`screens\` finds no group with ${others.map(o => o.id).join(' ')}. `
+    + `Choose the base with \`underpeel screens ${nodeArguments(file, holder!.id, link)}\``;
 }
 
 export const compareCommand: Command<string> = {
@@ -47,7 +48,10 @@ export const compareCommand: Command<string> = {
     // One read of the file for every node.
     const { documents, styles, components } = await readNodesAndNames(file, asked.map(a => a.node));
     if (HOLDERS.has(documents[0]!.type)) {
-      throw new Error(sectionBase(file, link, documents, asked, linked && isFigmaLink(positionals[0]!)));
+      // A first link with a node-id was the base of the person. Over MCP, a link that gives only the file has none.
+      const [first] = positionals as [string];
+      const linkFirst = linked && isFigmaLink(first) && parseLink(labelled(first).node).node !== undefined;
+      throw new Error(sectionBase(file, link, documents, asked, linkFirst));
     }
     const context: Context = { styles, components, variables: {} };
     // As in `props`: more reads only when something is not there, the values of the styles and the names of variables.

@@ -14,8 +14,8 @@ import { treeCommand } from './commands/tree.ts';
 import { stopEngines } from './engine.ts';
 import { respond } from './reply.ts';
 import { clip } from './limit.ts';
-import { fileLink, ID, isFigmaLink, labelled } from './target.ts';
-import { oneLine } from './text.ts';
+import { fileLink, ID, isFigmaLink, labelled, parseLink } from './target.ts';
+import { oneLine, quote } from './text.ts';
 
 type Input = Record<string, string | number | boolean | string[]>;
 
@@ -126,6 +126,29 @@ const NODES = new Set(['node', 'nodes', 'base', 'others']);
 const withFile = (name: string, input: Input): string => clip('a node id needs a .fig: call '
   + `${name} ${JSON.stringify({ file: '<.fig path or Figma link>', ...input })}, with the file of these nodes`);
 
+/** The node of an argument with an optional label, or undefined for a text with no form of a node. */
+function nodeForm(text: string): string | undefined {
+  try {
+    return labelled(text).node;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A text that was meant as a node, though it has no form of one: a broken link, or an option. */
+const BROKEN = /^-|node-id|figma(\.com|:)/i;
+
+/** With the link of a node as "file", names in "nodes" are not nodes: one of them is the label of that node. */
+function labelOfLink(input: Input): Input {
+  const { file, nodes } = input;
+  if (!Array.isArray(nodes) || !nodes.length || !nodes.every(one => nodeForm(one) === undefined && !BROKEN.test(one))) return input;
+  const link = nodeForm(String(file));
+  if (link === undefined || !isFigmaLink(link) || parseLink(link).node === undefined) return input;
+  if (nodes.length === 1) return { ...input, nodes: [`${nodes[0]!}=${link}`] };
+  throw new UsageError(clip(`not a node: ${nodes.map(one => quote(one)).join(', ')}. For the node of the link, call screens `
+    + `${JSON.stringify({ file: link })}, or give ids or links in "nodes"`));
+}
+
 /**
  * The arguments as the command line takes them. The command line has no names: a link in "file" gives only the file
  * when there are nodes, and a node that would read as the file or take another place is an error.
@@ -136,6 +159,7 @@ function check(name: string, { positionals }: Tool, input: Input): Input {
   if (positionals.includes('node') && !('node' in input) && !isFigmaLink(String(input['file'])) && after.some(one => one in input)) {
     throw new UsageError('this tool also needs "node": an id (12:34) or a Figma link');
   }
+  if (name === 'screens' && input['file'] !== undefined && isFigmaLink(String(input['file']))) input = labelOfLink(input);
   const nodes = [...NODES].filter(one => one in input).flatMap(one => [input[one]].flat().map(String));
   const [first] = nodes;
   if (!positionals.includes('file') || first === undefined) return input;
@@ -145,8 +169,11 @@ function check(name: string, { positionals }: Tool, input: Input): Input {
     // Without its node-id, the link is never a node: the arguments stay in their places.
     return { ...input, file: fileLink(labelled(String(file)).node) };
   }
-  if (nodes.some(isFigmaLink) || first.startsWith('-')) return input;
-  if (ID.test(first.trim())) throw new UsageError(withFile(name, input));
+  // The link of any node says the file: it goes first, and no node takes the place of the file.
+  const link = nodes.find(isFigmaLink);
+  if (link !== undefined) return { ...input, file: fileLink(labelled(link).node) };
+  if (first.startsWith('-')) return input;
+  if (ID.test(nodeForm(first) ?? '')) throw new UsageError(withFile(name, input));
   throw new UsageError(`without "file", the node is a Figma link, as figma.com/design/<key>/...?node-id=1-2: ${oneLine(first)}`);
 }
 

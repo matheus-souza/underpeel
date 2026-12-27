@@ -4,7 +4,7 @@ import { listPages, readNode } from '../engine.ts';
 import { isHidden } from '../measure.ts';
 import type { DesignNode } from '../node.ts';
 import { screens } from '../screens.ts';
-import { nodeArguments, oneLine } from '../text.ts';
+import { nodeArguments, oneLine, quote } from '../text.ts';
 import { target } from '../target.ts';
 
 /** The document: its pages are listed without reading the whole file. */
@@ -52,16 +52,19 @@ export const treeCommand: Command<string> = {
       return [`${oneLine(file)}: ${count(pages.length, 'page')}`, ...pages.map(p => `${p.id} CANVAS ${oneLine(p.name)}`)].join('\n');
     }
     const root = await readNode(file, node);
-    const found = rows(root, depth);
+    // With all the screens of the section, as \`screens\` reads them: a text tells a screen apart from the others.
+    const held = root.type === 'SECTION' ? screens([{ document: root }]).screens : [];
+    const texts = new Map(held.flatMap(s => s.text === undefined ? [] : [[s.id, s.text] as const]));
+    const found = rows(root, depth).map(r => texts.has(r.id) ? { ...r, text: texts.get(r.id)! } : r);
     const top = row(root), left = hidden(root);
     // A tree has no text: an agent that goes on from here picks a screen by its size.
-    const first = root.type === 'SECTION' && screens([{ document: root }]).screens.length > 0
+    const first = held.length
       ? `underpeel screens ${nodeArguments(file, root.id, link)}` : undefined;
     if (values.json) return JSON.stringify({ ...(first && { first }), ...top, ...(left ? { hidden: left } : {}), children: found });
     return [
       ...(first ? [`first: ${first}   (compares these screens and shows their texts: a tree does not)`] : []),
       `${oneLine(root.name)} [${root.id}]: ${root.type}${size(top)}, ${count(top.nodes, 'node')} inside${left ? `, ${left} hidden left out` : ''}`,
-      ...found.map(r => `${'  '.repeat(r.depth - 1)}${r.id} ${r.type} ${oneLine(r.name)}${size(r)}, ${r.nodes} inside`),
+      ...found.map(r => `${'  '.repeat(r.depth - 1)}${r.id} ${r.type} ${oneLine(r.name)}${size(r)}, ${r.nodes} inside${'text' in r ? `, text ${quote(oneLine(r.text))}` : ''}`),
     ].join('\n');
   },
 };

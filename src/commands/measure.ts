@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { loadConfig } from '../config.ts';
+import { findConfig } from '../config.ts';
 import { readNode } from '../engine.ts';
 import { formatText, isShown } from '../format.ts';
 import { bytes, isOver, MAX_BYTES } from '../limit.ts';
@@ -12,10 +12,12 @@ import { oneLine, pathArgument } from '../text.ts';
 import { target } from '../target.ts';
 
 async function loadProfile(platform: string, explicit?: string): Promise<Profile> {
-  const { path, config } = await loadConfig(explicit);
-  const { profiles } = config;
+  const loaded = await findConfig(explicit);
+  if (!loaded) throw new Error('no underpeel.json in this folder or above, so no "profiles": leave out platform');
+  const { path, config: { profiles } } = loaded;
   if (!profiles || !Object.keys(profiles).length) {
-    throw new Error(`${path}: no "profiles". Add one like "profiles": {"android": {"Button": {"top": 4}}}`);
+    throw new Error(`${path}: no "profiles". Add one only with the real insets of the components, else leave out platform. `
+      + 'Example: "profiles": {"android": {"Button": {"top": 4}}}');
   }
   if (!Object.hasOwn(profiles, platform)) {
     const available = Object.keys(profiles).map(oneLine).join(', ');
