@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createRequire } from 'node:module';
 import { COMMON_USAGE, UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
 import { compareCommand } from './commands/compare.ts';
@@ -12,6 +13,7 @@ import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { screensCommand } from './commands/screens.ts';
 import { treeCommand } from './commands/tree.ts';
+import { updateCommand } from './commands/update.ts';
 import { clip } from './limit.ts';
 import { respond } from './reply.ts';
 
@@ -28,6 +30,7 @@ const COMMANDS: Record<string, Command> = {
   mcp: mcpCommand,
   init: initCommand,
   doctor: doctorCommand,
+  update: updateCommand,
 };
 
 const usage = (): string => [
@@ -36,7 +39,7 @@ const usage = (): string => [
   ...Object.values(COMMANDS).flatMap(c => c.usage.map(line => `  underpeel ${line}`)),
   '',
   `  ${COMMON_USAGE}`,
-  '  underpeel <command> --help shows one command',
+  '  underpeel <command> --help shows one command, and underpeel --version the version',
   '  <node> is a node id (12:34) or a Figma link with node-id',
   '  <link> alone replaces <file.fig> <node>, with "files" in underpeel.json',
 ].join('\n');
@@ -46,6 +49,7 @@ const isUsageError = (e: unknown): boolean =>
 
 async function main([name, ...args]: string[]): Promise<void> {
   if (name === '--help' || name === '-h') return console.log(usage());
+  if (name === '--version') return console.log((createRequire(import.meta.url)('../package.json') as { version: string }).version);
   const command = name && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command) throw new UsageError(name ? `unknown command: ${name}` : 'a command is needed');
   // A command that serves a protocol returns no text.
