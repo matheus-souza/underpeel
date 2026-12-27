@@ -213,7 +213,7 @@ test('an engine that ends for lack of memory says how much it could use and what
   }
   await assert.rejects(failing('echo "memory allocation of 8 bytes failed" >&2\nkill -ABRT $$'), ran);
   await assert.rejects(failing('kill -KILL $$'), {
-    message: `the system stopped the engine, probably for lack of memory (it could use 700 MB).\n${ADVICE}`,
+    message: `the system stopped the engine, probably for lack of memory (it could use 700 MB).\nAsk for a smaller node, or close other programs`,
   });
   await assert.rejects(failing('echo "figlens: no such node" >&2\nexit 134'), { message: 'figlens: no such node' });
 });

@@ -98,7 +98,11 @@ test('an engine that crashes says the signal or the fault, and that the command 
 });
 
 test('memory, time, size and start errors have their own action', () => {
-  says(run({ signal: 'SIGKILL', limit: 700 }), 'memory', /system stopped the engine.*700 MB/, /UNDERPEEL_MEMORY/);
+  for (const asked of [true, false]) {
+    const killed = run({ signal: 'SIGKILL', limit: 700, asked });
+    says(killed, 'killed', /system stopped the engine.*700 MB/, /smaller node, or close other programs$/);
+    assert.doesNotMatch(killed.message, /UNDERPEEL_MEMORY/);
+  }
   says(run({ said: 'out of memory', command: 'export', limit: 700 }), 'memory', /smaller --scale/);
   says(run({ said: 'a.fig: out of memory', command: 'search', narrow: false, limit: 700 }), 'memory', /find --node/);
   says(run({ late: 2 }), 'time', /did not answer in 2 s on the whole file/, /UNDERPEEL_ENGINE_TIMEOUT/);
@@ -132,7 +136,7 @@ test('the action for memory is one that changes something', () => {
 
 test('the kinds of a failed cut', () => {
   assert.equal(cutKind("ENOENT: no such file or directory, mkdtemp '/x/y'", undefined), 'disk');
-  assert.equal(cutKind('', 'SIGKILL'), 'memory');
+  assert.equal(cutKind('', 'SIGKILL'), 'killed');
   assert.equal(cutKind('FATAL ERROR: JavaScript heap out of memory', 'SIGABRT'), 'memory');
   assert.equal(cutKind('underpeel: ENOSPC: no space left on device', undefined), 'disk');
   assert.equal(cutKind('other', undefined), 'other');
@@ -147,6 +151,7 @@ test('when the cut and the whole file fail, both are said, with the action for t
     both(items, { phase: 'making', error: notMade(kind, limit, 5) }, { ...room, limit });
   says(made('memory', 400), 'items', /16777216 items/, /could not make it in 400 MB/, /UNDERPEEL_MEMORY above 400 \(MB\), such as 1200/);
   says(made('memory', 1000), 'items', /such as 2000/);
+  says(made('killed', 400), 'items', /the system stopped it/, /\nClose other programs, and run/);
   says(made('time'), 'items', /not ready in 5 s/, /UNDERPEEL_ENGINE_TIMEOUT/);
   says(made('disk'), 'items', /temporary folder/, /TMPDIR/);
   says(made('format'), 'items', /cannot cut this file/, /copy of the \.fig with only this page/);

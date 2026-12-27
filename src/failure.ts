@@ -11,9 +11,9 @@ export type Phase = 'download' | 'making' | 'cut' | 'whole';
 
 /**
  * `node` and `file` are about what the person asked. The others are about room, time or a program that failed, so the
- * cut can be the cause.
+ * cut can be the cause. `memory` is the limit of the program, and `killed` the memory of the computer, which ended.
  */
-export type Kind = 'node' | 'file' | 'memory' | 'items' | 'time' | 'disk' | 'format' | 'crash' | 'other';
+export type Kind = 'node' | 'file' | 'memory' | 'killed' | 'items' | 'time' | 'disk' | 'format' | 'crash' | 'other';
 
 export class EngineError extends Error {
   readonly kind: Kind;
@@ -133,15 +133,18 @@ function known(happened: Happened): EngineError | undefined {
 
 function noMemory({ limit, asked, signal, command, narrow }: Happened): EngineError {
   // A SIGKILL that underpeel did not send is the system, which kills when the memory ends.
-  const what = signal === 'SIGKILL' ? 'the system stopped the engine, probably for lack of memory' : 'the engine ran out of memory';
-  const more = limit === undefined ? 'close other programs'
+  const killed = signal === 'SIGKILL';
+  const what = killed ? 'the system stopped the engine, probably for lack of memory' : 'the engine ran out of memory';
+  // A higher limit does not help a computer with no memory left.
+  const only = killed || asked || limit === undefined;
+  const more = killed || limit === undefined ? 'close other programs'
     : asked ? `set UNDERPEEL_MEMORY above ${limit} (MB)` : 'close other programs, or set UNDERPEEL_MEMORY (MB)';
   // The pixels of an image take the memory, and a cut does not make them fewer.
   const less = command === 'export' ? 'Use a smaller --scale or a smaller node' : narrow ? 'Ask for a smaller node' : `U${PAGE_COPY.slice(1)}`;
-  const action = `${less}, ${asked || limit === undefined ? 'or ' : ''}${more}`;
+  const action = `${less}, ${only ? 'or ' : ''}${more}`;
   // A search reads the whole file, and has a narrow form.
   const inside = command === 'search' && !narrow ? '.\nA search inside one screen needs much less memory: give its link or id (find --node).' : '';
-  return new EngineError('memory', `${what}${limit === undefined ? '' : ` (it could use ${limit} MB)`}.\n${action}${inside}`);
+  return new EngineError(killed ? 'killed' : 'memory', `${what}${limit === undefined ? '' : ` (it could use ${limit} MB)`}.\n${action}${inside}`);
 }
 
 /** The error of a program that underpeel ran. */
@@ -189,6 +192,7 @@ export interface CutFailure { phase: 'making' | 'cut'; error: EngineError }
 /** The cut could not be made, for a reason that its process or the file system gave. */
 export function notMade(kind: Kind, limit: number | undefined, seconds?: number): EngineError {
   if (kind === 'memory') return new EngineError(kind, `underpeel could not make it in ${limit} MB of memory`);
+  if (kind === 'killed') return new EngineError(kind, 'the system stopped it, probably for lack of memory');
   if (kind === 'time') return new EngineError(kind, `it was not ready in ${seconds} s`);
   if (kind === 'disk') return new EngineError(kind, 'underpeel could not write it in the temporary folder');
   return new EngineError(kind, 'underpeel cannot cut this file');
@@ -196,7 +200,8 @@ export function notMade(kind: Kind, limit: number | undefined, seconds?: number)
 
 /** The kind of a failure of the process of the cut. */
 export function cutKind(said: string, signal: string | undefined): Kind {
-  if (signal === 'SIGKILL' || NO_MEMORY.test(said)) return 'memory';
+  if (signal === 'SIGKILL') return 'killed';
+  if (NO_MEMORY.test(said)) return 'memory';
   return /ENOENT|ENOSPC|EDQUOT|EACCES|EPERM|EROFS/.test(said) ? 'disk' : 'other';
 }
 
@@ -210,19 +215,20 @@ export interface Room { limit: number | undefined; asked: boolean; total: number
 
 function cutAction({ phase, error: { kind, message } }: CutFailure, { limit, asked, total }: Room): string {
   // The engine ran out of memory on the cut: its own error has what helps.
-  if (kind === 'memory' && phase === 'cut') return message.split('\n').slice(1).join(' ');
+  if ((kind === 'memory' || kind === 'killed') && phase === 'cut') return message.split('\n').slice(1).join(' ');
   if (kind === 'memory' && limit !== undefined) {
     const enough = Math.max(SURE_MB, limit * 2);
     return `Set UNDERPEEL_MEMORY above ${limit} (MB)${enough <= total ? `, such as ${enough}` : ''}`
       + `${asked ? '' : ', or close other programs'}: the cut needs more.`;
   }
+  if (kind === 'killed') return 'Close other programs, and run the command again.';
   if (kind === 'time') return 'Set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds.';
   if (kind === 'disk') return 'Free space in the temporary folder, or set TMPDIR to another one.';
   const copy = `${PAGE_COPY}.`;
   return copy[0]!.toUpperCase() + copy.slice(1);
 }
 
-const NO_ROOM: Kind[] = ['memory', 'items', 'time'];
+const NO_ROOM: Kind[] = ['memory', 'killed', 'items', 'time'];
 
 /**
  * Both reads failed. An answer about the node or the file stands alone, as one that the two reads gave. When the whole
