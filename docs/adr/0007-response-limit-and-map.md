@@ -1,4 +1,4 @@
-# Toda resposta cabe em 16.000 bytes
+# Every response fits in 16,000 bytes
 
 Cada agente limita o que uma ferramenta devolve. Acima do limite, ele corta o texto ou o desvia para um arquivo, e o agente decide com uma parte dele. A medida de uma página grande passa de 90.000 bytes.
 
