@@ -180,7 +180,7 @@ test('the summary says when the local copy was saved, and the next commands quot
   utimesSync(file, new Date('2025-03-04T12:00:00Z'), new Date('2025-03-04T12:00:00Z'));
   const output = await respond(screensCommand, [file, '2:1']);
   assert.match(output, /, 0 hidden, file date 2025-03-04\n/);
-  assert.ok(output.includes(`next: underpeel props "${file}" `), output);
+  assert.ok(output.includes(`next: underpeel props '${file}' `), output);
   const data = JSON.parse(await respond(screensCommand, [file, '2:1', '--json'])) as { copy: unknown };
   assert.deepEqual(data.copy, { date: '2025-03-04', source: 'file date' });
 });

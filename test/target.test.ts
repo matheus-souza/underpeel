@@ -68,7 +68,7 @@ test('what is not a link to a Figma file is an error', () => {
   for (const text of ['https://example.com/design/k?node-id=1-2', 'https://help.figma.com/design/k?node-id=1-2', 'https://figma.com.evil.org/design/k', 'http://']) {
     assert.throws(() => parseLink(text), /^Error: not a Figma link: /, text);
   }
-  for (const text of ['https://figma.com/community/file/12?node-id=1-2', 'https://figma.com/design', 'https://figma.com/design/%20?node-id=1-2']) {
+  for (const text of ['https://figma.com/community/file', 'https://figma.com/design', 'https://figma.com/design/%20']) {
     assert.throws(() => parseLink(text), /not a link to a Figma file, as figma\.com\/design\/<key>/, text);
   }
   assert.throws(() => parseLink('figma.com/design/k?node-id=--out'), /the node-id of the link is not a node id/);
@@ -154,6 +154,79 @@ test('--config gives the files too', async () => {
 
 test('a suggested command quotes a path that a shell would split', () => {
   assert.equal(pathArgument('designs/app.fig'), 'designs/app.fig');
-  assert.equal(pathArgument(APP), `"${APP}"`);
-  assert.equal(pathArgument('a (b) $x.fig'), '"a (b) \\$x.fig"');
+  assert.equal(pathArgument(APP), `'${APP}'`);
+  assert.equal(pathArgument('a (b) $x.fig'), "'a (b) $x.fig'");
+  assert.equal(pathArgument("Ana's  `app`.fig"), "'Ana'\\''s  `app`.fig'");
+  for (const path of ['~x.fig', '=x.fig', 'a^b.fig']) assert.equal(pathArgument(path), `'${path}'`);
+});
+
+const NOT_A_NODE = /^not a node: give an id as 12:34, or a link as https:\/\/www\.figma\.com\/design\/<key>\/\.\.\.\?node-id=1-2: /;
+const BAD = ['figma://design/Zz9/n?node-id=175-4454', 'https:/www.figma.com/design/Zz9/n?node-id=175-4454',
+  '//www.figma.com/design/Zz9/n?node-id=175-4454', '@https://www.figma.com/design/Zz9/n?node-id=175-4454', 'design/Zz9?node-id=1-2', 'Footer'];
+
+test('a node is an id or a link that underpeel reads: nothing else reaches the engine', async () => {
+  for (const text of BAD) {
+    for (const command of [measureCommand, propsCommand, auditCommand, treeCommand]) assert.match(await run(command, APP, text), NOT_A_NODE, text);
+    assert.match(await run(renderCommand, APP, text, 'o.png'), NOT_A_NODE, text);
+  }
+});
+
+test('a broken link never becomes a label and an id', async () => {
+  for (const text of [...BAD.slice(0, 5), 'figma://design/Zz9/n?node-id=1-2&t=3-4']) {
+    assert.match(await run(screensCommand, APP, text), /^a node is an id or a Figma link, with an optional label/, text);
+    assert.match(await run(screensCommand, APP, `A=${text}`), /^a node is an id or a Figma link/, text);
+  }
+});
+
+test('a command without labels says that it takes none', async () => {
+  for (const text of [`Footer=${link('Zz9')}`, 'Footer=1:2']) {
+    assert.match(await run(measureCommand, APP, text), /^this command takes no label: give the node alone: Footer=/, text);
+  }
+});
+
+test('the other forms of a Figma link give the key too', () => {
+  const cases: [string, string | undefined][] = [
+    ['https://www.figma.com/slides/Key1/Name?node-id=1-2', 'Key1'],
+    ['https://www.figma.com/make/Key1/Name?node-id=1-2', 'Key1'],
+    ['https://www.figma.com/community/file/1234/Name?node-id=1-2', '1234'],
+    ['https://embed.figma.com/design/Key1/Name?node-id=1-2&embed-host=x', 'Key1'],
+    [`https://embed.figma.com/?embed-host=x&url=${encodeURIComponent(link())}`, 'Key1'],
+    [`https://www.figma.com/embed?embed_host=x&url=${encodeURIComponent(link())}`, 'Key1'],
+    ['https://www.figma.com/deck/Key1/Name?node-id=1-2', undefined],
+    ['https://embed.figma.com/?url=https%3A%2F%2Fexample.com&node-id=1-2', undefined],
+  ];
+  for (const [text, key] of cases) assert.deepEqual(parseLink(text), { ...(key ? { key } : {}), branch: false, node: '1:2' }, text);
+});
+
+test('an unknown form with a .fig works as before without files, and is an error with files', async () => {
+  const unknown = 'https://www.figma.com/deck/Key1/Name?node-id=1-2';
+  await assert.rejects(target([APP, unknown]), /underpeel\.json has "files", and this link does not say which Figma file it is: copy the link as figma\.com\/design\/<key>\/\.\.\.: https:/);
+  await assert.rejects(target([APP, link(), unknown], { nodes: 'all', labels: true }), /does not say which Figma file/);
+  for (const config of [{ scale: [4] }, null]) {
+    write(config);
+    assert.deepEqual(await target([APP, unknown]), { file: APP, asked: [{ node: '1:2' }], rest: [], linked: false });
+    await assert.rejects(target([unknown]), /^Error: not a link to a Figma file, as figma\.com\/design\/<key>\/\.\.\.: https:/);
+  }
+  write(FILES);
+});
+
+test('--config without files still uses the files of the nearest underpeel.json', async () => {
+  writeFileSync(join(root, 'scale.json'), '{"scale": [4]}');
+  assert.equal(await run(auditCommand, link(), '--config', 'scale.json'), `engine: nodes ${APP} 1:2`);
+  assert.match(await run(auditCommand, 'other.fig', link(), '--config', 'scale.json'), /for this link, not other\.fig/);
+});
+
+test('a folder in place of the .fig says so', async () => {
+  write({ files: { Key1: 'designs' } });
+  await assert.rejects(target([link()]), /has .*designs for this link, and it is a folder: give the path of the \.fig in "files"$/);
+  write(FILES);
+  await assert.rejects(target(['designs', '1:2']), /^Error: designs is a folder: give the \.fig$/);
+});
+
+test('a path in an error message stays on one line', async () => {
+  write({ files: { Key1: 'a\nb.fig' } });
+  for (const args of [[link()], ['other.fig', link()], ['other\n.fig', link('Zz9'), link()]]) {
+    await assert.rejects(target(args, { nodes: 'all' }), (e: Error) => !e.message.includes('\n'), args.join(' '));
+  }
+  write(FILES);
 });

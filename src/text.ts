@@ -3,8 +3,9 @@ export const oneLine = (text: string): string => text.replace(/[\s\p{Cc}]+/gu, '
 
 /** A path as it goes in a command that a person or an agent runs. */
 export const pathArgument = (path: string): string => {
-  const line = oneLine(path);
-  return /^[^\s"'$`\\()&;|<>*?#![\]{}]+$/.test(line) ? line : `"${line.replace(/["\\$`]/g, '\\$&')}"`;
+  const line = path.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ');
+  // `~` and `=` expand only at the start of a word.
+  return /^(?![~=])[^\s"'$`\\()&;|<>*?#![\]{}^]+$/.test(line) ? line : `'${line.replaceAll("'", `'\\''`)}'`;
 };
 
 /** A name between quotes, as it goes in underpeel.json. Characters that break a line are escaped. */

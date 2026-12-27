@@ -48,7 +48,8 @@ export async function savedOn(path: string): Promise<Saved | undefined> {
       const meta = JSON.parse(await entry(file, 'meta.json') ?? '{}') as { exported_at?: unknown };
       // The text comes from the file: only the date passes.
       const date = /^\d{4}-\d{2}-\d{2}(?=T|$)/.exec(String(meta.exported_at))?.[0];
-      if (date) return { date, source: 'meta.json' };
+      // `2026-02-30` parses too, as another day.
+      if (date && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date)) return { date, source: 'meta.json' };
     } finally {
       await file.close();
     }

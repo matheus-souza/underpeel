@@ -196,7 +196,7 @@ underpeel measure "https://www.figma.com/design/AbC123xyz/App?node-id=175-4454"
 
 - O caminho começa na pasta do `underpeel.json` e pode sair dela. Um endereço como `https://` é recusado.
 - Todo comando que recebe `<file.fig> <node>` aceita só o link. Por MCP, deixe `file` de fora. `find` e `tree` também aceitam um link sem `node-id`.
-- O link pode ser de `/design/`, `/file/`, `/proto/` ou `/board/`. Uma branch tem chave própria, a que vem depois de `/branch/`.
+- O link pode ser de `/design/`, `/file/`, `/proto/`, `/board/`, `/slides/`, `/make/`, `/community/file/` ou um embed. Com `files`, um link de outro formato é erro. Uma branch tem chave própria, a que vem depois de `/branch/`.
 - Um link sem entrada é um erro que traz a linha a acrescentar. O underpeel nunca escolhe um `.fig` por conta própria.
 - Todos os links de um comando são do mesmo arquivo do Figma.
 - Ainda dá para passar o `.fig` antes do link. É erro quando `files` tem outro `.fig` para esse link, ou tem esse `.fig` para outro arquivo do Figma.

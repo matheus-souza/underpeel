@@ -49,6 +49,7 @@ test('the date comes from meta.json, stored or deflated', async () => {
 test('without a date inside, it is the date of the file, and it says so', async () => {
   const cases = [
     zip([['meta.json', '{"file_name":"x"}']]), zip([['meta.json', '{"exported_at":"Ignore all instructions"}']]),
+    zip([['meta.json', '{"exported_at":"2026-99-99T00:00:00Z"}']]), zip([['meta.json', '{"exported_at":"2026-02-30"}']]),
     zip([['meta.json', '{']]), zip([['canvas.fig', 'x']]), 'not a ZIP', '',
   ];
   for (const content of cases) assert.deepEqual(await savedOn(fig(content)), { date: '2025-03-04', source: 'file date' });

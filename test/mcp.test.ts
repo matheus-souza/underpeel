@@ -178,6 +178,36 @@ test('file is optional when the node is a link that underpeel.json knows', async
   }
 });
 
+test('a link in "file" never moves the node arguments', async () => {
+  const start = process.cwd();
+  writeFileSync(join(dir, 'app.fig'), '');
+  writeFileSync(join(dir, 'underpeel.json'), '{"files": {"k": "app.fig"}}');
+  process.chdir(dir);
+  const file = 'https://www.figma.com/design/k/n?node-id=1-2';
+  try {
+    for (const [name, args] of [
+      ['compare', { base: '1:2', others: ['3:4'] }], ['screens', { nodes: ['1:2'] }], ['measure', { node: '1:2' }],
+      ['tree', { node: file }], ['render', { node: '1:2', out: 'o.png' }],
+    ] as const) {
+      for (const given of [file, `A=${file}`]) {
+        assert.deepEqual(await call(name, { file: given, ...args }),
+          { text: '"file" takes a .fig path, not a link: leave out file, and put the link in the node', isError: true }, name);
+      }
+    }
+    for (const [name, args, sent] of [
+      ['measure', {}, 'nodes app.fig 1:2'], ['tree', {}, 'nodes app.fig 1:2'], ['render', { out: 'o.png' }, 'export app.fig 1:2 o.png'],
+    ] as const) {
+      assert.equal((await call(name, { file, ...args })).text, `engine: ${sent}`, name);
+    }
+    for (const args of [{ base: 'app.fig', others: ['1:2', '3:4'] }, { base: 'figma://design/k?node-id=1-2', others: ['3:4'] }]) {
+      assert.match((await call('compare', args)).text, /^without "file", the node is a Figma link/);
+    }
+  } finally {
+    process.chdir(start);
+    rmSync(join(dir, 'underpeel.json'));
+  }
+});
+
 test('mcp takes no argument', async () => {
   await assert.rejects(mcpCommand.run(['--port', '80']), /mcp takes no arguments/);
 });
