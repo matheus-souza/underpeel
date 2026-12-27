@@ -105,6 +105,10 @@ test('a given file and a link: another entry is an error, the same file or no en
     /underpeel\.json has .*designs\/My App\.fig for this link, not other\.fig: leave out the file, or fix "files"$/);
   for (const file of [APP, join(root, APP), 'linked/My App.fig']) assert.equal((await target([file, link()])).file, file);
   assert.equal((await target(['any.fig', link('Zz9')])).file, 'any.fig');
+  // The file is the copy of another Figma file.
+  for (const file of [APP, 'linked/My App.fig']) {
+    await assert.rejects(target([file, link('Zz9')]), /has .*My App\.fig for "Key1", and the link is of "Zz9": give the \.fig of the link, or add "Zz9" to "files"$/);
+  }
   assert.deepEqual(await target(['any.fig', '1:2']), { file: 'any.fig', asked: [{ node: '1:2' }], rest: [], linked: false });
 });
 

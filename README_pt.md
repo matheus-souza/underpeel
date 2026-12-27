@@ -199,7 +199,7 @@ underpeel measure "https://www.figma.com/design/AbC123xyz/App?node-id=175-4454"
 - O link pode ser de `/design/`, `/file/`, `/proto/` ou `/board/`. Uma branch tem chave própria, a que vem depois de `/branch/`.
 - Um link sem entrada é um erro que traz a linha a acrescentar. O underpeel nunca escolhe um `.fig` por conta própria.
 - Todos os links de um comando são do mesmo arquivo do Figma.
-- Ainda dá para passar o `.fig` antes do link. É erro quando `files` tem outro `.fig` para esse link.
+- Ainda dá para passar o `.fig` antes do link. É erro quando `files` tem outro `.fig` para esse link, ou tem esse `.fig` para outro arquivo do Figma.
 - O link mostra a versão da nuvem, e a cópia pode estar velha. A primeira linha do `screens` diz quando a cópia foi salva, `copy saved 2026-02-16`. Um `.fig` sem essa data dá a data do arquivo, `file date 2026-02-16`.
 
 ## Telas de uma section

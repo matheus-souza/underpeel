@@ -103,7 +103,16 @@ async function mapped(link: Link, given: string | undefined, explicit?: string):
     const near = relative(process.cwd(), path);
     return near.startsWith('-') ? `./${near}` : near;
   }
-  if (given !== undefined) return given;
+  if (given !== undefined) {
+    // The .fig is known as the copy of another Figma file: an answer from it would be about the wrong design.
+    for (const [key, path] of Object.entries(files ?? {})) {
+      const known = resolve(dirname(loaded!.path), path);
+      if (resolve(given) !== known && !await sameFile(given, known)) continue;
+      throw new Error(`${loaded!.path} has ${given} for "${key}", and the link is of ${link.branch ? 'the branch ' : ''}"${link.key}": `
+        + `give the .fig of the link, or add "${link.key}" to "files"`);
+    }
+    return given;
+  }
   const what = `no .fig for this Figma ${link.branch ? 'branch' : 'file'}: give the .fig too, or`;
   const entry = `"${link.key}": "path/to/copy.fig"`;
   if (!loaded) throw new Error(`${what} create underpeel.json with {"files": {${entry}}}`);
