@@ -4,6 +4,7 @@
 # Options, as environment variables:
 #   UNDERPEEL_VERSION   version to install, such as 0.1.0 (default: the latest release)
 #   UNDERPEEL_BASE_URL  another address for the releases
+# `underpeel update` runs the copy of this file in its package, with UNDERPEEL_UPDATE as `yes` or `check`.
 # All of the work is in functions, and the last line starts it: a cut download runs nothing.
 set -eu
 
@@ -176,6 +177,16 @@ If npm created it: npm uninstall -g underpeel" ;;
     [ -n "$version" ] || fail "the release has no checksum for $os-$arch. Nothing was installed."
     check_version
   fi
+  if [ -n "${UNDERPEEL_UPDATE:-}" ]; then
+    if [ "$version" = "$previous" ]; then
+      echo "underpeel: $version is installed already"
+      return
+    fi
+    if [ "$UNDERPEEL_UPDATE" = check ]; then
+      echo "underpeel: $version is available, and ${previous:-no version} is installed. Run: underpeel update"
+      return
+    fi
+  fi
   archive=underpeel-$version-$os-$arch.tar.gz
   expected=$(awk -v name="$archive" '$2 == name || $2 == "*" name { print $1; exit }' "$work/checksums.txt")
   [ -n "$expected" ] || fail "checksums.txt has no checksum for $archive. Nothing was installed."
@@ -244,7 +255,7 @@ If npm created it: npm uninstall -g underpeel" ;;
       echo "  $line"
       ;;
   esac
-  echo "Next: $command init -g"
+  [ -n "${UNDERPEEL_UPDATE:-}" ] || echo "Next: $command init -g"
 }
 
 main "$@"

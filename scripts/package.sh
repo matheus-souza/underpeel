@@ -77,7 +77,8 @@ fi
 
 rm -rf dist
 npm run --silent build
-cp -R dist skills package.json "$stage/app/"
+# `underpeel update` runs this installer.
+cp -R dist skills package.json install.sh "$stage/app/"
 # The production dependencies, as npm installed them here.
 npm ls --omit=dev --all --parseable | tail -n +2 >"$work/dependencies"
 while IFS= read -r folder; do
