@@ -39,7 +39,8 @@ function fromInstaller(root: string, home: string): Installation {
     if (code !== 0) throw new Error('the installer stopped: see its message above. The installed version is the same as before');
   };
   return {
-    version: async () => basename(dirname(dirname(await realpath(link)))),
+    // Without the link, the installer creates it again.
+    version: async () => realpath(link).then(path => basename(dirname(dirname(path))), () => 'no version'),
     check: () => installer('check'),
     update: () => installer('yes'),
     command: [link],
@@ -57,7 +58,10 @@ function fromNpm(root: string): Installation {
       console.log(latest === now ? `underpeel: ${now} is installed already` : `underpeel: ${latest} is available, and ${now} is installed. Run: underpeel update`);
     },
     async update() {
-      const { code } = await run('npm', ['install', '--global', `underpeel@${process.env['UNDERPEEL_VERSION']?.replace(/^v/, '') || 'latest'}`], true);
+      const wanted = process.env['UNDERPEEL_VERSION']?.replace(/^v/, '') || 'latest';
+      // npm also takes the name of another package there.
+      if (wanted !== 'latest' && !/^\d[0-9A-Za-z.+-]*$/.test(wanted)) throw new Error(`UNDERPEEL_VERSION is not a version: ${wanted}`);
+      const { code } = await run('npm', ['install', '--global', `underpeel@${wanted}`], true);
       if (code !== 0) throw new Error('npm stopped: see its message above');
     },
     command: [process.execPath, join(root, 'dist', 'cli.js')],

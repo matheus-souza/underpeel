@@ -164,6 +164,7 @@ step 'update: the version of the release, and the skill of an agent that has it'
 updated() { # [argument or VAR=value]...
   env -i HOME="$home" PATH=/usr/bin:/bin UNDERPEEL_BASE_URL="$url" "$@" >"$work/output" 2>&1
 }
+latest 9.9.8
 updated "$command" update || bad 'update failed with the same version'
 says 'underpeel: 9.9.8 is installed already'
 if grep -qF downloading "$work/output"; then bad 'it downloaded the version that is installed'; fi

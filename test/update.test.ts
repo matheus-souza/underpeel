@@ -54,6 +54,12 @@ test('--check, the same version, and a home without a skill change nothing', asy
   assert.equal(same.said(), 'mode check\nmode yes\n');
 });
 
+test('without the link of the command, the installer creates it again', async () => {
+  const lost = packaged('lost', SWITCH);
+  rmSync(join(lost.home, '.local/bin/underpeel'));
+  assert.match(await update(lost), /^underpeel: no version -> 2\.0\.0/);
+});
+
 test('a failed installer and a failed init are said', async () => {
   const stopped = packaged('stopped', 'exit 1');
   skill(stopped.home, '.claude');
@@ -93,6 +99,9 @@ test('a global installation of npm is updated by npm', async t => {
   assert.equal(one.printed[1], 'underpeel: 1.1.0 is installed already');
   process.env['UNDERPEEL_VERSION'] = 'v1.0.0';
   await update(one);
+  assert.equal(one.asked(), 'underpeel@1.0.0');
+  process.env['UNDERPEEL_VERSION'] = 'npm:other';
+  await assert.rejects(update(one), /UNDERPEEL_VERSION is not a version: npm:other/);
   assert.equal(one.asked(), 'underpeel@1.0.0');
 });
 
