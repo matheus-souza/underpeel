@@ -1,27 +1,27 @@
-# Glossário
+# Glossary
 
-- **Motor**: programa que lê o `.fig`, resolve instâncias e devolve nós. Hoje é o figlens. No código: `engine`. _Evitar_: parser, backend.
-- **Nó**: camada do Figma com id, nome e caixa. No código: `node`. _Evitar_: elemento, layer.
-- **Contêiner**: nó que tem filhos, com ou sem Auto Layout. No código: `container`. _Evitar_: wrapper.
-- **Nó pintado**: nó que mostra algo na própria caixa: texto, forma, preenchimento, borda ou efeito. No código: `painted`.
-- **Gap**: distância entre as caixas de dois irmãos. É `declared` quando o design a declara, `auto` quando vem de tamanho ou alinhamento e `derived` quando não há Auto Layout.
-- **Recuo interno**: distância entre a caixa de um nó e o primeiro nó pintado dentro dela, em um lado. No código: `inset`. _Evitar_: margem.
-- **Padding**: parte do recuo interno que o design declara como padding e que cabe na caixa.
-- **Parte de componente**: padding dentro da caixa do componente mais externo de um lado. O que está fora dessa caixa é do quadro. No código: `component`.
-- **Espaço livre**: parte do espaço que vem de tamanho ou alinhamento. É negativo quando o conteúdo passa da caixa. No código: `free`.
-- **Posição**: distância que o design declara entre a borda de um contêiner com Auto Layout e um filho de posição absoluta. Não é padding nem gap. No código: `position`.
-- **Espaço visual**: distância entre dois nós pintados. É a soma do gap com os recuos internos. No código: `visual`. _Evitar_: espaçamento real.
-- **Perfil**: arquivo que diz quanto recuo cada componente do design system já tem no código, por plataforma. No código: `profile`.
-- **Nome repetido**: nome do perfil que vale para dois ou mais componentes diferentes no nó medido. No código: `sameName`.
-- **Cadeia**: componentes entre o irmão medido e o nó pintado mais próximo, em um lado. É o caminho do recuo interno. No código: `Chains`.
-- **Desconto**: recuo que o componente de um lado já tem no código. Vale o primeiro componente com perfil na cadeia, de fora para dentro. Em empate de distância, vale o menor. No código: `discount`.
-- **Aplicar**: valor que se escreve no código. É o espaço visual menos o espaço livre, ou seja, a soma de padding, gap e posição. Sem perfil, sai também a parte de componente. De cada desconto sai só a parte que passa do espaço livre positivo daquele lado. Um desconto que leva o resultado abaixo de zero é um conflito. No código: `apply`, `conflict`.
-- **Entre caixas**: aplicar menos a parte de componente. É o valor recomendado: vale para todo código que reproduz a caixa do componente, pelo padding ou pelo tamanho. Na saída: `between boxes`. O valor para um código sem a caixa é `without them`.
-- **Escala**: lista de valores de espaçamento que a aplicação aceita. No código: `scale`. _Evitar_: tokens.
-- **Variável de gap**: variável numérica do `.fig` que o design limita a gap. O conjunto delas é a escala que o próprio design declara. No código: `variables`.
-- **Soma**: espaço declarado que junta duas ou mais partes, como `16 + 12`. No código: `sums`.
-- **Desvio**: espaço visual que difere de todos os valores da escala em mais de 0,5 px. No código: `deviation`.
-- **Captura**: imagem PNG da tela pronta, que o `review` compara com o nó. No código: `capture`. _Evitar_: screenshot.
-- **Região**: área onde a captura difere do nó. No código: `region`.
-- **Referência**: valor de padding ou gap publicado no código de um design system. A validação compara a medida com ele. No código: `reference`.
-- **Diferença conhecida**: referência que o design não segue, com o valor do design e o motivo provável. No código: `known`.
+- **Engine**: program that reads the `.fig`, resolves instances and returns nodes. Today it is figlens. In code: `engine`. _Avoid_: parser, backend.
+- **Node**: Figma layer with an id, a name and a box. In code: `node`. _Avoid_: element, layer.
+- **Container**: node that has children, with or without Auto Layout. In code: `container`. _Avoid_: wrapper.
+- **Painted node**: node that shows something in its own box: text, shape, fill, border or effect. In code: `painted`.
+- **Gap**: distance between the boxes of two siblings. It is `declared` when the design declares it, `auto` when it comes from size or alignment, and `derived` when there is no Auto Layout.
+- **Inset**: distance from the box of a node to the first painted node inside it, on one side. In code: `inset`. _Avoid_: margin.
+- **Padding**: part of the inset that the design declares as padding and that fits in the box.
+- **Component padding**: padding inside the box of the outermost component on one side. What is outside that box belongs to the frame. In code: `component`.
+- **Free space**: part of the space that comes from size or alignment. It is negative when the content passes the box. In code: `free`.
+- **Position**: distance that the design declares between the edge of a container with Auto Layout and a child placed by position. It is neither padding nor gap. In code: `position`.
+- **Visual spacing**: distance between two painted nodes. It is the sum of the gap and the insets. In code: `visual`. _Avoid_: real spacing.
+- **Profile**: file that says how much inset each component of the design system already has in code, by platform. In code: `profile`.
+- **Same name**: name in the profile that matches two or more different components in the measured node. In code: `sameName`.
+- **Chain**: components between the measured sibling and the closest painted node, on one side. It is the path of the inset. In code: `Chains`.
+- **Discount**: inset that the component of one side already has in code. The first component with a profile in the chain counts, from outside to inside. When distances tie, the smallest one counts. In code: `discount`.
+- **Apply**: value to write in code. It is the visual spacing minus the free space, that is, the sum of padding, gap and position. Without a profile, the component padding also leaves. Of each discount, only the part above the positive free space of that side leaves. A discount that takes the result below zero is a conflict. In code: `apply`, `conflict`.
+- **Between boxes**: what `apply` is without a profile. It is the recommended value: it holds for all code that reproduces the box of the component, by its padding or its size. In the output: `between boxes`. The value for code without the box is `without them`.
+- **Scale**: list of the spacing values that the application accepts. In code: `scale`. _Avoid_: tokens.
+- **Gap variable**: numeric variable of the `.fig` that the design limits to gap. Together, they are the scale that the design itself declares. In code: `variables`.
+- **Sum**: declared space that joins two or more parts, such as `16 + 12`. In code: `sums`.
+- **Deviation**: visual spacing that differs from every value of the scale by more than 0.5 px. In code: `deviation`.
+- **Capture**: PNG image of the finished screen, which `review` compares with the node. In code: `capture`. _Avoid_: screenshot.
+- **Region**: area where the capture differs from the node. In code: `region`.
+- **Reference**: padding or gap value published in the code of a design system. The validation compares the measure with it. In code: `reference`.
+- **Known difference**: reference that the design does not follow, with the value of the design and the probable reason. In code: `known`.
