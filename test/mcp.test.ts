@@ -76,6 +76,8 @@ test('review gets each argument, and its description says what it misses', async
   assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, diff: 'gs://bucket/d.png' })).text, /only local files/);
   const review = (await client.listTools()).tools.find(t => t.name === 'review')!;
   assert.match(review.description ?? '', /1 px shifts, light borders and small color differences/);
+  assert.match(JSON.stringify(review.inputSchema), /experimental/);
+  assert.match((await call('review', { file: 'a.fig', node: '1:2', capture, spacing: true })).text, /^engine: compare-image a\.fig 1:2 /);
 });
 
 test('tree and the options of a long response reach the commands', async () => {

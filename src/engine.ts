@@ -188,10 +188,14 @@ export async function findNodes(file: string, query: string, limit: number, type
 
 export interface RenderedImage { path: string; width: number; height: number; warnings: string[] }
 
-/** Writes the image of one node. The extension of `out` sets the format. */
-export async function renderNode(file: string, node: string, out: string, scale?: number): Promise<RenderedImage> {
+/**
+ * Writes the image of one node. The extension of `out` sets the format. With `layout`, the image covers the box of
+ * the node; without it, everything that the node draws, such as shadows.
+ */
+export async function renderNode(file: string, node: string, out: string, scale?: number, layout?: boolean): Promise<RenderedImage> {
   assertLocal(out);
-  const args = ['export', file, node, out, ...(scale === undefined ? [] : ['--scale', String(scale)])];
+  const args = ['export', file, node, out, ...(scale === undefined ? [] : ['--scale', String(scale)]),
+    ...(layout ? ['--bounds', 'layout'] : [])];
   const { path, width, height, warnings = [] } = JSON.parse(await run(args)) as Partial<RenderedImage>;
   if (!path || !width || !height) throw new Error('the engine returned no image');
   return { path, width, height, warnings };

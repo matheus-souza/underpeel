@@ -328,6 +328,30 @@ underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
 
 The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without interlace.
 
+### Spacing check (experimental)
+
+`--spacing` also tells how many px each space differs from the design, before the regions:
+
+```console
+$ underpeel review design.fig 175:4454 screen.png --spacing --limit 1
+Text Link List [I175:4454;2162:8659]
+  y Text Link List Item → Text Link List Item: 12 in the design, 8 on the screen (-4)
+28 of 32 spacings checked; 4 unknown
+5 regions differ, 0.5% of pixels
+x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], List item [I175:4454;2162:8659;2153:7978;2153:7955]
+4 more regions: use --limit 4
+```
+
+**It is experimental: a line is worth a look, and no line proves nothing.** It misses many changes, and it can give a wrong line.
+
+- Each space tolerates 1 px. `unknown` counts the spaces that underpeel could not measure on the capture. `layers not found` counts the layers that the capture does not show clearly.
+- `estimate` marks a text whose letters do not fit, as with another font. It tolerates 2 px and it can be wrong.
+- On the horizontal axis, a text says where it is only on the side that it is aligned to. A centered text says nothing there.
+- `2 flexible spacings also differ` counts the flexible spaces that a fixed difference hides.
+- `everything is 24 px lower` shows when the first layer moved down too. If the capture has a status bar, cut it with `--crop-top`.
+- A large capture, above 8 million pixels at 2x or more, is checked at a lower density.
+- It reads any PNG of up to 8 bits without interlace. With another format, the regions stay and a warning says so.
+
 ## Limits
 
 - underpeel reads a saved copy. Save a new one when the design changes.
