@@ -59,7 +59,7 @@ const bare = (text: string): string => /^[\p{L}\p{N} _.+/-]*$/u.test(text) ? tex
 
 const shown = (paint: Paint): boolean => paint.visible !== false;
 
-function color({ r, g, b, a }: Color, opacity = 1): string {
+function color({ r = 0, g = 0, b = 0, a = 1 }: Partial<Color>, opacity = 1): string {
   const hex = [r, g, b].map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
   const alpha = num(a * opacity);
   return `#${hex}${alpha < 1 ? `/${alpha}` : ''}`;

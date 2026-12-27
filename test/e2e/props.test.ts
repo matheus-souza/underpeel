@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { promisify } from 'node:util';
 import { propsCommand } from '../../src/commands/props.ts';
-import type { DesignNode } from '../../src/node.ts';
+import type { Color, DesignNode } from '../../src/node.ts';
 import type { NodeProps, Slot } from '../../src/props.ts';
 import { respond } from '../../src/reply.ts';
 
@@ -56,8 +56,8 @@ const entries = (layers: NodeProps[]): NodeProps[] => layers.flatMap(l => [l, ..
 const each = (slot: Slot<string> | undefined): string[] => slot === undefined ? [] : typeof slot === 'string' ? [slot] : slot.each;
 /** As the response writes a content: one space for each run of blanks, and the line breaks kept. */
 const written = (text = ''): string => text.split(/\r\n|[\n\r\u2028\u2029]/).map(l => l.replace(/[\s\p{Cc}]+/gu, ' ').trim()).join('\n');
-const hex = (c: { r: number; g: number; b: number }): string =>
-  `#${[c.r, c.g, c.b].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+const hex = ({ r = 0, g = 0, b = 0 }: Partial<Color>): string =>
+  `#${[r, g, b].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
 const round = (n: number): number => Math.round(n * 100) / 100;
 
 function check(layer: NodeProps, node: DesignNode, closed: boolean): void {

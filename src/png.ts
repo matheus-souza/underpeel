@@ -1,4 +1,7 @@
-/** Cuts rows from a PNG. Reads 8-bit RGB and RGBA without interlace, as screen captures are. */
+/**
+ * Reads PNG without interlace. It cuts rows from 8-bit RGB and RGBA, as screen captures are, and reads the
+ * luminance of every other format of up to 8 bits, as the engine writes its images.
+ */
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 const SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -13,6 +16,24 @@ function unsupported(found: string): Error {
 }
 
 interface Chunks { header: Buffer; /** Chunks before the pixels, which can change how they are read. */ extra: Buffer[]; data: Buffer }
+
+function assertSize(width: number, height: number, failure: string): void {
+  if (!width || !height || width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {
+    throw new Error(`${failure}: the capture has a size of ${width}x${height}, which is not a screen size`);
+  }
+}
+
+/** The rows of the image, each one with its filter byte, checked against the size of the header. */
+function inflate(data: Buffer, length: number): Buffer {
+  let raw: Buffer;
+  try {
+    raw = inflateSync(data, { maxOutputLength: length });
+  } catch {
+    throw damaged('the pixels cannot be read');
+  }
+  if (raw.length !== length) throw damaged('pixels are missing');
+  return raw;
+}
 
 function readChunks(png: Buffer): Chunks {
   if (!png.subarray(0, SIGNATURE.length).equals(SIGNATURE)) throw new Error('the capture is not a PNG');
@@ -71,21 +92,12 @@ export function cropPng(png: Buffer, top: number, bottom: number): Buffer {
   if (depth !== 8) throw unsupported(`${depth}-bit`);
   if (type !== 2 && type !== 6) throw unsupported(type === 3 ? 'palette' : 'grayscale');
   if (interlace !== 0) throw unsupported('interlaced');
-  if (!width || !height || width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {
-    throw new Error(`cannot crop: the capture has a size of ${width}x${height}, which is not a screen size`);
-  }
+  assertSize(width, height, 'cannot crop');
   if (top + bottom >= height) throw new Error(`cannot crop ${top + bottom} px: the capture is only ${height} px high`);
 
   const channels = type === 2 ? 3 : 4;
   const stride = width * channels;
-  const length = (stride + 1) * height;
-  let raw: Buffer;
-  try {
-    raw = inflateSync(data, { maxOutputLength: length });
-  } catch {
-    throw damaged('the pixels cannot be read');
-  }
-  if (raw.length !== length) throw damaged('pixels are missing');
+  const raw = inflate(data, (stride + 1) * height);
 
   const kept = height - top - bottom;
   const out = Buffer.alloc((stride + 1) * kept); // Each row starts with 0: no filter.
@@ -102,4 +114,64 @@ export function cropPng(png: Buffer, top: number, bottom: number): Buffer {
   const cropped = Buffer.from(header);
   cropped.writeUInt32BE(kept, 4);
   return Buffer.concat([SIGNATURE, chunk('IHDR', cropped), ...extra, chunk('IDAT', deflateSync(out, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+/** Bits of each sample that PNG allows for a color type, up to 8. */
+const DEPTHS: Record<number, number[]> = { 0: [1, 2, 4, 8], 2: [8], 3: [1, 2, 4, 8], 4: [8], 6: [8] };
+
+/** The content of a chunk that comes before the pixels. */
+function find(extra: Buffer[], name: string): Buffer | undefined {
+  return extra.find(c => c.toString('latin1', 4, 8) === name)?.subarray(8, -4);
+}
+
+const luminance = (r: number, g: number, b: number): number => (r * 299 + g * 587 + b * 114) / 1000;
+
+/** One luminance byte for each pixel. A transparent pixel shows the white below it. */
+export function readGray(png: Buffer): { width: number; height: number; data: Uint8Array } {
+  const { header, extra, data } = readChunks(png);
+  const [width, height] = [header.readUInt32BE(0), header.readUInt32BE(4)];
+  const [depth, type, interlace] = [header[8]!, header[9]!, header[12]];
+  const channels = CHANNELS[type];
+  if (!channels || !DEPTHS[type]!.includes(depth) || interlace !== 0) {
+    throw new Error('cannot read this PNG: save it as an 8-bit RGB or RGBA PNG without interlace');
+  }
+  assertSize(width, height, 'cannot read');
+  const stride = Math.ceil(width * channels * depth / 8);
+  const raw = inflate(data, (stride + 1) * height);
+  const palette = find(extra, 'PLTE'), clear = find(extra, 'tRNS');
+  if (type === 3 && (!palette || palette.length % 3)) throw damaged('no palette');
+  // The one gray or color that a PNG without alpha shows as transparent, as samples of 16 bits.
+  if (clear && (type === 0 || type === 2) && clear.length < channels * 2) throw damaged('a transparency that is too short');
+  const key = clear && (type === 0 || type === 2) ? Array.from({ length: channels }, (_, i) => clear.readUInt16BE(i * 2)) : undefined;
+  const out = new Uint8Array(width * height);
+  const full = (1 << depth) - 1;
+  let up: Buffer = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const start = y * (stride + 1);
+    const row = raw.subarray(start + 1, start + 1 + stride);
+    unfilter(raw[start]!, row, up, Math.ceil(channels * depth / 8));
+    up = row;
+    for (let x = 0; x < width; x++) {
+      const at = x * channels;
+      const sample = depth === 8 ? row[at]! : (row[(x * depth) >> 3]! >> (8 - depth - (x * depth) % 8)) & full;
+      let gray: number, alpha = 255;
+      if (type === 3) {
+        if (sample * 3 >= palette!.length) throw damaged('a color is out of the palette');
+        gray = luminance(palette![sample * 3]!, palette![sample * 3 + 1]!, palette![sample * 3 + 2]!);
+        alpha = clear?.[sample] ?? 255;
+      } else if (type === 0 || type === 4) {
+        gray = sample * 255 / full;
+        if (type === 4) alpha = row[at + 1]!;
+        else if (key && sample === key[0]) alpha = 0;
+      } else {
+        const green = row[at + 1]!, blue = row[at + 2]!;
+        gray = luminance(sample, green, blue);
+        if (type === 6) alpha = row[at + 3]!;
+        else if (key && sample === key[0] && green === key[1] && blue === key[2]) alpha = 0;
+      }
+      out[y * width + x] = Math.round((gray * alpha + 255 * (255 - alpha)) / 255);
+    }
+  }
+  return { width, height, data: out };
 }

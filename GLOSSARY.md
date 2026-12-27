@@ -22,7 +22,11 @@
 - **Sum**: declared space that joins two or more parts, such as `16 + 12`. In code: `sums`.
 - **Deviation**: visual spacing that differs from every value of the scale by more than 0.5 px. In code: `deviation`.
 - **Capture**: PNG image of the finished screen, which `review` compares with the node. In code: `capture`. _Avoid_: screenshot.
-- **Region**: area where the capture differs from the node. In code: `region`.
+- **Region**: area where the pixels of the capture differ from the node. In code: `region`.
+- **Anchor**: drawing of a painted layer that limits a space. `review` looks for the anchor in the capture. In code: `anchor`.
+- **Offset**: distance between the place of an anchor in the design and its place in the capture. In code: `fit`.
+- **Spacing difference**: visual spacing in the capture minus the one in the design. It is the offset of one side minus the offset of the other side. In code: `change`.
+- **Checked spacing**: spacing with both sides found in the capture by `review`. In code: `checked`.
 - **Reference**: padding or gap value published in the code of a design system. The validation compares the measure with it. In code: `reference`.
 - **Known difference**: reference that the design does not follow, with the value of the design and the probable reason. In code: `known`.
 - **Limit**: the largest response of a command, in bytes. It is below the smallest return limit of the agents. In code: `MAX_BYTES`.

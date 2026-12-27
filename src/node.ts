@@ -7,7 +7,7 @@ export interface Paint {
   visible?: boolean;
   opacity?: number;
   type?: string;
-  color?: Color;
+  color?: Partial<Color>;
   boundVariables?: { color?: Alias };
   /** Image fill: FILL, FIT, TILE or STRETCH. */
   scaleMode?: string;

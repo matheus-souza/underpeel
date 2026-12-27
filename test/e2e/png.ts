@@ -76,3 +76,13 @@ export function resize({ width, data }: Image, above: number, height: number): I
   const all = Buffer.concat([bars(above), data, bars(height - above - data.length / (width * 4))]);
   return { width, height, data: all.subarray(0, width * height * 4) };
 }
+
+/** A copy of the image with one block moved. The place it leaves takes the color of its first pixel. */
+export function move(image: Image, x: number, y: number, width: number, height: number, dx: number, dy: number): Image {
+  const data = Buffer.from(image.data);
+  const at = (column: number, row: number): number => (row * image.width + column) * 4;
+  const background = image.data.subarray(at(x, y), at(x, y) + 4);
+  for (let row = y; row < y + height; row++) data.fill(background, at(x, row), at(x + width, row));
+  for (let row = y; row < y + height; row++) image.data.copy(data, at(x + dx, row + dy), at(x, row), at(x + width, row));
+  return { ...image, data };
+}
