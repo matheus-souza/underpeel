@@ -10,8 +10,10 @@ import { createServer } from '../src/mcp.ts';
 /**
  * The list stays in the context of the agent all the time. Raise this only with a good reason. It went from 2500 to
  * 3000 bytes for the tool `tree` and for the arguments that reach the rest of a long response: `from`, `own`, `part`.
+ * It went to 3400 bytes for the tool `props`: a tool takes about 350 bytes in its name, schema and the shared `file` and
+ * `node` descriptions, and shorter descriptions of the other tools cannot make that room.
  */
-const MAX_LIST_BYTES = 3000;
+const MAX_LIST_BYTES = 3400;
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-mcp-'));
 /** A fake engine that writes its arguments and fails, so that each test can read them in the error. */
@@ -38,7 +40,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 
 test('there is one tool for each command that reads a .fig', async () => {
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'measure', 'audit', 'render', 'review']);
+  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'measure', 'props', 'audit', 'render', 'review']);
 });
 
 test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
@@ -55,6 +57,7 @@ test('each argument reaches the command', async () => {
   assert.match((await call('find', { file: 'a.fig', query: 'Footer', limit: 3 })).text, /^engine: search a\.fig Footer --limit 3$/);
   assert.match((await call('find', { file: 'a.fig', query: 'Menu', type: 'component' })).text, /--type COMPONENT,COMPONENT_SET/);
   assert.equal((await call('measure', { file: 'a.fig', node: '1:2', all: true })).text, 'engine: nodes a.fig 1:2');
+  assert.equal((await call('props', { file: 'a.fig', node: '1:2', expand: true })).text, 'engine: nodes a.fig 1:2');
   assert.match((await call('render', { file: 'a.fig', node: '1:2', out: 'o.png', scale: 2 })).text, /^engine: export a\.fig 1:2 o\.png --scale 2$/);
   const config = join(dir, 'underpeel.json');
   writeFileSync(config, '{"scale": [0, 8]}');
@@ -100,7 +103,7 @@ test('a usage error and a wrong argument come back as errors of the tool', async
   assert.deepEqual(usage, { text: 'the output must end in .png, .jpg, .webp or .svg', isError: true });
   assert.ok((await call('measure', { file: 'a.fig' })).isError);
   assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
-  assert.equal((await client.listTools()).tools.length, 6);
+  assert.equal((await client.listTools()).tools.length, 7);
 });
 
 test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {

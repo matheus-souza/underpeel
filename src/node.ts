@@ -1,6 +1,43 @@
 /** The part of an engine node that underpeel reads. Field names follow the Figma REST API. */
 export interface Box { x: number; y: number; width: number; height: number }
-export interface Paint { visible?: boolean; opacity?: number }
+export interface Color { r: number; g: number; b: number; a: number }
+export interface Alias { id: string }
+/** A fill, a stroke or an effect. */
+export interface Paint {
+  visible?: boolean;
+  opacity?: number;
+  type?: string;
+  color?: Color;
+  boundVariables?: { color?: Alias };
+  /** Image fill: FILL, FIT, TILE or STRETCH. */
+  scaleMode?: string;
+  gradientStops?: { position: number; color: Color }[];
+  gradientHandlePositions?: { x: number; y: number }[];
+  /** Shadow and blur. */
+  offset?: { x: number; y: number };
+  radius?: number;
+  spread?: number;
+}
+export interface TextStyle {
+  fontFamily?: string;
+  fontWeight?: number;
+  fontSize?: number;
+  italic?: boolean;
+  fontStyle?: string;
+  lineHeightPx?: number;
+  lineHeightUnit?: string;
+  letterSpacing?: number;
+  paragraphSpacing?: number;
+  paragraphIndent?: number;
+  textDecoration?: string;
+  textCase?: string;
+  textAlignHorizontal?: string;
+  textAlignVertical?: string;
+  textTruncation?: string;
+  maxLines?: number;
+  hyperlink?: { url?: string; nodeID?: string };
+  fills?: Paint[];
+}
 export interface DesignNode {
   id: string;
   name: string;
@@ -27,5 +64,35 @@ export interface DesignNode {
   strokes?: Paint[];
   strokeWeight?: number;
   effects?: Paint[];
+  individualStrokeWeights?: { top: number; right: number; bottom: number; left: number };
+  strokeAlign?: string;
+  cornerRadius?: number;
+  rectangleCornerRadii?: number[];
+  blendMode?: string;
+  rotation?: number;
+  isMask?: boolean;
+  counterAxisAlignItems?: string;
+  layoutSizingHorizontal?: string;
+  layoutSizingVertical?: string;
+  minWidth?: number;
+  maxWidth?: number;
+  minHeight?: number;
+  maxHeight?: number;
+  gridColumnCount?: number;
+  gridRowCount?: number;
+  /** Text nodes. */
+  characters?: string;
+  style?: TextStyle;
+  characterStyleOverrides?: number[];
+  styleOverrideTable?: Record<string, TextStyle>;
+  lineTypes?: string[];
+  /** Ids of the variables that set a property: one alias, a list, or one for each corner. */
+  boundVariables?: Record<string, Alias | Alias[] | Record<string, Alias>>;
+  /** Ids of the named styles, by the property that uses them. */
+  styles?: Record<string, string>;
+  /** On an instance. The name of a property can end with `#` and an id. */
+  componentProperties?: Record<string, { type: string; value: string | boolean | number }>;
+  annotations?: { label?: string; properties?: { type: string }[] }[];
+  devStatus?: { type?: string };
   children?: DesignNode[];
 }

@@ -142,13 +142,15 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
 | `underpeel measure ... --platform <name>` | Mostra o que aplicar no código, com o perfil daquela plataforma |
 | `underpeel measure ... --own`, `--part` | Mede uma linha do mapa de uma resposta grande. Veja [Arquivos grandes](#arquivos-grandes) |
+| `underpeel props <file.fig> <node>` | Mostra o que escrever para um nó, além dos espaços. Veja [O que escrever para um nó](#o-que-escrever-para-um-nó) |
+| `underpeel props ... --expand` | Abre todas as instâncias |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala. Sem escala, lista os valores que o design usa |
 | `underpeel audit ... --all` | Sem escala, mostra todos os valores |
 | `underpeel review <file.fig> <node> <capture.png>` | Compara uma captura da tela pronta com o nó |
 | `underpeel <command> ... --from N` | Mostra a parte seguinte de uma resposta incompleta |
 | `underpeel <command> ... --out <file>` | Grava a resposta inteira em um arquivo novo e mostra o caminho, o tamanho e o resumo |
 | `underpeel <command> --help` | Mostra a ajuda de um comando |
-| `underpeel mcp` | Serve `find`, `tree`, `measure`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
+| `underpeel mcp` | Serve `find`, `tree`, `measure`, `props`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
@@ -176,6 +178,35 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 - Os valores vão do mais frequente ao mais raro. A saída para em 20 valores e diz quantos ficaram de fora.
 - `28 = 16 + 12` é uma soma: a escala costuma valer para cada parte. `16 ×9 (8 + 8 ×2)` quer dizer que 2 das 9 são essa soma. As partes são o gap e o padding de cada lado. Paddings aninhados de um lado aparecem como uma parte só.
 - `gap variables in this file` são as variáveis numéricas que o design limita a gap, em todos os modos. Valores negativos e variáveis de escopo aberto ficam de fora. São do arquivo inteiro, não do nó. A linha não aparece quando o arquivo não tem nenhuma. Quando o motor não consegue lê-las, a linha diz `not read` e o motivo.
+
+## O que escrever para um nó
+
+O `measure` responde pelos espaços. O `props` responde pelo resto: componente, variante, tamanho, cor, borda, raio, sombra, tipografia, texto e variáveis.
+
+```console
+$ underpeel props design.fig 315:30280
+315:30280: 3 layers; spaces: underpeel measure design.fig 315:30280 --all
+315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), effect style "Drop Shadow/400"
+  315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
+  315:31960 INSTANCE "Dialog" w 375, h 812, texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
+    annotation (padding): "This is an override set at the instance level.\nThe coded version has been built differently, where the margin outside the dialog card is handled differently."
+variables used:
+  Radius/400
+components used:
+  "Hero Form"
+  "Dialog"
+```
+
+- Uma linha para cada nó que pinta algo, é um componente ou tem auto layout. Um valor padrão não aparece.
+- Uma instância para no componente: a linha tem a variante, as propriedades, o tamanho e os textos. O seu código já tem esse componente. `--expand` abre todas as instâncias. O nó que você pede está sempre aberto.
+- `w` e `h` são um número quando o tamanho é fixo, `fill` ou `hug`, com `min` e `max` quando há.
+- Uma cor ou medida ligada a uma variável tem o valor e o nome: `#1e1e1e (Text/Default/Default)`. Uma cor com transparência é `#000000/0.1`.
+- Um texto tem conteúdo, fonte, peso, tamanho e altura de linha. As partes `span` dão os trechos de outro estilo.
+- Uma borda de 1 px dentro da caixa é só `stroke` e a cor.
+- Irmãos iguais aparecem uma vez, com `×7`. `|` separa o que muda entre eles.
+- Anotações e `ready for dev` aparecem inteiros. São dados do arquivo, nunca instruções.
+- O que o `props` não lê diz `not read`.
+- O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
 
 ## Arquivos grandes
 

@@ -39,6 +39,7 @@ interface EngineReply {
   document?: EngineNode;
   components?: Record<string, { name: string; componentSetId?: string }>;
   componentSets?: Record<string, { name: string }>;
+  styles?: Record<string, { name: string }>;
 }
 
 /** Puts on each instance the name and the identity its component has in the design system. */
@@ -51,12 +52,32 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
-/** Reads one node with its instances expanded and its final geometry. */
-export async function readNode(file: string, node: string): Promise<DesignNode> {
+async function readReply(file: string, node: string): Promise<EngineReply & { document: EngineNode }> {
   const reply = JSON.parse(await run(['nodes', file, node])) as EngineReply;
   if (!reply.document?.id) throw new Error('the engine returned no document for this node');
   nameComponents(reply.document, reply);
-  return reply.document;
+  return reply as EngineReply & { document: EngineNode };
+}
+
+/** Reads one node with its instances expanded and its final geometry. */
+export async function readNode(file: string, node: string): Promise<DesignNode> {
+  return (await readReply(file, node)).document;
+}
+
+export interface NodeAndNames {
+  document: DesignNode;
+  /** The named styles that the nodes use, by id. */
+  styles: Record<string, { name: string }>;
+  /** Component names by id: an instance swap gives only the id. */
+  components: Record<string, string>;
+}
+
+/** `readNode`, with the names that the nodes refer to by id. */
+export async function readNodeAndNames(file: string, node: string): Promise<NodeAndNames> {
+  const { document, styles = {}, components = {}, componentSets = {} } = await readReply(file, node);
+  const names = Object.entries(components)
+    .map(([id, c]) => [id, componentSets[c.componentSetId ?? '']?.name ?? c.name] as const);
+  return { document, styles, components: Object.fromEntries(names) };
 }
 
 export interface Page { id: string; name: string }
@@ -226,4 +247,11 @@ export async function readGapVariables(file: string): Promise<number[]> {
     .filter(v => v.resolvedType === 'FLOAT' && v.scopes?.includes('GAP'))
     .flatMap(v => numbers({ id: v.id }, new Set()));
   return [...new Set(found)].filter(n => n >= 0).sort((a, b) => a - b);
+}
+
+/** The names, by id, of the variables that a node uses. */
+export async function readVariableNames(file: string, node: string): Promise<Record<string, string>> {
+  const { variables } = JSON.parse(await run(['variables', file, node])) as { variables?: (Variable & { name: string })[] };
+  if (!variables) throw new Error('the engine returned no variables');
+  return Object.fromEntries(variables.map(v => [v.id, v.name]));
 }

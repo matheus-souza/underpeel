@@ -5,6 +5,7 @@ import { findCommand } from './commands/find.ts';
 import { initCommand } from './commands/init.ts';
 import { mcpCommand } from './commands/mcp.ts';
 import { measureCommand } from './commands/measure.ts';
+import { propsCommand } from './commands/props.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { treeCommand } from './commands/tree.ts';
@@ -14,6 +15,7 @@ import { respond } from './reply.ts';
 const COMMANDS: Record<string, Command> = {
   tree: treeCommand,
   measure: measureCommand,
+  props: propsCommand,
   audit: auditCommand,
   find: findCommand,
   render: renderCommand,
