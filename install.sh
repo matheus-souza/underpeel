@@ -40,17 +40,28 @@ detect_system() {
 # Puts one file of a release in the work folder. `tag` is empty for the latest release.
 fetch() { # tag name
   if [ -n "$1" ]; then url=$base/download/$1/$2; else url=$base/latest/download/$2; fi
+  status=0 http=''
   if has curl; then
-    curl -fsSL -o "$work/$2" "$url" && return
+    http=$(curl -fsSL -o "$work/$2" -w '%{http_code}' "$url") || status=$?
+    write_error=23 http_error=22
   else
-    wget -q -O "$work/$2" "$url" && return
+    wget -q -O "$work/$2" "$url" || status=$?
+    write_error=3 http_error=8
   fi
+  [ "$status" != 0 ] || return 0
+  [ "$status" != "$write_error" ] ||
+    fail "cannot write the download in $work. Free disk space, or set TMPDIR to a folder with space, and run this again."
+  case $status:$http in
+    "$http_error": | "$http_error":40[134]) ;;
+    *) fail "cannot download $url (error $status${http:+, HTTP $http}).
+Check your network and your proxy (HTTPS_PROXY), and run this again." ;;
+  esac
   # A private repository answers 404 without a login. The GitHub CLI has one.
   if [ "$base" = "$releases" ] && has gh && gh auth status </dev/null >/dev/null 2>&1; then
     gh release download ${1:+"$1"} --repo "$repository" --pattern "$2" --dir "$work" --clobber </dev/null && return
   fi
   fail "cannot download $url
-There is no such release, or the repository is private. Check the version and your network.
+There is no such release, or the repository is private. Check the version.
 With access to a private repository, run \`gh auth login\` and run this again."
 }
 
@@ -69,6 +80,32 @@ check_version() {
 clean() {
   [ -z "$work" ] || rm -rf "$work"
   [ -z "$staging" ] || rm -rf "$staging"
+  # An interruption between the two moves: the folder that was there goes back.
+  if [ -n "$old" ] && [ -d "$old" ]; then
+    if [ -e "$target" ]; then rm -rf "$old"; else mv "$old" "$target"; fi
+  fi
+  [ -z "$locked" ] || rm -rf "$lock"
+}
+
+busy() {
+  fail "another installation runs (process ${1:-unknown}). Wait for it, and run this again.
+If no installation runs, remove $lock and run this again."
+}
+
+# One installation at a time. The lock has the number of its process: a dead process does not keep it.
+take_lock() {
+  mkdir -p "$share"
+  if ! mkdir "$lock" 2>/dev/null; then
+    owner=$(cat "$lock/pid" 2>/dev/null || true)
+    # The number is written right after the folder.
+    [ -n "$owner" ] || { sleep 1; owner=$(cat "$lock/pid" 2>/dev/null || true); }
+    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then busy "$owner"; fi
+    mv "$lock" "$lock.dead.$$" 2>/dev/null || busy
+    rm -rf "$lock.dead.$$"
+    mkdir "$lock" 2>/dev/null || busy
+  fi
+  locked=yes
+  echo $$ >"$lock/pid"
 }
 
 main() {
@@ -78,17 +115,27 @@ main() {
   releases=https://github.com/$repository/releases
   base=${UNDERPEEL_BASE_URL:-$releases}
   base=${base%/}
-  work='' staging=''
+  work='' staging='' old='' target='' locked=''
 
   case ${HOME:-} in /*) ;; *) fail "HOME is not set to a folder." ;; esac
   share=$HOME/.local/share/underpeel
   bin=$HOME/.local/bin
   link=$bin/underpeel
+  lock=$share/.lock
 
   detect_system
   has curl || has wget || fail "curl or wget is needed. Install one and run this again."
   has sha256sum || has shasum || fail "sha256sum or shasum is needed to check the download."
   { has tar && has gzip; } || fail "tar and gzip are needed. Install them and run this again."
+
+  trap clean EXIT
+  trap 'exit 1' HUP INT TERM
+  take_lock
+  # Extractions that a dead run left. With the lock, no other run uses them.
+  rm -rf "$share"/.new.* "$share"/.lock.dead.*
+  for left in "$link".new.*; do
+    [ ! -h "$left" ] || case $(readlink "$left") in "$share"/*) rm -f "$left" ;; esac
+  done
 
   # Only a command that this installer created is replaced.
   previous=''
@@ -106,9 +153,7 @@ If npm created it: npm uninstall -g underpeel" ;;
     fail "$link exists and this installer did not create it. Move it and run this again."
   fi
 
-  work=$(mktemp -d)
-  trap clean EXIT
-  trap 'exit 1' HUP INT TERM
+  work=$(mktemp -d) || fail "cannot create a temporary folder. Free disk space, or set TMPDIR, and run this again."
 
   version=${UNDERPEEL_VERSION:-}
   version=${version#v}
@@ -149,15 +194,13 @@ If npm created it: npm uninstall -g underpeel" ;;
   if [ -d "$target" ]; then
     mv "$target" "$old"
   fi
-  mv "$staging" "$target" || {
-    [ ! -d "$old" ] || mv "$old" "$target"
-    fail "cannot write $target."
-  }
+  mv "$staging" "$target" || fail "cannot write $target. Check its permissions and the free disk space, and run this again."
   staging=''
   ln -s "$target/bin/underpeel" "$link.new.$$"
   mv -f "$link.new.$$" "$link"
 
-  rm -rf "$old"
+  # The folder of this run, and those that dead runs left.
+  rm -rf "$share"/.old.*
 
   # Keeps this version and the one before it. Only folders that this installer marked are removed.
   if [ -n "$previous" ] && [ "$previous" != "$version" ]; then

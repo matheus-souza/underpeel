@@ -37,6 +37,14 @@ trap 'exit 1' INT TERM
 stage=$work/stage
 mkdir -p "$stage/bin" "$stage/lib" "$stage/app/engine" "$stage/licenses" "$work/node" "$work/engine" "$out"
 
+# The sums of the engine are in scripts/engine.sha256. A version without them stops before any download.
+if [ -z "${UNDERPEEL_ENGINE_DIR:-}" ]; then
+  archive=$(node -p 'require("./node_modules/@runkids/figlens/target.js").asset(...process.argv[1].split("-"), process.argv[2]).archive' "$target" "$engine_version")
+  release=https://github.com/runkids/figlens/releases/download/v$engine_version
+  awk -v name="$archive" '$2 == name { found = 1 } END { exit !found }' scripts/engine.sha256 ||
+    fail "scripts/engine.sha256 has no sum for $archive. Copy its line from $release/SHA256SUMS to that file."
+fi
+
 if [ -n "${UNDERPEEL_NODE:-}" ]; then
   node_bin=$UNDERPEEL_NODE
   node_license=${UNDERPEEL_NODE_LICENSE:-$(dirname "$node_bin")/../LICENSE}
@@ -54,11 +62,8 @@ cp "$node_license" "$stage/licenses/node-LICENSE"
 if [ -n "${UNDERPEEL_ENGINE_DIR:-}" ]; then
   engine=$UNDERPEEL_ENGINE_DIR
 else
-  archive=$(node -p 'require("./node_modules/@runkids/figlens/target.js").asset(...process.argv[1].split("-"), process.argv[2]).archive' "$target" "$engine_version")
-  release=https://github.com/runkids/figlens/releases/download/v$engine_version
   curl -fsSL -o "$work/engine/$archive" "$release/$archive"
-  curl -fsSL -o "$work/engine/SHA256SUMS" "$release/SHA256SUMS"
-  check_sum "$work/engine/$archive" "$work/engine/SHA256SUMS"
+  check_sum "$work/engine/$archive" scripts/engine.sha256
   tar -xzf "$work/engine/$archive" -C "$work/engine" figlens figlens-embed
   engine=$work/engine
 fi

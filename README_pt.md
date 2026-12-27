@@ -35,7 +35,7 @@ No macOS, Linux ou WSL. Você não precisa de Node.js, npm nem Git:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | sh
-underpeel init -g
+~/.local/bin/underpeel init -g
 ```
 
 O primeiro comando instala o underpeel. O segundo prepara os seus agentes.

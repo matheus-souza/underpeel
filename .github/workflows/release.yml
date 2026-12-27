@@ -8,6 +8,11 @@ on:
   pull_request:
     paths:
       - install.sh
+      - package.json
+      - package-lock.json
+      - src/engine.ts
+      - licenses/**
+      - scripts/engine.sha256
       - scripts/launcher.sh
       - scripts/node.sha256
       - scripts/package.sh

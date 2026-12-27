@@ -2,7 +2,7 @@
 
 A person installs underpeel with one command, without Node.js, npm or Git. After that, underpeel works without a network. So a release has one package for each system: Linux and macOS, x64 and arm64.
 
-The package has the official `node` executable of one version, `dist`, the production dependencies, the skill, the two programs of the engine and the licenses. A small `sh` launcher runs the Node.js of the package. The version of Node.js is in `scripts/package.sh`, and the SHA-256 of its four archives in `scripts/node.sha256`.
+The package has the official `node` executable of one version, `dist`, the production dependencies, the skill, the two programs of the engine and the licenses. A small `sh` launcher runs the Node.js of the package. The version of Node.js is in `scripts/package.sh`, and the SHA-256 of its four archives in `scripts/node.sha256`. The SHA-256 of the four archives of the engine is in `scripts/engine.sha256`.
 
 The linux-x64 package of version 0.1.0, with Node.js 24.23.0, is 60 MB compressed and 169 MB installed. The `node` executable is 127 MB of that.
 

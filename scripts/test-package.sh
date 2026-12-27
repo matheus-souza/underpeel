@@ -94,6 +94,14 @@ says 'export PATH="$HOME/.local/bin:$PATH"'
 command=$home/.local/bin/underpeel
 # Without PATH and from another folder, as an application with a window can start it.
 (cd / && env -i HOME="$home" PATH= "$command" --help >/dev/null) || bad 'the command needs the PATH'
+env -i HOME="$home" NODE_OPTIONS='--require /absent' "$command" --help >/dev/null || bad 'NODE_OPTIONS stops the command'
+# The launcher alone, with a program in place of Node, shows what Node gets.
+mkdir -p "$work/launcher/bin" "$work/launcher/lib"
+cp scripts/launcher.sh "$work/launcher/bin/underpeel"
+printf '#!/bin/sh\necho "options=${NODE_OPTIONS-unset} ca=${NODE_EXTRA_CA_CERTS-unset}"\n' >"$work/launcher/lib/node"
+chmod 755 "$work/launcher/bin/underpeel" "$work/launcher/lib/node"
+env -i NODE_OPTIONS=--inspect NODE_EXTRA_CA_CERTS=/ca.pem "$work/launcher/bin/underpeel" >"$work/output"
+says 'options=unset ca=/ca.pem'
 
 step 'measure without a network and with an empty cache'
 offline=yes
@@ -182,9 +190,12 @@ step 'a cut installer runs nothing'
 size=$(wc -c <install.sh)
 for keep in 500 2000 4000 $((size / 2)) $((size - 200)) $((size - 10)); do
   head -c "$keep" install.sh >"$work/cut.sh"
-  script=$work/cut.sh install "$work/cut" || true
+  # In a subshell: the `sh` of macOS keeps `name=value function` after the function.
+  (script=$work/cut.sh && install "$work/cut") || true
   [ -z "$(ls -A "$work/cut")" ] || bad "the installer cut at $keep bytes wrote files"
 done
+
+[ -z "${script:-}" ] || bad 'the cut installer stayed as the installer of the next tests'
 
 step 'an underpeel of another owner stays'
 mkdir -p "$work/file/.local/bin" "$work/link/.local/bin"
@@ -222,7 +233,7 @@ refused 'no checksum for darwin-arm64' "$work/refused-4" PATH="$work/rosetta:/us
 latest "$version"
 
 step 'a private repository, through the GitHub CLI'
-fake "$work/private" curl 'exit 22'
+fake "$work/private" curl 'printf 404; exit 22'
 fake "$work/private" gh "[ \"\$1 \$2\" = 'auth status' ] && exit 0
 tag=latest/download
 case \$3 in v*) tag=download/\$3; shift ;; esac
@@ -235,10 +246,65 @@ rm "$work/private/gh"
 fake "$work/private" gh 'exit 1'
 refused 'or the repository is private' "$work/no-login" UNDERPEEL_BASE_URL= PATH="$work/private:/usr/bin:/bin"
 
+step 'a failed write and a failed network are not a missing release'
+fake "$work/full" curl 'exit 23'
+refused 'cannot write the download' "$work/failed-write" PATH="$work/full:/usr/bin:/bin"
+fake "$work/network" curl 'printf 000; exit 6'
+refused 'Check your network' "$work/failed-network" PATH="$work/network:/usr/bin:/bin"
+if grep -qF 'private' "$work/output"; then bad 'a network failure speaks of a private repository'; fi
+
+step 'an interrupted installation, and two at the same time'
+home=$work/interrupted
+command=$home/.local/bin/underpeel
+share=$home/.local/share/underpeel
+install "$home" UNDERPEEL_VERSION=9.9.8 || bad 'the installation failed'
+# A `mv` that signals the installer in place of the move of the new folder, after the old one left.
+interrupting() { # signal
+  fake "$work/mv$1" mv "case \$1 in */.new.*) kill -$1 \$PPID; exit 0 ;; esac
+exec /bin/mv \"\$@\""
+  if install "$home" UNDERPEEL_VERSION=9.9.8 TMPDIR="$work" PATH="$work/mv$1:/usr/bin:/bin"; then bad "the signal $1 did not stop it"; fi
+}
+interrupting TERM
+"$command" --help >/dev/null || bad 'an interruption removed the installed version'
+[ "$(ls -A "$share")" = 9.9.8 ] || bad 'an interruption left files'
+# SIGKILL runs no cleanup: the next installation removes what stayed, and the lock of the dead process.
+interrupting KILL
+[ -d "$share/.lock" ] && ls -d "$share"/.old.* "$share"/.new.* >/dev/null || bad 'the killed run left nothing to test'
+install "$home" UNDERPEEL_VERSION=9.9.8 || bad 'the installation after a killed one failed'
+[ "$(ls -A "$share")" = 9.9.8 ] || bad 'the files of a dead run stayed'
+# The lock of a process that runs: this one.
+mkdir "$share/.lock"
+echo $$ >"$share/.lock/pid"
+if install "$home" UNDERPEEL_VERSION=9.9.9; then bad 'two installations ran at the same time'; fi
+says "another installation runs (process $$)"
+[ "$(current "$home")" = 9.9.8 ] && [ -d "$share/.lock" ] || bad 'the second installation changed the first one'
+rm -rf "$share/.lock"
+
+step 'the engine of a download has a sum in the repository'
+tree=$work/tree
+mkdir -p "$tree/scripts" "$tree/node_modules/@runkids/figlens"
+cp scripts/package.sh scripts/engine.sha256 "$tree/scripts/"
+cp package.json "$tree/"
+cp node_modules/@runkids/figlens/target.js "$tree/node_modules/@runkids/figlens/"
+package_tree() { # version of the engine
+  echo "{\"version\": \"$1\"}" >"$tree/node_modules/@runkids/figlens/package.json"
+  # A `curl` that downloads other bytes. The Node is a local file, so only the engine is asked.
+  if env -u UNDERPEEL_ENGINE_DIR PATH="$work/other-bytes:$PATH" UNDERPEEL_NODE="$(command -v node)" \
+    UNDERPEEL_NODE_LICENSE="$root/LICENSE" UNDERPEEL_OUT="$tree/out" sh "$tree/scripts/package.sh" >"$work/output" 2>&1; then
+    bad "it packed the engine $1"
+  fi
+}
+fake "$work/other-bytes" curl 'while [ $# -gt 1 ]; do [ "$1" != -o ] || echo other >"$2"; shift; done'
+package_tree 9.9.9
+says 'scripts/engine.sha256 has no sum for figlens-9.9.9-'
+says 'releases/download/v9.9.9/SHA256SUMS'
+package_tree "$(node -p 'require("./node_modules/@runkids/figlens/package.json").version')"
+says 'does not match its SHA-256'
+
 if [ -x /usr/bin/wget ]; then
   step 'with wget in place of curl'
   mkdir "$work/tools"
-  for tool in sh uname tar gzip mktemp rm mv ln mkdir readlink sha256sum shasum getconf ldd grep ls cat cut sed head awk wget env dirname; do
+  for tool in sh uname tar gzip mktemp rm mv ln mkdir sleep readlink sha256sum shasum getconf ldd grep ls cat cut sed head awk wget env dirname; do
     for folder in /usr/bin /bin; do
       if [ -x "$folder/$tool" ]; then ln -sf "$folder/$tool" "$work/tools/$tool"; break; fi
     done
@@ -246,4 +312,4 @@ if [ -x /usr/bin/wget ]; then
   install "$work/wget" PATH="$work/tools" || bad 'it did not install with wget'
 fi
 
-step "ok: $name, $(($(wc -c <"$package") / 1000000)) MB compressed, $(du -sm "$home/.local/share/underpeel/9.9.9" | cut -f 1) MB installed"
+step "ok: $name, $(($(wc -c <"$package") / 1000000)) MB compressed, $(du -sm "$work/home of ana/.local/share/underpeel/9.9.9" | cut -f 1) MB installed"

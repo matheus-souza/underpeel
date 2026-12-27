@@ -14,6 +14,8 @@ while [ -h "$file" ]; do
   esac
 done
 root=$(CDPATH='' cd -P "${file%/*}/.." && pwd -P) || exit 1
+# Options for the Node of the person, such as a `--require`, can stop this one. NODE_EXTRA_CA_CERTS and the like stay.
+unset NODE_OPTIONS
 UNDERPEEL_COMMAND=$command
 export UNDERPEEL_COMMAND
 exec "$root/lib/node" "$root/app/dist/cli.js" "$@"
