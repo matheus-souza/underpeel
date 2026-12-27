@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -165,4 +165,18 @@ test('processes that find the same dead owner do not enter together', { timeout:
   const inside = join(path, 'inside');
   const said = await Promise.all([1, 2, 3, 4, 5, 6].map(() => text(holder(path, inside, 50).stdout)));
   assert.deepEqual(said, Array(6).fill('in\n'));
+});
+
+test('a turn that cannot be written when it ends does not stay with its owner', async () => {
+  const path = folder();
+  const release = await taken(path);
+  const [name] = readdirSync(path);
+  // The draft of the release cannot be written, as on a full disk.
+  for (let n = 1; n < 1000; n++) mkdirSync(join(path, `draft.${process.pid}.${n}`));
+  release();
+  assert.equal(readFileSync(join(path, name!), 'utf8'), '');
+  for (let n = 1; n < 1000; n++) rmSync(join(path, `draft.${process.pid}.${n}`), { recursive: true });
+  const old = new Date(Date.now() - 11_000);
+  utimesSync(join(path, name!), old, old);
+  (await taken(path))();
 });
