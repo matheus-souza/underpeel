@@ -97,7 +97,7 @@ function coverage(root: DesignNode): (node: DesignNode, side?: Side) => boolean 
 
 export function plan(root: DesignNode, ignore: string[] = []): Plan {
   const ends: Ends = new Map();
-  const all = measure(root, undefined, ends);
+  const all = measure(root, undefined, false, ends);
   const ignored = idsUnder(root, ignore);
   const nodes = new Map<string, DesignNode>();
   const index = (node: DesignNode): void => {

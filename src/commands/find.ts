@@ -19,7 +19,7 @@ export function formatFound(query: string, { results, more, excluded, complete }
   return [...lines, ...partial].join('\n');
 }
 
-export const findCommand: Command = {
+export const findCommand: Command<string> = {
   usage: ['find <file.fig> <query> [--type component] [--limit N] [--json]   nodes by name or text'],
   async run(args) {
     const { values, positionals } = parseArgs({

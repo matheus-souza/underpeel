@@ -59,6 +59,17 @@ export async function readNode(file: string, node: string): Promise<DesignNode> 
   return reply.document;
 }
 
+export interface Page { id: string; name: string }
+
+/** The pages of the file, without the internal ones. */
+export async function listPages(file: string): Promise<Page[]> {
+  const reply = JSON.parse(await run(['tree', file, '--depth', '1', '--json'])) as {
+    children?: (Page & { visible?: boolean })[];
+  };
+  if (!reply.children) throw new Error('the engine returned no pages');
+  return reply.children.filter(page => page.visible !== false).map(({ id, name }) => ({ id, name }));
+}
+
 export interface FoundNode { id: string; type: string; name: string; /** Names from the page to the parent. */ path: string[] }
 export interface Found {
   results: FoundNode[];

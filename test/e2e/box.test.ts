@@ -46,8 +46,9 @@ const PERSON: Measured[] = [
 ];
 
 const measured = new Map<string, Promise<(Spacing & { apply?: number })[]>>();
+/** Only the spacings of the node itself: all of a large node would be a map (ADR 0007). */
 const spacingsOf = (node: string) =>
-  measured.get(node) ?? measured.set(node, cli(node, '--all', '--json').then(out => JSON.parse(out) as Spacing[])).get(node)!;
+  measured.get(node) ?? measured.set(node, cli(node, '--all', '--own', '--json').then(out => JSON.parse(out) as Spacing[])).get(node)!;
 
 async function find(container: string, line: Measured[1]) {
   const found = (await spacingsOf(container)).filter(s => s.container.id === container && (line.length === 2

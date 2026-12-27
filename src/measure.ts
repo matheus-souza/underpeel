@@ -97,7 +97,7 @@ const TOLERANCE = 0.5;
 const round = (n: number): number => Math.round(n * 100) / 100 + 0;
 const ref = (n: DesignNode) => ({ id: n.id, name: n.name });
 const shows = (paints?: Paint[]): boolean => (paints ?? []).some(p => p.visible !== false && (p.opacity ?? 1) > 0);
-const isHidden = (n: DesignNode): boolean => n.visible === false || n.opacity === 0;
+export const isHidden = (n: DesignNode): boolean => n.visible === false || n.opacity === 0;
 
 /** A painted node has something a person sees at its own box: a fill, a stroke, an effect or content. */
 function isPainted(n: DesignNode): boolean {
@@ -323,9 +323,10 @@ const tidy = ({ component, ...i }: Inset): Inset => ({
 
 /**
  * Measures the visual spacing in every container under `root`, with or without auto layout.
- * A `chains` map receives the components next to each spacing, and `ends` receives the painted nodes.
+ * A `chains` map receives the components next to each spacing, and `ends` receives the painted nodes. With `part`,
+ * `root` is measured as a part of a larger node: its edges count only when it is painted, as in the measure of the whole.
  */
-export function measure(root: DesignNode, chains?: Chains, ends?: Ends): Spacing[] {
+export function measure(root: DesignNode, chains?: Chains, part = false, ends?: Ends): Spacing[] {
   const measurer = new Measurer();
   const out: Spacing[] = [];
   const add = (spacing: Spacing, sides: () => Neighbor[], nodes: () => DesignNode[][]): void => {
@@ -434,7 +435,7 @@ export function measure(root: DesignNode, chains?: Chains, ends?: Ends): Spacing
     if (isHidden(n)) return;
     if (n.layoutMode === 'VERTICAL' || n.layoutMode === 'HORIZONTAL') {
       // An unpainted container has no visible edge: its insets count in the container that shows one.
-      if (n === root || isPainted(n)) edges(n);
+      if ((n === root && !part) || isPainted(n)) edges(n);
       pairs(n);
     } else if ((!n.layoutMode || n.layoutMode === 'NONE') && FREE_CONTAINERS.has(n.type)) {
       freePairs(n);

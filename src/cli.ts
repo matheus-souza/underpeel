@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { UsageError, type Command } from './command.ts';
+import { COMMON_USAGE, UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
 import { findCommand } from './commands/find.ts';
 import { initCommand } from './commands/init.ts';
@@ -7,8 +7,12 @@ import { mcpCommand } from './commands/mcp.ts';
 import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
+import { treeCommand } from './commands/tree.ts';
+import { clip } from './limit.ts';
+import { respond } from './reply.ts';
 
 const COMMANDS: Record<string, Command> = {
+  tree: treeCommand,
   measure: measureCommand,
   audit: auditCommand,
   find: findCommand,
@@ -23,6 +27,8 @@ const usage = (): string => [
   '',
   ...Object.values(COMMANDS).flatMap(c => c.usage.map(line => `  underpeel ${line}`)),
   '',
+  `  ${COMMON_USAGE}`,
+  '  underpeel <command> --help shows one command',
   '  <node> is a node id (12:34) or a Figma link with node-id',
 ].join('\n');
 
@@ -34,12 +40,13 @@ async function main([name, ...args]: string[]): Promise<void> {
   const command = name && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command) throw new UsageError(name ? `unknown command: ${name}` : 'a command is needed');
   // A command that serves a protocol returns no text.
-  const text = await command.run(args);
+  const text = await respond(command, args);
   if (text) console.log(text);
 }
 
 main(process.argv.slice(2)).catch((e: unknown) => {
-  console.error(`underpeel: ${e instanceof Error ? e.message : String(e)}`);
+  // An error from before the command, as an unknown name, did not go through `respond`.
+  console.error(`underpeel: ${clip(e instanceof Error ? e.message : String(e))}`);
   if (isUsageError(e)) console.error(`\n${usage()}`);
   process.exitCode = isUsageError(e) ? 2 : 1;
 });
