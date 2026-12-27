@@ -138,6 +138,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
 | `underpeel screens <file.fig> <node>...` | Lista as telas de sections ou de uma lista de nós, as variações e o que não é tela. Veja [Telas de uma section](#telas-de-uma-section) |
+| `underpeel compare <file.fig> <base> <other>...` | Lista só o que cada outra tela ou parte muda em relação à base. Veja [O que muda entre telas](#o-que-muda-entre-telas) |
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
@@ -151,7 +152,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel <command> ... --from N` | Mostra a parte seguinte de uma resposta incompleta |
 | `underpeel <command> ... --out <file>` | Grava a resposta inteira em um arquivo novo e mostra o caminho, o tamanho e o resumo |
 | `underpeel <command> --help` | Mostra a ajuda de um comando |
-| `underpeel mcp` | Serve `find`, `tree`, `screens`, `measure`, `props`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
+| `underpeel mcp` | Serve `find`, `tree`, `screens`, `compare`, `measure`, `props`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
@@ -197,7 +198,7 @@ components used:
   "Page Product Results" ×3 [Platform=Desktop]
   "Text" ×27
   ...
-next: underpeel props design.fig 321:9427; underpeel measure design.fig 321:9427 --all
+next: underpeel compare design.fig 321:9427 321:9718; underpeel props design.fig 321:9427; underpeel measure design.fig 321:9427 --all
 ```
 
 Um pedido pode ter um link ou vários. Passe todos em um comando, para o arquivo ser lido uma vez:
@@ -221,6 +222,44 @@ underpeel screens design.fig "Success=<screen link>" "Header variations=<section
 - `parts:` tem cada quadro, componente, instância ou grupo com menos de 320 px de largura e um texto ou componente dentro, e as variantes estreitas de um conjunto. Tem as mesmas colunas e os mesmos grupos das telas. Uma section com as variações de um cabeçalho dá partes. Um nó que você passa sozinho é uma tela, mesmo estreito. A exceção é um quadro ou grupo lido como section.
 - `other` tem notas, setas, adesivos e camadas soltas, com o texto. Camadas ocultas entram só na contagem.
 - O fim lista cada componente uma vez, com a quantidade e as variantes. O `--json` tem os mesmos dados.
+
+## O que muda entre telas
+
+Escreva uma tela e depois só o que cada variação muda. O `compare` recebe uma base e uma ou mais telas ou partes, cada uma como id ou link do Figma, com um `"Name=<node>"` opcional. A base é uma tela. Uma section, uma página ou um conjunto de componentes como outro nó dá cada uma das suas camadas.
+
+```console
+$ underpeel compare design.fig 321:9427 321:9718
+base 321:9427 768x480: 1 compared; base → screen, + enters, - leaves
+other width: 321:9718 is 375, the base 768; a size that only follows the width is left out
+321:9718 375x812: 3 differences
+  ~ the screen [321:9718]: h 480 → 812
+  ~ "Dialog" [321:9720]: h 480 → 812
+  ~ "Dialog" > "Dialog Body" > "Button Group" [I321:9720;192:31517;315:31895]: Align: End → Stack; layout row → column; justify end → center; align center → none
+```
+
+A linha de uma variação vai da base para a variação. `~` muda, `+` entra e `-` sai. Um valor igual não aparece. Duas telas iguais dão `no difference`.
+
+- Uma camada que entra vem com o que o `props` diz dela e com os espaços ao lado. Uma camada que desce porque outra entrou não é mudança. Uma camada que troca de ordem diz `moved:`.
+- Uma camada que fica diz o que difere: texto, componente, propriedade ou variante, cor, tipografia, tamanho, raio, borda, sombra, layout, imagem e anotação. Uma diferença dentro de um componente tem o caminho até ela.
+- Outra variante, ou outro componente, resume o que há dentro: só os textos que mudam vêm junto.
+- Um espaço é o valor entre as caixas, como o `apply` do `measure`, sem perfil. Mudanças iguais de um contêiner vêm uma vez, com `and 3 more`. Um gap que um tamanho ou um alinhamento define nos dois lados não é comparado.
+- Sem Auto Layout, e numa camada colocada por posição, `top` e `left` dizem que ela se moveu.
+- Com outra largura, o topo diz isso uma vez. Uma largura que só acompanha a tela fica de fora.
+- As camadas casam primeiro por conteúdo igual, depois pela ordem, com tipo, posição, área e forma. O casamento é uma dedução do underpeel. Nomes não são necessários.
+
+Um nó com menos de 480 px de altura ou menos de 320 px de largura, com metade da área da base ou menos, é uma parte dela. Também é parte um nó com o componente de uma camada da base. O `compare` diz qual camada da base a parte substitui e os espaços ao redor dessa camada. Parte da saída:
+
+```console
+$ underpeel compare design.fig 175:6523 2287:22651
+base 175:6523 "Platform=Desktop" 1200x2120: 3 compared; base → screen, + enters, - leaves
+7717:3642 "Platform=Desktop, State=Default" 1200x99: a part, same component
+  replaces "Header" [175:6347], spaces around it: above 0, right 0, left 0, below 0
+  no difference
+```
+
+`same component` é o que o arquivo diz. Sem componente, `same name`, `same structure` ou os dois são hipóteses, marcadas com `(guess)`. Com mais de uma candidata, o `compare` lista todas e não escolhe. Sem candidata, ele diz. A posição de uma parte não é usada.
+
+O `compare` não compara camadas ocultas, a forma de um desenho que não é componente, ligações de protótipo, nomes de camada, nem o tamanho de uma caixa que não mostra nada e não tem Auto Layout. O que o motor não lê fica em uma linha `not compared`.
 
 ## O que escrever para um nó
 

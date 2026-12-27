@@ -292,3 +292,35 @@ test('another image in the same layer is said', () => {
   const one = (ref: string) => screen([node('1:2', 'RECTANGLE', [0, 0, 100, 100], { fills: image(ref) })]);
   assert.deepEqual(changesOf(one('a'), one('b')), ['change 1:2 another image']);
 });
+
+test('a layer placed by position says that it moved, and a hidden layer is not compared', () => {
+  const one = (y: number, hidden: string) => screen([
+    text('1:2', [0, 0, 100, 20], 'Title'),
+    node('1:3', 'RECTANGLE', [200, y, 40, 40], { fills: solid(0), layoutPositioning: 'ABSOLUTE' }),
+    text('1:4', [0, 100, 100, 20], hidden, { visible: false }),
+  ], { layoutMode: 'VERTICAL' });
+  assert.deepEqual(changesOf(one(50, 'a'), one(80, 'b')).filter(c => c.includes('1:3')), ['change 1:3 top 50 → 80']);
+  assert.deepEqual(changesOf(one(50, 'a'), one(50, 'b')), []);
+});
+
+test('a list of 400 rows that all differ is compared in a few seconds', () => {
+  const list = (word: string) => screen(Array.from({ length: 400 }, (_, i) => frame(`4:${i}`, [0, i * 40, 360, 40],
+    [text(`5:${i}`, [0, i * 40, 100, 20], `${word} ${i}`)])), { layoutMode: 'VERTICAL' });
+  const start = performance.now();
+  assert.equal(run(list('a'), { ...list('b'), id: '3:1' }).changes.length, 400);
+  assert.ok(performance.now() - start < 5000);
+});
+
+test('many screens of another width are counted, not listed', () => {
+  const others = [1, 2, 3, 4].map(i => screen([], { id: `2:${i}` }, 800));
+  assert.match(linesOf(screen([]), ...others)[1]!, /^other width: 4 screens, the base 360;/);
+});
+
+test('a layer that lost its component, such as a detached copy, is still compared inside', () => {
+  const card = (kind: 'INSTANCE' | 'FRAME', title: string) => screen([node('1:2', kind, [0, 0, 360, 100], {
+    name: 'Card', ...(kind === 'INSTANCE' ? { component: 'Card', componentKey: 'Card' } : {}),
+    children: [text('1:3', [8, 8, 100, 20], title)],
+  })]);
+  assert.deepEqual(changesOf(card('INSTANCE', 'Total'), card('FRAME', 'Sum')),
+    ['change 1:2 component "Card" → none', 'change 1:3 text "Total" → "Sum"']);
+});

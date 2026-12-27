@@ -1,6 +1,6 @@
 /** One known change at a time in real screens: the answer has that change and nothing else. */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compareCommand } from '../../src/commands/compare.ts';
 import { compare, type Change } from '../../src/compare.ts';
@@ -238,4 +238,13 @@ test('a copy of the header without its component is found as a guess', () => {
 test('the response of two large pages that differ in all fits the limit', async () => {
   const text = await respond(compareCommand, [SDS, LANDING, '175:4449', '315:30280']);
   assert.ok(bytes(text) < MAX_BYTES);
+});
+
+test('the examples of the README are what the command says', async () => {
+  const blocks = [...readFileSync('README.md', 'utf8').matchAll(/^```console\n\$ underpeel compare design\.fig (.+)\n([\s\S]*?)```$/gm)];
+  assert.equal(blocks.length, 2);
+  for (const [, args, shown] of blocks) {
+    const output = await respond(compareCommand, [SDS, ...args!.split(' ')]);
+    assert.ok(`${output}\n`.startsWith(shown!), output);
+  }
 });

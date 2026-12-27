@@ -30,17 +30,26 @@ export interface Matching<L extends Layer> {
 const classOf = ({ type }: Layer): string => type === 'TEXT' ? 'text'
   : ['FRAME', 'GROUP', 'INSTANCE', 'COMPONENT', 'SECTION', 'COMPONENT_SET'].includes(type) ? 'box' : 'shape';
 
-/** The texts and the components inside a layer, and its own. */
-const contentOf = (layer: Layer): string[] => [
-  ...(layer.text === undefined ? [] : [`text ${layer.text}`]),
-  ...layer.children.flatMap(child => [...(child.component === undefined ? [] : [`component ${child.component}`]), ...contentOf(child)]),
-];
+const contents = new WeakMap<Layer, string[]>();
+
+/** The texts and the components inside a layer, and its own text. Made once: every pair asks for it. */
+function contentOf(layer: Layer): string[] {
+  let found = contents.get(layer);
+  if (!found) {
+    found = [
+      ...(layer.text === undefined ? [] : [`text ${layer.text}`]),
+      ...layer.children.flatMap(child => [...(child.component === undefined ? [] : [`component ${child.component}`]), ...contentOf(child)]),
+    ];
+    contents.set(layer, found);
+  }
+  return found;
+}
 
 /** Layers with the same key are the same content. A layer with nothing that tells it apart has no key. */
 function keyOf(layer: Layer): string | undefined {
   const content = contentOf(layer);
   return content.length || layer.component !== undefined
-    ? JSON.stringify([classOf(layer), layer.component, content.sort()]) : undefined;
+    ? JSON.stringify([classOf(layer), layer.component, [...content].sort()]) : undefined;
 }
 
 const ratio = (a: number, b: number): number => a === b ? 1 : Math.min(a, b) / Math.max(a, b) || 0;

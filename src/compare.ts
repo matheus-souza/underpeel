@@ -147,9 +147,12 @@ const variantsOf = (n: DesignNode): string => JSON.stringify(Object.entries(n.co
   .filter(([, p]) => p.type === 'VARIANT').map(([name, p]) => [name, p.value]).sort());
 const imagesOf = (n: DesignNode): string => (n.fills ?? []).flatMap(p => p.visible !== false && p.type === 'IMAGE' ? [p.imageRef ?? ''] : []).join();
 
-/** A component with other content or another variant says it all: what is inside follows from it. */
+/**
+ * Another component or another variant says it all: what is inside follows from it. A layer that is not a component on
+ * one side, such as a detached copy, is still compared inside.
+ */
 const summarizes = (a: DesignNode, b: DesignNode): boolean =>
-  (a.component !== undefined || b.component !== undefined) && (a.componentKey !== b.componentKey || variantsOf(a) !== variantsOf(b));
+  a.component !== undefined && b.component !== undefined && (a.componentKey !== b.componentKey || variantsOf(a) !== variantsOf(b));
 
 const listed = (texts: string[]): string => texts.length ? texts.map(t => quote(t)).join(', ') : 'none';
 
@@ -187,7 +190,7 @@ class Diff {
   }
 
   run(): Change[] {
-    this.pair(this.a.root, this.b.root, [], this.otherWidth, []);
+    this.pair(this.a.root, this.b.root, [], [], this.otherWidth, []);
     this.spaces();
     this.positions();
     const distinct = new Map<string, Change>();
@@ -206,14 +209,17 @@ class Diff {
     return made;
   }
 
-  /** `follows`: the width of the parent changed only because the width of the screen did. */
-  private pair(a: Node, b: Node, path: string[], follows: boolean, explained: string[]): void {
+  /**
+   * `path` names the layer, and `below` is the path for what is inside it. `follows`: the width of the parent changed
+   * only because the width of the screen did.
+   */
+  private pair(a: Node, b: Node, path: string[], below: string[], follows: boolean, explained: string[]): void {
     const x = this.a.open.get(a.id), y = this.b.open.get(b.id);
     this.matched.set(b.id, { a, b, path });
     const details: string[] = [];
     const summary = summarizes(a.node, b.node);
     if (a.node.componentKey !== b.node.componentKey) {
-      const named = (n: Node): string => n.node.component ? quote(oneLine(n.node.component)) : 'no component';
+      const named = (n: Node): string => n.node.component ? quote(oneLine(n.node.component)) : 'none';
       details.push(`component ${named(a)} → ${named(b)}`);
     }
     // A variant of a set, given as the component itself, has only the values that its name says.
@@ -241,7 +247,9 @@ class Diff {
     // A variant is not placed in anything: its size is on the first line of its block.
     const still = (key: string): boolean => !path.length && ((key === 'w' && (definition || Math.abs(width) <= 1))
       || (key === 'h' && (definition || Math.abs(b.box.height - a.box.height) <= 1)));
-    details.push(...attributeChanges(x?.attributes ?? [], y?.attributes ?? [], key => (key === 'w' && followsWidth) || still(key)));
+    // A side that shows nothing has no line in `props`, so it has no size to compare.
+    const unsized = (key: string): boolean => (!x || !y) && (key === 'w' || key === 'h');
+    details.push(...attributeChanges(x?.attributes ?? [], y?.attributes ?? [], key => (key === 'w' && followsWidth) || still(key) || unsized(key)));
     const spans = (l?: NodeProps): string => ((l?.spans as string[] | undefined) ?? []).join('; ');
     if (spans(x) !== spans(y)) details.push(`runs ${spans(x) || 'none'} → ${spans(y) || 'none'}`);
     if (imagesOf(a.node) !== imagesOf(b.node) && imagesOf(a.node) && imagesOf(b.node)) details.push('another image');
@@ -256,7 +264,7 @@ class Diff {
       if (gone.length || come.length) details.push(`texts inside ${listed(gone)} → ${listed(come)}`);
     }
     if (details.length) this.add('change', b.id, path, details);
-    if (!summary) this.children(a, b, path, followsWidth, inside);
+    if (!summary) this.children(a, b, below, followsWidth, inside);
   }
 
   private parents?: Map<string, Node>;
@@ -281,10 +289,9 @@ class Diff {
       [one, two, found] = [nextOne, nextTwo, next];
     }
     for (const [x, y] of found.pairs) {
-      const inner = x.children.length || y.children.length;
-      // The last name of the path of a changed layer is its own, also without a component or a name.
-      const at = !inner || isStep(y) ? [...path, among(y, two)] : path;
-      this.pair(x, y, at, follows, explained);
+      // The path of a layer ends with its own name, also without a component or a name of its own.
+      const own = [...path, among(y, two)];
+      this.pair(x, y, own, isStep(y) ? own : path, follows, explained);
     }
     for (const moved of found.moved) {
       const at = two.indexOf(moved);
@@ -478,6 +485,7 @@ const reading = (a: DesignNode, b: DesignNode): number =>
   (a.absoluteBoundingBox?.y ?? 0) - (b.absoluteBoundingBox?.y ?? 0) || (a.absoluteBoundingBox?.x ?? 0) - (b.absoluteBoundingBox?.x ?? 0);
 
 interface VariantSet { id: string; name: string }
+type Variation = Entry & { set?: VariantSet };
 
 /** A variant in a set, as a component of its set with the values that its name says. */
 function variant(node: DesignNode, set: VariantSet): DesignNode {
@@ -490,10 +498,10 @@ function variant(node: DesignNode, set: VariantSet): DesignNode {
 }
 
 /** The variations of the entries. A section, a page or a component set gives each of its layers. */
-function variations(list: Entry[], base: string, set?: VariantSet): Entry[] {
+function variations(list: Entry[], base: string, set?: VariantSet): Variation[] {
   return list.flatMap(({ document, label }) => {
     if (!HOLDERS.has(document.type)) {
-      return [{ document: set ? variant(document, set) : document, ...(label === undefined ? {} : { label }) }];
+      return [{ document, ...(label === undefined ? {} : { label }), ...(set ? { set } : {}) }];
     }
     const children = (document.children ?? []).filter(c => !isHidden(c)).sort(reading);
     const inner = children.map(child => ({ document: child, ...(label === undefined ? {} : { label: `${label}: ${child.name}` }) }));
@@ -525,14 +533,17 @@ export function compare(base: Entry, others: Entry[], context: Context): Compari
   };
   read(side);
   for (const entry of variations(others, base.document.id)) {
-    const other = tree(entry.document);
+    // As the variant of its set that a layer of the base can use.
+    const asVariant = tree(entry.set ? variant(entry.document, entry.set) : entry.document);
+    const isOne = isPart(asVariant.box, root.box) || (asVariant.component !== root.component && ofComponent(root, asVariant).length > 0);
+    const other = isOne ? asVariant : tree(entry.document);
     const found = sideOf(other, context);
     read(found);
     const compared: Compared = { id: other.id, ...titleOf(entry), ...size(other.box), changes: 0 };
     screens.push(compared);
     let own: Change[] = [];
     // A layer with the component of a layer of the base is a part of it, also when it is as large as a screen.
-    if (isPart(other.box, root.box) || (other.component !== root.component && ofComponent(root, other).length)) {
+    if (isOne) {
       const { found: layers, reason, guess } = candidates(root, other);
       const parents = new Map(subtree(root).flatMap(p => p.children.map(c => [c.id, p] as const)));
       const path = (n: Node): string => {
@@ -589,7 +600,7 @@ export function formatComparison({ base, screens, changes, notRead }: Comparison
   const wider = screens.filter(s => s.otherWidth);
   return [
     `base ${titled(base)}: ${screens.length} compared; base → screen, + enters, - leaves`,
-    ...(wider.length ? [`other width: ${wider.map(s => `${s.id} is ${s.width}`).join(', ')}, the base ${base.width}; a size that only follows the width is left out`] : []),
+    ...(wider.length ? [`other width: ${wider.length > 3 ? `${wider.length} screens` : wider.map(s => `${s.id} is ${s.width}`).join(', ')}, the base ${base.width}; a size that only follows the width is left out`] : []),
     ...screens.flatMap(s => block(s, changes)),
     ...(notRead.length ? [`not compared, the engine does not read it: ${notRead.map(bare).join(', ')}`] : []),
   ].join('\n');
