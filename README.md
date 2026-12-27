@@ -338,6 +338,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home. Lists the Kiro custom agents without it |
 | `underpeel init --kiro-agent <name>` | Adds the skill to one Kiro custom agent. See [Agents](#agents) |
 | `underpeel doctor` | Says what is missing for your agents. It only reads |
+| `underpeel update` | Installs the latest version and updates the skill. `--check` only says if there is one |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`. With `files` in `underpeel.json`, the link alone replaces `<file.fig> <node>`: see [A link is enough](#a-link-is-enough).
 
@@ -733,13 +734,27 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 
 ## Update and uninstall
 
-To update, run the install command again. Then run `underpeel init -g` again, to update the skill. The installer keeps the version before the new one and removes the older ones.
+```bash
+underpeel update --check   # says if there is a new version
+underpeel update           # installs it
+underpeel --version        # the version that is installed
+```
 
-To install one version:
+`update` uses the path of your installation: the installer or npm. It also updates the skill in your home, for each agent that has it. A skill file that you changed stays as it is. underpeel never updates on its own.
+
+After an update:
+
+1. Restart your agent if it uses underpeel by MCP. A server that runs keeps the version before.
+2. In each project that has its own skill, run `underpeel init`.
+3. Run `underpeel doctor` to check the installation.
+
+To go back, or to install one version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/install.sh | UNDERPEEL_VERSION=0.1.0 sh
+UNDERPEEL_VERSION=0.1.0 underpeel update
 ```
+
+The installer keeps the version before the new one and removes the older ones. If `update` fails, run the [install command](#install) again. For a copy from the code, run `git pull`, then the [steps of that installation](#other-ways-to-install) from `npm ci`.
 
 To uninstall:
 
