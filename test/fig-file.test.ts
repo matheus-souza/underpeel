@@ -151,3 +151,16 @@ test('the process takes the ids from its input and answers with the result', () 
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /^underpeel: ENOENT/);
 });
+
+test('entries that point to the same bytes are refused, because a copy of them multiplies the file', () => {
+  const file = writeFig(path(), [entry('canvas.fig', canvasBytes(message)), entry('a', Buffer.alloc(100_000, 1)), entry('b', Buffer.alloc(1))]);
+  const bytes = readFileSync(file);
+  const record = (name: string) => bytes.lastIndexOf(Buffer.from(name)) - 46;
+  const [a, b] = [record('a'), record('b')];
+  bytes.copy(bytes, b + 16, a + 16, a + 28);
+  bytes.copy(bytes, b + 42, a + 42, a + 46);
+  writeFileSync(file, bytes);
+  const out = path();
+  assert.deepEqual(cutFile(file, ['1:1'], out), { cut: false, reason: 'not a .fig that underpeel can read: the entries of the ZIP share their data' });
+  assert.equal(existsSync(out), false);
+});

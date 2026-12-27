@@ -1,5 +1,5 @@
 import { execFile, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -174,6 +174,9 @@ function memoryError(limit: number | undefined, { signal }: Failure, stderr: str
     + (limit === undefined ? '' : ', or set UNDERPEEL_MEMORY (MB)');
 }
 
+/** The start of each message about an engine that had no memory or no time: these say nothing about the cut. */
+const NO_ROOM = /^(?:the engine ran out of memory|the system stopped the engine|the engine did not answer)/;
+
 const cacheFolder = (): string => process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
 
 const late = (seconds: number): string =>
@@ -184,10 +187,11 @@ const late = (seconds: number): string =>
  * is no cut, for any reason: then the engine reads the whole file. Only a cancel is an error.
  */
 async function writeCut(file: string, ids: string[], limit: number | undefined, turn: Turn): Promise<string | undefined> {
-  const dir = newCutDir();
-  // The name of the file, in case an answer says it.
-  const out = join(dir, basename(file));
+  let dir: string | undefined;
   try {
+    dir = newCutDir();
+    // The name of the file, in case an answer says it. The real path, so that the engine can say no other one.
+    const out = join(realpathSync(dir), basename(file));
     // Node does not start under `ulimit -v`, which counts all of the address space. So the cut limits its own heap,
     // and the size of each part that it decompresses, from the limit of the engine.
     const heap = limit === undefined ? [] : [`--max-old-space-size=${Math.floor(limit / 2)}`];
@@ -197,11 +201,11 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
     if ((JSON.parse(answer) as CutResult).cut) return out;
   } catch (error) {
     if (error instanceof Cancelled) {
-      removeCutDir(dir);
+      if (dir !== undefined) removeCutDir(dir);
       throw error;
     }
   }
-  removeCutDir(dir);
+  if (dir !== undefined) removeCutDir(dir);
   return undefined;
 }
 
@@ -273,6 +277,8 @@ async function run(args: string[], ids?: string[]): Promise<string> {
     };
     const part = cutting && ids ? await cutOf(file, ids, limit, release) : undefined;
     if (stops !== before) cancel();
+    // What the engine said about the cut, when the whole file may not get as far.
+    let ofTheCut: Error | undefined;
     if (part) {
       // As the JSON of an answer has a path, and then as a plain text has it.
       const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
@@ -281,14 +287,20 @@ async function run(args: string[], ids?: string[]): Promise<string> {
         return said(await read(args.with(1, part.path)));
       } catch (error) {
         if (error instanceof Cancelled || NOT_FOUND.test((error as Error).message)) throw error;
-        // Whatever the cut did, the whole file has the last word.
+        // Whatever the cut did, the whole file has the last word, if it has room for one.
+        const { message } = error as Error;
+        if (!NO_ROOM.test(message)) ofTheCut = new Error(said(message));
         cuts.set(part.key, undefined);
         if (stops !== before) cancel();
       }
     }
     // Only a search reads the whole file and has a narrow form.
-    return await read(args, cutting && args[0] === 'search' && !ids
-      ? 'A search inside one screen needs much less memory: give its link or id (find --node).' : undefined);
+    try {
+      return await read(args, cutting && args[0] === 'search' && !ids
+        ? 'A search inside one screen needs much less memory: give its link or id (find --node).' : undefined);
+    } catch (error) {
+      throw ofTheCut && NO_ROOM.test((error as Error).message) ? ofTheCut : error;
+    }
   } finally {
     release();
   }

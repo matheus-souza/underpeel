@@ -235,3 +235,12 @@ test('the pages alone, and the variables with the styles, are selectors in place
   assert.equal(kept(PAGES), 3);
   assert.equal(kept(VARIABLES), 6);
 });
+
+test('many records of one id cost linear time', () => {
+  const same = Array.from({ length: 20_000 }, () => node('1:1', 'FRAME', '1:1', { symbol: ref('1:1') }));
+  const started = performance.now();
+  const result = cutMessage(encode({ nodeChanges: [DOCUMENT, PAGE, ...same] }), schema, ['1:1']);
+  assert.ok(result.cut);
+  assert.deepEqual(result.nodes, { kept: 20_002, total: 20_002 });
+  assert.ok(performance.now() - started < 5000);
+});

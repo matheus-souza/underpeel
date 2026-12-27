@@ -136,9 +136,14 @@ function choose(message: Buffer, { node, walker }: Types, nodes: Nodes, ids: str
   const blobs = new Set<number>(), far = new Set<string>();
   const toRead: number[] = [], toExpand: number[] = [];
 
+  // Many records can have one guid or one key: each list of records is gone through once, so the cost stays linear.
+  const climbed = new Set<number[]>(), referred = new Set<number[]>();
   const parentsOf = (i: number): number[] => {
     const parent = nodes.parents[i];
-    return (parent === undefined ? undefined : nodes.byGuid.get(parent)) ?? [];
+    const found = parent === undefined ? undefined : nodes.byGuid.get(parent);
+    if (!found || climbed.has(found)) return [];
+    climbed.add(found);
+    return found;
   };
   /** Keeps a node and its ancestors, and calls `read` for each one that was not there. A cycle stops at a kept node. */
   const keep = (start: number, read: (i: number) => void): void => {
@@ -159,7 +164,11 @@ function choose(message: Buffer, { node, walker }: Types, nodes: Nodes, ids: str
     expanded[i] = 1;
     toExpand.push(i);
   };
-  const refer = (indexes: number[] | undefined): void => indexes?.forEach(i => subtree(i));
+  const refer = (indexes: number[] | undefined): void => {
+    if (!indexes || referred.has(indexes)) return;
+    referred.add(indexes);
+    indexes.forEach(i => subtree(i));
+  };
 
   const scan = (i: number, sink: Sink): void => {
     const reader = new Reader(message, nodes.starts[i]!);
@@ -214,7 +223,9 @@ function choose(message: Buffer, { node, walker }: Types, nodes: Nodes, ids: str
   while (toRead.length || toExpand.length) {
     if (toExpand.length) {
       const i = toExpand.pop()!;
-      nodes.children.get(nodes.guids[i]!)?.forEach(child => subtree(child, true));
+      const guid = nodes.guids[i]!;
+      nodes.children.get(guid)?.forEach(child => subtree(child, true));
+      nodes.children.delete(guid);
     } else scan(toRead.pop()!, references);
   }
   // A set also gives what enters it during the loop.

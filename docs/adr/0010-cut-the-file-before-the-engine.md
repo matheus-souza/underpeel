@@ -12,6 +12,8 @@ The engine loads the whole `.fig` to answer about one node. A file of 57 MB need
 
 Never a partial answer without a word. The engine reads the whole file when there is no cut, for any reason, and again when it fails on the cut. A cancel does not try again. Neither does a node that is not found: the whole file says the same.
 
+A run removes the cuts of processes that are gone. From another PID namespace with the same `/tmp`, it can remove a cut in use: that read then takes the fallback.
+
 ## Left out
 
 - The search without a node, and the outline that gives `find` the screen of each result, read the whole file.

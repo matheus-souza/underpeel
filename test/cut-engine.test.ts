@@ -300,3 +300,38 @@ test('the MCP server removes the cut after each call', { timeout: 30_000 }, asyn
   server.stdin.end();
   assert.equal(await closed, 0);
 });
+
+/** An engine that fails with `onCut` for a cut, and with `onWhole` for the file itself. */
+const failing = (onCut: string, onWhole: string): void => engine(`if [ "$2" = '${file}' ]; then ${onWhole}; else ${onCut}; fi`);
+const OUT_OF_MEMORY = 'echo "memory allocation of 8 bytes failed" >&2; exit 134';
+const WRONG = 'echo "$2: the capture must be a PNG" >&2; exit 1';
+
+test('the error of the cut stays when the whole file has no memory or no time for an answer', async () => {
+  failing(WRONG, OUT_OF_MEMORY);
+  await assert.rejects(readNode(file, '1:1'), { message: `${file}: the capture must be a PNG` });
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '2';
+  failing(WRONG, 'exec sleep 30');
+  await assert.rejects(readNode(file, '2:1'), { message: `${file}: the capture must be a PNG` });
+});
+
+test('the whole file has the last word when the cut itself had no memory or no time, or when it has another error', async () => {
+  failing(OUT_OF_MEMORY, WRONG);
+  await assert.rejects(readNode(file, '1:1'), { message: `${file}: the capture must be a PNG` });
+  failing(WRONG, 'echo "another error" >&2; exit 1');
+  await assert.rejects(readNode(file, '2:1'), { message: 'another error' });
+});
+
+test('a temporary folder that cannot be made gives the engine the whole file', async () => {
+  process.env['TMPDIR'] = join(dir, 'no-such-folder');
+  await readNode(file, '1:1');
+  assert.deepEqual(read(), [file]);
+});
+
+test('no answer says the path of the cut when the temporary folder is a link', async () => {
+  const link = join(dir, 'link');
+  symlinkSync(temp, link);
+  process.env['TMPDIR'] = link;
+  engine(`printf '{"document":{"id":"1:1","type":"FRAME","name":"%s"}}' "$(readlink -f "$2")"`);
+  assert.equal((await readNode(file, '1:1')).name, file);
+  assert.notEqual(read()[0], file);
+});

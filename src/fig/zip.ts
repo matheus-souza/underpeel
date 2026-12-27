@@ -51,6 +51,7 @@ export function readZip(fd: number): Entry[] {
   if (start + size > length) bad('the list of the ZIP is out of the file');
   const list = readAt(fd, start, size);
   const entries: Entry[] = [];
+  let used = 0;
   for (let at = 0; entries.length < count;) {
     if (at + CENTRAL_SIZE > list.length || list.readUInt32LE(at) !== CENTRAL) bad('the list of the ZIP is broken');
     const flags = list.readUInt16LE(at + 8), method = list.readUInt16LE(at + 10);
@@ -66,6 +67,9 @@ export function readZip(fd: number): Entry[] {
     if (header.readUInt32LE(0) !== LOCAL) bad('an entry of the ZIP has no header');
     const data = local + LOCAL_SIZE + header.readUInt16LE(26) + header.readUInt16LE(28);
     if (data + compressed > length) bad('an entry of the ZIP is out of the file');
+    // Entries that share their bytes would multiply them in a copy.
+    used += compressed;
+    if (used > length) bad('the entries of the ZIP share their data');
     entries.push({
       name: list.subarray(at + CENTRAL_SIZE, at + CENTRAL_SIZE + name), flags, method, time: list.readUInt32LE(at + 12),
       crc: list.readUInt32LE(at + 16), compressed, size: plain, at: data,
