@@ -34,3 +34,11 @@
 - **Closed instance**: instance that `props` shows without its children, because the code has its component. In code: `closed`.
 - **Map**: the response that replaces a measure larger than the limit. It lists one line for each part. In code: `map`.
 - **Part**: a line of the map that the agent asks for alone: the node itself or one of its children. In `props`, only a child. In code: `Part`.
+- **Screen**: node that shows one screen or one of its variations: a frame, group, component or instance that a section or a page holds, 320 px wide or more. A node that the person gives, and a variant of a set, are screens at any width. In code: `screen`.
+- **Holder**: node that only holds screens: a page, a section or a component set. In code: `HOLDERS`.
+- **Other**: layer of a holder that is not a screen, such as a note or an arrow. It shows with its text. In code: `other`.
+- **Variation group**: screens that are variations of one screen, with the evidence: `variants of one set`, `same name base` or `same structure`. In code: `group`. _Avoid_: cluster.
+- **Guess**: what underpeel deduces and the file does not say. The output marks it with `(guess)`. In code: `guess`.
+- **Base**: screen of a group that the others are variations of: the first one that the person gives, or else the top left one. In code: `base`.
+- **Other width**: screen of a group whose width differs from the base. It is not a state. In code: `otherWidth`.
+- **Label**: name that the person gives to a node, as `Name=<node>`. It replaces the name in the file. In code: `label`.
