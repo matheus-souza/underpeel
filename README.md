@@ -358,7 +358,7 @@ npm run test:e2e
 
 `check` runs the lint, the types and the unit tests. Every change reaches `main` through a pull request that passes CI. `samples` downloads the public `.fig` files that `test:e2e` reads. `npm run validate` compares the measures with values published in the code of Simple Design System and, after `npm run samples:large`, Material 3.
 
-The project documents are in Portuguese: [glossary](GLOSSARY.md), [architecture decisions](docs/adr/) and [visual identity](docs/brand/index.html).
+Read also the [glossary](GLOSSARY.md), the [architecture decisions](docs/adr/) and the [visual identity](docs/brand/index.html).
 
 ## Thanks
 
