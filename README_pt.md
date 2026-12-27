@@ -237,13 +237,18 @@ other width: 321:9718 is 375, the base 768; a size that only follows the width i
   ~ "Dialog" > "Dialog Body" > "Button Group" [I321:9720;192:31517;315:31895]: Align: End → Stack; layout row → column; justify end → center; align center → none
 ```
 
-A linha de uma variação vai da base para a variação. `~` muda, `+` entra e `-` sai. Um valor igual não aparece. Duas telas iguais dão `no difference`.
+A linha de uma variação vai da base para a variação. `~` muda, `+` entra e `-` sai. Um valor igual não aparece.
 
-- Uma camada que entra vem com o que o `props` diz dela e com os espaços ao lado. Uma camada que desce porque outra entrou não é mudança. Uma camada que troca de ordem diz `moved:`.
-- Uma camada que fica diz o que difere: texto, componente, propriedade ou variante, cor, tipografia, tamanho, raio, borda, sombra, layout, imagem e anotação. Uma diferença dentro de um componente tem o caminho até ela.
-- Outra variante, ou outro componente, resume o que há dentro: só os textos que mudam vêm junto.
-- Um espaço é o valor entre as caixas, como o `apply` do `measure`, sem perfil. Mudanças iguais de um contêiner vêm uma vez, com `and 3 more`. Um gap que um tamanho ou um alinhamento define nos dois lados não é comparado.
-- Sem Auto Layout, e numa camada colocada por posição, `top` e `left` dizem que ela se moveu.
+`no difference` só sai para duas telas iguais em tudo o que o motor dá e uma pessoa vê. Ids, nomes de camada e o lugar da tela não contam. Quando as duas diferem e nenhuma linha diz como, a resposta é `differs in what compare does not read:` com até 3 ids e a quantidade dos outros.
+
+- Uma camada que entra vem com o que o `props` diz dela e com os espaços ao lado. Uma camada que desce porque outra entrou não é mudança. Uma camada que troca de ordem diz `moved:`, e duas camadas sobrepostas em outra ordem dizem `layer order:`. O mesmo nó passado duas vezes sai uma vez.
+- Uma camada que fica diz o que difere: texto, componente, propriedade ou variante, cor, tipo de forma, tipografia, tamanho, raio, borda, sombra, layout, imagem e anotação. Uma diferença dentro de um componente tem o caminho até ela.
+- Outra variante, ou outro componente, resume o que há dentro: só os textos que mudam vêm junto. `inside not compared: props` diz que uma cor, uma imagem ou um raio de dentro também difere.
+- Linhas iguais vêm uma vez, com o id de cada camada.
+- Um espaço é o valor entre as caixas, como o `apply` do `measure`, sem perfil. Mudanças iguais de um contêiner vêm uma vez, com `and 3 more`. Um gap que um tamanho ou um alinhamento define nos dois lados não é comparado. Duas camadas que viram vizinhas porque outra saiu do meio só são notícia quando o contêiner não tinha aquele espaço.
+- Um padding que nenhuma linha de espaço diz sai como `padding left: 16 → 40`.
+- Sem Auto Layout, numa camada colocada por posição e numa camada embrulhada em outra caixa, `top` e `left` dizem o deslocamento que nenhum espaço explica.
+- Um quadro ou grupo que não mostra nada, não tem nome próprio e segura uma só camada não é comparado como camada: a de dentro toma o lugar dele.
 - Com outra largura, o topo diz isso uma vez. Uma largura que só acompanha a tela fica de fora.
 - As camadas casam primeiro por conteúdo igual, depois pela ordem, com tipo, posição, área e forma. O casamento é uma dedução do underpeel. Nomes não são necessários.
 

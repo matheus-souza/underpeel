@@ -12,6 +12,10 @@ export interface Layer {
   text?: string;
   /** The identity of the component: equal for all its variants. */
   component?: string;
+  /** Which images it shows: part of what the layer is. */
+  image?: string;
+  /** How it is painted and set: it only chooses between layers with the same content. */
+  look?: string;
   box: Box;
   /** In reading order. */
   children: Layer[];
@@ -38,6 +42,7 @@ function contentOf(layer: Layer): string[] {
   if (!found) {
     found = [
       ...(layer.text === undefined ? [] : [`text ${layer.text}`]),
+      ...(layer.image === undefined ? [] : [`image ${layer.image}`]),
       ...layer.children.flatMap(child => [...(child.component === undefined ? [] : [`component ${child.component}`]), ...contentOf(child)]),
     ];
     contents.set(layer, found);
@@ -45,11 +50,17 @@ function contentOf(layer: Layer): string[] {
   return found;
 }
 
+/** The types and sizes inside a drawing, which has no text and no component to tell it apart. */
+const drawingOf = (layer: Layer): unknown[] =>
+  layer.children.map(c => [c.type, Math.round(c.box.width), Math.round(c.box.height), drawingOf(c)]);
+
 /** Layers with the same key are the same content. A layer with nothing that tells it apart has no key. */
 function keyOf(layer: Layer): string | undefined {
   const content = contentOf(layer);
-  return content.length || layer.component !== undefined
-    ? JSON.stringify([classOf(layer), layer.component, [...content].sort()]) : undefined;
+  if (content.length || layer.component !== undefined) return JSON.stringify([classOf(layer), layer.component, [...content].sort()]);
+  if (layer.children.length) return JSON.stringify([classOf(layer), drawingOf(layer)]);
+  // A shape or an empty box is its type and size.
+  return JSON.stringify([layer.type, Math.round(layer.box.width), Math.round(layer.box.height)]);
 }
 
 const ratio = (a: number, b: number): number => a === b ? 1 : Math.min(a, b) / Math.max(a, b) || 0;
@@ -85,8 +96,8 @@ function score(a: Layer, parentA: Box, b: Layer, parentB: Box): number {
 }
 
 /** The pairs with the largest total score that keep the order of both lists. */
-function align<L extends Layer>(a: L[], parentA: Box, b: L[], parentB: Box): [L, L][] {
-  const scores = a.map(x => b.map(y => score(x, parentA, y, parentB)));
+function align<L extends Layer>(a: L[], b: L[], scoreOf: (x: L, y: L) => number): [L, L][] {
+  const scores = a.map(x => b.map(y => scoreOf(x, y)));
   const best = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -116,30 +127,38 @@ function inOrder(numbers: number[]): Set<number> {
   return kept;
 }
 
+/** Far above any other score: the most layers with equal content win, and then their look and place. */
+const EQUAL = 1000;
+
 /** Matches the children of two layers. `parentA` and `parentB` are their boxes. */
 export function match<L extends Layer>(a: L[], parentA: Box, b: L[], parentB: Box): Matching<L> {
   const found = new Map<L, L>();
   const taken = new Set<L>();
-  const free = new Map<string, L[]>();
-  for (const layer of b) {
-    const key = keyOf(layer);
-    if (key !== undefined) free.set(key, [...free.get(key) ?? [], layer]);
+  const keys = new Map([...a, ...b].map(layer => [layer, keyOf(layer)] as const));
+  // With `painted`, the two have to look alike too: then equal items that changed their places are told apart.
+  const equal = (x: L, y: L, painted: boolean): number =>
+    keys.get(x) === undefined || keys.get(x) !== keys.get(y) || (painted && x.look !== y.look) ? 0
+      : EQUAL + 1 - distance(x.box, parentA, y.box, parentB);
+  const take = (pairs: [L, L][]): void => {
+    for (const [x, y] of pairs) {
+      found.set(x, y);
+      taken.add(y);
+    }
+  };
+  const left = (): [L[], L[]] => [a.filter(l => !found.has(l)), b.filter(l => !taken.has(l))];
+  // Equal content in the order of both lists, and then what changed its place. First with the same look, then without.
+  for (const painted of [true, false]) {
+    take(align(...left(), (x, y) => equal(x, y, painted)));
+    const [one, two] = left();
+    for (const x of one) {
+      let best: L | undefined;
+      for (const y of two) if (!taken.has(y) && equal(x, y, painted) > (best ? equal(x, best, painted) : 0)) best = y;
+      if (best) take([[x, best]]);
+    }
   }
-  // Equal content first, also out of order. Equal layers keep their order.
-  for (const layer of a) {
-    const other = free.get(keyOf(layer) ?? '')?.shift();
-    if (other) { found.set(layer, other); taken.add(other); }
-  }
-  for (const [x, y] of align(a.filter(l => !found.has(l)), parentA, b.filter(l => !taken.has(l)), parentB)) {
-    found.set(x, y);
-    taken.add(y);
-  }
+  take(align(...left(), (x, y) => score(x, parentA, y, parentB)));
   const pairs = a.flatMap((layer): [L, L][] => found.has(layer) ? [[layer, found.get(layer)!]] : []);
   const kept = inOrder(pairs.map(([, y]) => b.indexOf(y)));
-  return {
-    pairs,
-    removed: a.filter(l => !found.has(l)),
-    added: b.filter(l => !taken.has(l)),
-    moved: pairs.flatMap(([, y], i) => kept.has(i) ? [] : [y]),
-  };
+  const [removed, added] = left();
+  return { pairs, removed, added, moved: pairs.flatMap(([, y], i) => kept.has(i) ? [] : [y]) };
 }

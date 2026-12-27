@@ -237,13 +237,18 @@ other width: 321:9718 is 375, the base 768; a size that only follows the width i
   ~ "Dialog" > "Dialog Body" > "Button Group" [I321:9720;192:31517;315:31895]: Align: End → Stack; layout row → column; justify end → center; align center → none
 ```
 
-The line of a variation reads from the base to the variation. `~` changes, `+` enters and `-` leaves. A value that is equal is not there. Two equal screens give `no difference`.
+The line of a variation reads from the base to the variation. `~` changes, `+` enters and `-` leaves. A value that is equal is not there.
 
-- A layer that enters comes with what `props` says about it, and with the spaces next to it. A layer that moves down because another enters is not a change. A layer that changes its order says `moved:`.
-- A layer that stays says what differs: text, component, property or variant, color, type, size, radius, border, shadow, layout, image and annotation. A difference inside a component has the path to it.
-- Another variant, or another component, summarizes what is inside: only the texts that change come with it.
-- A space is the value between the boxes, as `apply` in `measure`, with no profile. Equal changes of one container come once, with `and 3 more`. A gap that a size or an alignment sets on both sides is not compared.
-- Without Auto Layout, and for a layer placed by position, `top` and `left` say that it moved.
+`no difference` is only for two screens that are equal in all that the engine gives and a person sees. Ids, layer names and the place of the screen do not count. When the two differ and no line says how, the answer is `differs in what compare does not read:` with up to 3 ids and the number of the others.
+
+- A layer that enters comes with what `props` says about it, and with the spaces next to it. A layer that moves down because another enters is not a change. A layer that changes its order says `moved:`, and two layers that cover each other in another order say `layer order:`. The same node given twice comes once.
+- A layer that stays says what differs: text, component, property or variant, color, type of shape, typography, size, radius, border, shadow, layout, image and annotation. A difference inside a component has the path to it.
+- Another variant, or another component, summarizes what is inside: only the texts that change come with it. `inside not compared: props` says that a color, an image or a radius inside differs too.
+- Equal lines come once, with the id of every layer.
+- A space is the value between the boxes, as `apply` in `measure`, with no profile. Equal changes of one container come once, with `and 3 more`. A gap that a size or an alignment sets on both sides is not compared. Two layers that become neighbors because another left between them are news only when the container did not have that space.
+- A padding that no space line says comes as `padding left: 16 → 40`.
+- Without Auto Layout, for a layer placed by position and for a layer wrapped in another box, `top` and `left` say a move that no space says.
+- A frame or a group that shows nothing, has no name of its own and holds one layer is not compared as a layer: the one inside takes its place.
 - With another width, the top says so once. A width that only follows it is left out.
 - Layers match by equal content first, then by their order, with type, position, area and shape. The match is a deduction of underpeel. Names are not necessary.
 

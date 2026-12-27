@@ -75,7 +75,7 @@ test('a difference inside a component has the path to it, and a variant summariz
     '2:1 360x640: 1 difference', '  ~ "Card" > "Header" > text "Total" [1:4]: fill #000000 → #ff0000',
   ]);
   assert.deepEqual(linesOf(card('On', 'Total', 0), { ...card('Off', 'Sum', 1), id: '2:1' }).slice(2), [
-    '  ~ "Card" [1:2]: State: On → Off; texts inside "Total" → "Sum"',
+    '  ~ "Card" [1:2]: State: On → Off; texts inside "Total" → "Sum"; inside not compared: props',
   ]);
 });
 
@@ -137,7 +137,7 @@ test('the padding of a container and of a component next to a space', () => {
       { fills: [], layoutMode: 'VERTICAL', paddingTop: inner, paddingBottom: inner }),
   ], { layoutMode: 'VERTICAL', itemSpacing: 8, paddingTop: padding });
   assert.deepEqual(changesOf(padded(16, 0), padded(24, 0)), ['change 1:1 space top: 16 → 24']);
-  assert.ok(changesOf(padded(16, 4), padded(16, 12)).includes('change 1:1 space text "Title" → "Button": padding in component 4 → 12'));
+  assert.deepEqual(changesOf(padded(16, 4), padded(16, 12)), ['change 1:3 h 28 → 44; padding top: 4 → 12; padding bottom: 4 → 12']);
 });
 
 test('without Auto Layout, the distance to the top left says that a layer moved', () => {
@@ -167,13 +167,13 @@ test('a wrapper that shows nothing, on one side only, does not hide what it hold
   const title = text('1:3', [0, 0, 100, 20], 'Title');
   assert.deepEqual(changesOf(screen([title]), screen([frame('1:2', [0, 0, 360, 20], [title])])), []);
   // One with nothing that matches enters as it is.
-  assert.deepEqual(changesOf(screen([]), screen([frame('1:2', [0, 0, 360, 20], [title])])), ['enters 1:2']);
+  assert.deepEqual(changesOf(screen([]), screen([frame('1:2', [0, 0, 360, 20], [title])])), ['enters 1:3']);
 });
 
 test('equal lines come once with their number', () => {
   const rows = (color: number) => screen(['a', 'b'].map((id, i) => frame(`1:${id}`, [0, i * 40, 360, 40],
     [node(`2:${id}`, 'RECTANGLE', [0, i * 40, 40, 40], { fills: solid(color) })], { name: 'Row' })), { layoutMode: 'VERTICAL' });
-  assert.match(linesOf(rows(0), { ...rows(1), id: '2:1' }).join('\n'), /~ "Row" > rectangle \[2:a\] ×2: fill #000000 → #ff0000/);
+  assert.match(linesOf(rows(0), { ...rows(1), id: '2:1' }).join('\n'), /~ "Row" > rectangle \[2:a 2:b\] ×2: fill #000000 → #ff0000/);
 });
 
 test('text from the file cannot make a line', () => {
@@ -323,4 +323,84 @@ test('a layer that lost its component, such as a detached copy, is still compare
   })]);
   assert.deepEqual(changesOf(card('INSTANCE', 'Total'), card('FRAME', 'Sum')),
     ['change 1:2 component "Card" → none', 'change 1:3 text "Total" → "Sum"']);
+});
+
+/** Three rows in a column: none of them paints, so none has edges of its own. */
+const rows = (padding: number) => screen([0, 1, 2].map(i => frame(`1:${i}`, [0, i * 40, 360, 32], [
+  text(`2:${i}`, [i === 1 ? padding : 16, i * 40, 100, 20], `Row ${i}`),
+], { layoutMode: 'HORIZONTAL', paddingLeft: i === 1 ? padding : 16 })), { layoutMode: 'VERTICAL', itemSpacing: 8 });
+
+test('the side padding of a box without paint in a column is not lost', () => {
+  assert.deepEqual(changesOf(rows(16), rows(40)), ['change 1:1 padding left: 16 → 40']);
+});
+
+/** A column of three texts without Auto Layout, the second one at `x`. */
+const loose = (x: number) => screen([0, 1, 2].map(i => text(`1:${i}`, [i === 1 ? x : 16, i * 30, 100, 20], `Line ${i}`)));
+
+test('without Auto Layout, a layer that moves to the side is not lost', () => {
+  assert.deepEqual(changesOf(loose(16), loose(40)), ['change 1:1 left 16 → 40']);
+});
+
+test('a holder of the same size does not hide a move that keeps the far edge', () => {
+  const one = (x: number) => screen([node('1:2', 'RECTANGLE', [x, 0, 360 - x, 40], { fills: solid(0) })]);
+  assert.deepEqual(changesOf(one(24), one(40)).filter(c => c.includes('left')), ['change 1:2 w 336 → 320; left 24 → 40']);
+});
+
+test('a layer that is wrapped in a box without paint and moves is not lost', () => {
+  const title = (x: number) => text('1:3', [x, 0, 100, 20], 'Title');
+  const wrapped = screen([frame('1:2', [0, 0, 360, 20], [title(10)])], { layoutMode: 'VERTICAL' });
+  assert.deepEqual(changesOf(screen([title(0)], { layoutMode: 'VERTICAL' }), wrapped), ['change 1:3 left 0 → 10']);
+});
+
+test('equal items keep their order: another one does not make them move or change color', () => {
+  const card = (id: string, i: number, title: string, color: number) => frame(id, [0, i * 50, 360, 40],
+    [text(`${id};1`, [0, i * 50, 100, 20], title, { fills: solid(color) })], { name: 'Card' });
+  const list = (second: string) => screen([card('1:1', 0, 'Title', 0), card('1:2', 1, second, 0), card('1:3', 2, 'Title', 1)], { layoutMode: 'VERTICAL' });
+  assert.deepEqual(changesOf(list('Title'), list('Sold out')), ['change 1:2;1 text "Title" → "Sold out"']);
+});
+
+test('the one of equal items that leaves is told by its look', () => {
+  const list = (colors: number[]) => screen(colors.map((color, i) => text(`1:${color}`, [0, i * 20, 100, 20], 'Item', { fills: solid(color) })),
+    { layoutMode: 'VERTICAL' });
+  assert.deepEqual(changesOf(list([0, 0.5, 1]), list([0, 1])), ['leaves 1:0.5']);
+});
+
+test('equal lines come with every id', () => {
+  const list = (color: number) => screen(['a', 'b'].map((id, i) => frame(`1:${id}`, [0, i * 40, 360, 40],
+    [node(`2:${id}`, 'RECTANGLE', [0, i * 40, 40, 40], { fills: solid(color) })], { name: 'Row' })), { layoutMode: 'VERTICAL' });
+  const answer = run(list(0), { ...list(1), id: '2:1' });
+  assert.deepEqual(answer.changes[0]!.ids, ['2:a', '2:b']);
+  assert.match(formatComparison(answer), /\[2:a 2:b\] ×2: fill/);
+});
+
+test('a layer that enters inside an instance comes with its content', () => {
+  const card = (labels: string[]) => screen([use('1:2', 'Card', [0, 0, 360, 200],
+    labels.map((label, i) => text(`1:${label}`, [0, i * 30, 100, 20], label)), { layoutMode: 'VERTICAL' })]);
+  assert.match(linesOf(card(['One']), card(['One', 'Two'])).join('\n'), /\+ .*"Two" \[1:Two\].*\n {6}1:Two TEXT .*"Two"/);
+});
+
+test('another type and another stacking order are said', () => {
+  const shape = (type: string) => screen([node('1:2', type, [0, 0, 40, 40], { fills: solid(0) })]);
+  assert.deepEqual(changesOf(shape('RECTANGLE'), shape('ELLIPSE')), ['change 1:2 type rectangle → ellipse']);
+  const stack = (order: number[]) => screen(order.map(i => node(`1:${i}`, 'RECTANGLE', [0, i * 10, 40, 40], { fills: solid(i / 2) })));
+  assert.deepEqual(changesOf(stack([0, 1]), stack([1, 0])), ['change 1:1 layer order: now below rectangle']);
+});
+
+test('a difference that no line says is not "no difference"', () => {
+  const shape = (smooth: number) => screen([node('1:2', 'RECTANGLE', [0, 0, 40, 40], { fills: solid(0), ...{ cornerSmoothing: smooth } as object })]);
+  assert.equal(linesOf(shape(0), { ...shape(1), id: '2:1' })[1], '2:1 360x640: differs in what compare does not read: 1:2');
+  const many = (smooth: number) => screen([0, 1, 2, 3, 4].map(i => node(`4:${i}`, 'RECTANGLE', [0, i * 50, 40, 40], { fills: solid(0), ...{ cornerSmoothing: smooth } as object })));
+  assert.match(linesOf(many(0), { ...many(1), id: '2:1' })[1]!, /does not read: 4:0 4:1 4:2 \+2$/);
+});
+
+test('another variant says when the inside differs in color, image or radius', () => {
+  const card = (state: string, color: number) => screen([use('1:2', 'Card', [0, 0, 360, 100],
+    [node('1:3', 'RECTANGLE', [0, 0, 40, 40], { fills: solid(color) })], variants(state))]);
+  assert.match(changesOf(card('On', 0), card('Off', 1))[0]!, /State: On → Off; inside not compared: props$/);
+  assert.match(changesOf(card('On', 0), card('Off', 0))[0]!, /State: On → Off$/);
+});
+
+test('the same node given twice comes once', () => {
+  const other = screen([], { id: '2:1' });
+  assert.equal(run(screen([]), other, other).screens.length, 1);
 });

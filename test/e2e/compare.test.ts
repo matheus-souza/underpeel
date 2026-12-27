@@ -146,7 +146,7 @@ const ALTERATIONS: Alteration[] = [
       button.fills = solid(0.5, 0.5, 0.5);
       find(button, '19106;4185:3781').fills = solid(0, 0, 0);
     },
-    expected: [['change', '5108;280:19106', ['Variant: Primary → Neutral', 'fill #2c2c2c (unnamed variable) → #808080']]],
+    expected: [['change', '5108;280:19106', ['Variant: Primary → Neutral', 'fill #2c2c2c (unnamed variable) → #808080', 'inside not compared: props']]],
     messy: null,
   },
   {
@@ -168,11 +168,13 @@ const ALTERATIONS: Alteration[] = [
       move(second!, 0, -step);
     },
     expected: [['change', '2106:7349', ['moved: now before "Input Field" with "Name"']]],
-    messy: [['change', '2106:7349', ['moved: now before frame with "Name"']]],
+    messy: [['change', '2106:7349', ['moved: now before frame with "Name"', 'top 118 → 24']]],
   },
   {
     what: 'one of equal items less', screen: landing, change: root => { remove(root, '8659;2153:7982'); },
     expected: [['leaves', '8659;2153:7982', []]],
+    // The item only wraps its text: without the component, the text takes its place.
+    messy: [['leaves', '7982;2153:7955', []]],
   },
   {
     what: 'one of equal cards less', screen: landing, change: root => { find(root, ':6350;2143:14362').children!.pop(); },

@@ -1,7 +1,7 @@
 /** What changes from a base screen to each variation. Pure. */
 import { match, type Layer } from './match.ts';
-import { componentPadding, isHidden, measure, withApply, type Spacing } from './measure.ts';
-import type { Box, DesignNode } from './node.ts';
+import { isHidden, measure, withApply, type Spacing } from './measure.ts';
+import type { Box, DesignNode, Paint } from './node.ts';
 import { bare, lines, props, type Context, type NodeProps, type Property } from './props.ts';
 import { HOLDERS, meaningful, type Entry } from './screens.ts';
 import { oneLine, quote } from './text.ts';
@@ -17,8 +17,8 @@ export interface Change {
   details: string[];
   /** What `props` says about a layer that enters. */
   props?: string[];
-  /** How many layers have this same line. */
-  count?: number;
+  /** Every layer that has this same line, when more than one. */
+  ids?: string[];
 }
 
 export interface Candidate { id: string; path: string; /** The spaces next to it in the base. */ spaces: string[] }
@@ -32,6 +32,8 @@ export interface Compared {
   /** A variation of one part of the base: what it can replace. */
   part?: { candidates: Candidate[]; /** Why they are candidates. */ reason: string; guess: boolean };
   changes: number;
+  /** The layers that differ in what no line says. */
+  unread?: string[];
 }
 
 export interface Comparison {
@@ -54,7 +56,18 @@ function tree(node: DesignNode): Node {
     node, id: node.id, type: node.type, box: node.absoluteBoundingBox ?? ORIGIN, children,
     ...(node.type === 'TEXT' ? { text: node.characters ?? '' } : {}),
     ...(node.componentKey === undefined ? {} : { component: node.componentKey }),
+    ...(imagesOf(node) === undefined ? {} : { image: imagesOf(node)! }),
+    look: JSON.stringify([paints(node.fills), paints(node.strokes), paints(node.effects), node.cornerRadius, node.rectangleCornerRadii,
+      Object.values(node.componentProperties ?? {}).map(property => property.value), children.map(c => c.look)]),
   };
+}
+
+const paints = (list: Paint[] = []): unknown[] => list.filter(p => p.visible !== false)
+  .map(({ type, color, opacity, imageRef, offset, radius, spread, gradientStops }) => [type, color, opacity, imageRef, offset, radius, spread, gradientStops]);
+
+function imagesOf(node: DesignNode): string | undefined {
+  const refs = (node.fills ?? []).flatMap(p => p.visible !== false && p.type === 'IMAGE' ? [p.imageRef ?? ''] : []);
+  return refs.length ? refs.join() : undefined;
 }
 
 const subtree = (n: Node): Node[] => [n, ...n.children.flatMap(subtree)];
@@ -94,6 +107,8 @@ interface Side {
   open: Map<string, NodeProps>;
   closed: Map<string, NodeProps>;
   spacings: Spacing[];
+  /** The layers that a box without paint held alone: the box is not in the tree. */
+  wrapped: Set<string>;
 }
 
 function entries(list: NodeProps[], into: Map<string, NodeProps>): Map<string, NodeProps> {
@@ -104,12 +119,32 @@ function entries(list: NodeProps[], into: Map<string, NodeProps>): Map<string, N
   return into;
 }
 
+/**
+ * A frame or a group that shows nothing and holds one layer only wraps it: the layer takes its place, also in the
+ * spacings.
+ */
 function sideOf(root: Node, context: Context): Side {
+  const open = entries(props(root.node, context, true, 0, true).nodes, new Map());
+  const wrapped = new Set<string>();
+  const instead = new Map<string, string>();
+  const unwrap = (n: Node): Node => {
+    let at = n;
+    while (at.component === undefined && meaningful(at.node.name) === undefined && !open.has(at.id) && at.children.length === 1) at = at.children[0]!;
+    if (at !== n) {
+      wrapped.add(at.id);
+      instead.set(n.id, at.id);
+    }
+    return { ...at, children: at.children.map(unwrap) };
+  };
   return {
-    root,
-    open: entries(props(root.node, context, true, 0, true).nodes, new Map()),
+    root: { ...root, children: root.children.map(unwrap) },
+    open,
     closed: entries(props(root.node, context, false, 0, true).nodes, new Map()),
-    spacings: measure(root.node),
+    spacings: measure(root.node).map(s => {
+      const to = { ...s.to, id: instead.get(s.to.id) ?? s.to.id };
+      return s.kind === 'edge' ? { ...s, to } : { ...s, to, from: { ...s.from, id: instead.get(s.from.id) ?? s.from.id } };
+    }),
+    wrapped,
   };
 }
 
@@ -145,7 +180,6 @@ function attributeChanges(before: string[], after: string[], skip: (key: string)
 
 const variantsOf = (n: DesignNode): string => JSON.stringify(Object.entries(n.componentProperties ?? {})
   .filter(([, p]) => p.type === 'VARIANT').map(([name, p]) => [name, p.value]).sort());
-const imagesOf = (n: DesignNode): string => (n.fills ?? []).flatMap(p => p.visible !== false && p.type === 'IMAGE' ? [p.imageRef ?? ''] : []).join();
 
 /**
  * Another component or another variant says it all: what is inside follows from it. A layer that is not a component on
@@ -153,6 +187,15 @@ const imagesOf = (n: DesignNode): string => (n.fills ?? []).flatMap(p => p.visib
  */
 const summarizes = (a: DesignNode, b: DesignNode): boolean =>
   a.component !== undefined && b.component !== undefined && (a.componentKey !== b.componentKey || variantsOf(a) !== variantsOf(b));
+
+/** The colors, images and radius of what is inside a layer: what a variant can hide. */
+const insideLook = (n: Node): string => JSON.stringify(subtree(n).slice(1)
+  .map(c => JSON.stringify([paints(c.node.fills), paints(c.node.strokes), c.node.cornerRadius, c.node.rectangleCornerRadii])).sort());
+
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+const PADDING = { top: 'paddingTop', right: 'paddingRight', bottom: 'paddingBottom', left: 'paddingLeft' } as const;
+const isAuto = (n: DesignNode): boolean => ['HORIZONTAL', 'VERTICAL', 'GRID'].includes(n.layoutMode ?? '');
+const typeOf = (n: Node): string => n.type.toLowerCase().replaceAll('_', ' ');
 
 const listed = (texts: string[]): string => texts.length ? texts.map(t => quote(t)).join(', ') : 'none';
 
@@ -173,7 +216,14 @@ const PROPERTY = (name: string, value: string | undefined, text?: true): string 
 class Diff {
   private readonly changes: Change[] = [];
   /** The pairs of layers that were compared inside, by the id of the variation. */
-  private readonly matched = new Map<string, { a: Node; b: Node; path: string[] }>();
+  private readonly matched = new Map<string, { a: Node; b: Node; path: string[]; holder?: { a: Node; b: Node } }>();
+  private readonly moved = new Set<string>();
+  /** The same layers, by their id in the base. */
+  private readonly movedBefore = new Set<string>();
+  /** The layers of the base that leave. */
+  private readonly left = new Set<string>();
+  /** The sides of a container of the variation that a space line says. */
+  private readonly said = new Set<string>();
   /** Layers of the variation whose inside is summarized. */
   private readonly closed = new Set<string>();
   private readonly entered = new Map<string, Change>();
@@ -192,12 +242,13 @@ class Diff {
   run(): Change[] {
     this.pair(this.a.root, this.b.root, [], [], this.otherWidth, []);
     this.spaces();
+    this.paddings();
     this.positions();
     const distinct = new Map<string, Change>();
     for (const one of this.changes) {
       const key = JSON.stringify([one.kind, one.path, one.details, one.props?.map(l => l.replace(/^ *\S+/, ''))]);
       const same = distinct.get(key);
-      if (same) same.count = (same.count ?? 1) + 1;
+      if (same) same.ids = [...same.ids ?? [same.id], one.id];
       else distinct.set(key, one);
     }
     return [...distinct.values()];
@@ -213,14 +264,16 @@ class Diff {
    * `path` names the layer, and `below` is the path for what is inside it. `follows`: the width of the parent changed
    * only because the width of the screen did.
    */
-  private pair(a: Node, b: Node, path: string[], below: string[], follows: boolean, explained: string[]): void {
+  private pair(a: Node, b: Node, path: string[], below: string[], follows: boolean, explained: string[], holder?: { a: Node; b: Node }): void {
     const x = this.a.open.get(a.id), y = this.b.open.get(b.id);
-    this.matched.set(b.id, { a, b, path });
+    this.matched.set(b.id, { a, b, path, ...(holder ? { holder } : {}) });
     const details: string[] = [];
     const summary = summarizes(a.node, b.node);
     if (a.node.componentKey !== b.node.componentKey) {
       const named = (n: Node): string => n.node.component ? quote(oneLine(n.node.component)) : 'none';
       details.push(`component ${named(a)} → ${named(b)}`);
+    } else if (a.type !== b.type && ![a.type, b.type].every(t => t === 'INSTANCE' || t === 'COMPONENT')) {
+      details.push(`type ${typeOf(a)} → ${typeOf(b)}`);
     }
     // A variant of a set, given as the component itself, has only the values that its name says.
     const definition = b.node.type === 'COMPONENT' && b.node.component !== undefined;
@@ -252,7 +305,7 @@ class Diff {
     details.push(...attributeChanges(x?.attributes ?? [], y?.attributes ?? [], key => (key === 'w' && followsWidth) || still(key) || unsized(key)));
     const spans = (l?: NodeProps): string => ((l?.spans as string[] | undefined) ?? []).join('; ');
     if (spans(x) !== spans(y)) details.push(`runs ${spans(x) || 'none'} → ${spans(y) || 'none'}`);
-    if (imagesOf(a.node) !== imagesOf(b.node) && imagesOf(a.node) && imagesOf(b.node)) details.push('another image');
+    if (a.image !== b.image && a.image !== undefined && b.image !== undefined) details.push('another image');
     const notes = (l?: NodeProps): string[] => l?.notes ?? [];
     details.push(...without(notes(y), notes(x)).map(n => `new ${n}`), ...without(notes(x), notes(y)).map(n => `no longer ${n}`));
     if (summary) {
@@ -262,6 +315,7 @@ class Diff {
       const before = without(textsOf(a).map(oneLine), given(x)), after = without(textsOf(b).map(oneLine), given(y));
       const gone = without(before, after), come = without(after, before);
       if (gone.length || come.length) details.push(`texts inside ${listed(gone)} → ${listed(come)}`);
+      if (insideLook(a) !== insideLook(b)) details.push('inside not compared: props');
     }
     if (details.length) this.add('change', b.id, path, details);
     if (!summary) this.children(a, b, below, followsWidth, inside);
@@ -291,11 +345,18 @@ class Diff {
     for (const [x, y] of found.pairs) {
       // The path of a layer ends with its own name, also without a component or a name of its own.
       const own = [...path, among(y, two)];
-      this.pair(x, y, own, isStep(y) ? own : path, follows, explained);
+      this.pair(x, y, own, isStep(y) ? own : path, follows, explained, { a, b });
     }
+    this.stacking(a, b, path, found.pairs);
+    const placeOf = (n: Node, parent: Node): string => `${Math.round(n.box.x - parent.box.x)} ${Math.round(n.box.y - parent.box.y)}`;
     for (const moved of found.moved) {
-      const at = two.indexOf(moved);
-      const place = at === 0 ? `now before ${among(two[1]!, two)}` : `now after ${among(two[at - 1]!, two)}`;
+      // A layer in the same place only changed its stacking order.
+      const before = found.pairs.find(([, y]) => y === moved)![0];
+      if (placeOf(before, a) === placeOf(moved, b)) continue;
+      this.moved.add(moved.id);
+      this.movedBefore.add(before.id);
+      const index = two.indexOf(moved);
+      const place = index === 0 ? `now before ${among(two[1]!, two)}` : `now after ${among(two[index - 1]!, two)}`;
       this.add('change', moved.id, [...path, among(moved, two)], [`moved: ${place}`]);
     }
     for (const n of found.added) {
@@ -303,19 +364,38 @@ class Diff {
       const place = two.length === 1 ? [] : [at === 0 ? `before ${among(two[1]!, two)}` : `after ${among(two[at - 1]!, two)}`];
       const line = this.add('enters', n.id, [...path, among(n, two)], place);
       const entry = (c: Node): string[] => {
-        const l = this.b.closed.get(c.id);
+        // A layer inside an instance has no line of its own with the instances closed.
+        const l = this.b.closed.get(c.id) ?? this.b.open.get(c.id);
         return l ? lines(l, '') : c.children.flatMap(entry);
       };
       line.props = entry(n);
       this.entered.set(n.id, line);
     }
-    for (const n of found.removed) this.add('leaves', n.id, [...path, among(n, one)], []);
+    for (const n of found.removed) {
+      this.left.add(n.id);
+      this.add('leaves', n.id, [...path, among(n, one)], []);
+    }
   }
 
-  /** The value to write between the boxes, and the padding inside the components next to it. */
-  private static space(s: Spacing): { between: number; inside: number } {
-    const between = withApply(s).apply ?? s.visual;
-    return { between: Math.round(between * 10) / 10 + 0, inside: Math.round(componentPadding(s) * 10) / 10 + 0 };
+  /** Two layers that cover each other and are now the other way round. */
+  private stacking(a: Node, b: Node, path: string[], pairs: [Node, Node][]): void {
+    const index = (holder: Node, n: Node): number => holder.node.children?.indexOf(n.node) ?? -1;
+    const covers = (one: Box, two: Box): boolean => Math.min(one.x + one.width, two.x + two.width) > Math.max(one.x, two.x)
+      && Math.min(one.y + one.height, two.y + two.height) > Math.max(one.y, two.y);
+    for (const [x, y] of pairs) {
+      for (const [other, now] of pairs) {
+        const [then, after] = [[index(a, x), index(a, other)], [index(b, y), index(b, now)]];
+        if ([...then, ...after].includes(-1) || !covers(y.box, now.box)) continue;
+        if (then[0]! > then[1]! && after[0]! < after[1]!) {
+          this.add('change', y.id, [...path, among(y, b.children)], [`layer order: now below ${among(now, b.children)}`]);
+        }
+      }
+    }
+  }
+
+  /** The value to write between the boxes. */
+  private static space(s: Spacing): number {
+    return Math.round((withApply(s).apply ?? s.visual) * 10) / 10 + 0;
   }
 
   /** The spacings of each container that is on both sides. Equal changes of one container come as one line. */
@@ -335,7 +415,7 @@ class Diff {
       if (s.kind === 'pair') {
         const [end, start] = s.axis === 'y' ? ['below', 'above'] : ['right', 'left'];
         for (const [id, side] of [[s.from.id, end], [s.to.id, start]] as const) {
-          if (this.entered.has(id)) around.set(id, [...around.get(id) ?? [], `space ${side} ${Diff.space(s).between}`]);
+          if (this.entered.has(id)) around.set(id, [...around.get(id) ?? [], `space ${side} ${Diff.space(s)}`]);
         }
       }
       const container = this.matched.get(s.container.id);
@@ -358,8 +438,8 @@ class Diff {
         old = pairs.find(o => o.kind === 'pair' && o.axis === s.axis) ?? pairs[0];
         // Two layers that are new neighbors are news only with a space that the container did not have.
         if (!old) {
-          if (!before.some(o => o.kind === 'pair' && Diff.space(o).between === now.between)) {
-            report(s.container.id, container.path, label, `now ${now.between}`);
+          if (!before.some(o => o.kind === 'pair' && Diff.space(o) === now)) {
+            report(s.container.id, container.path, label, `now ${now}`);
           }
           continue;
         }
@@ -367,11 +447,9 @@ class Diff {
         if (old.kind === 'pair' && old.gapSource === 'auto' && s.gapSource === 'auto') continue;
       }
       const then = Diff.space(old);
-      const sides = [s.kind === 'pair' ? s.from.id : s.to.id, s.to.id];
-      if (then.between !== now.between) report(s.container.id, container.path, label, `${then.between} → ${now.between}`);
-      else if (then.inside !== now.inside && !sides.some(id => this.closed.has(id))) {
-        report(s.container.id, container.path, label, `padding in component ${then.inside} → ${now.inside}`);
-      }
+      if (then === now) continue;
+      this.said.add(s.kind === 'edge' ? `${s.container.id} ${s.side}` : `${s.axis} ${s.to.id}`);
+      report(s.container.id, container.path, label, `${then} → ${now}`);
     }
     for (const { id, path, label, value, times } of found.values()) {
       this.add('change', id, path, [`${label}${times > 1 ? ` and ${times - 1} more` : ''}: ${value}`]);
@@ -385,38 +463,116 @@ class Diff {
     return node ? nameOf(node) : id;
   }
 
-  /**
-   * Without Auto Layout, or placed by position, a layer can move and keep every gap. Then its distance to the top left
-   * of its container says it: for the first layer of each side, and for a layer with no neighbor.
-   */
-  private positions(): void {
-    const neighbors = (spacings: Spacing[]): Set<string> =>
-      new Set(spacings.flatMap(s => s.kind === 'pair' ? [s.from.id, s.to.id] : []));
-    const a = neighbors(this.a.spacings), b = neighbors(this.b.spacings);
-    const offset = (n: Node, parent: Node): [number, number] =>
-      [Math.round(n.box.x - parent.box.x), Math.round(n.box.y - parent.box.y)];
-    const end = (n: Node, parent: Node, axis: 0 | 1): number => axis
-      ? parent.box.y + parent.box.height - n.box.y - n.box.height : parent.box.x + parent.box.width - n.box.x - n.box.width;
-    for (const { a: before, b: after, path } of this.matched.values()) {
-      if (this.closed.has(after.id)) continue;
-      const free = !['HORIZONTAL', 'VERTICAL', 'GRID'].includes(after.node.layoutMode ?? '');
-      const pairs = after.children.flatMap(child => {
-        const found = this.matched.get(child.id);
-        return found && (free || child.node.layoutPositioning === 'ABSOLUTE') ? [found] : [];
+  /** The declared padding of a container that is on both sides, when no space line says it. */
+  private paddings(): void {
+    for (const { a, b, path } of this.matched.values()) {
+      if (this.closed.has(b.id) || !isAuto(a.node) || !isAuto(b.node)) continue;
+      const details = SIDES.flatMap(side => {
+        const then = Math.round((a.node[PADDING[side]] ?? 0) * 10) / 10, now = Math.round((b.node[PADDING[side]] ?? 0) * 10) / 10;
+        return then === now || this.said.has(`${b.id} ${side}`) ? [] : [`padding ${side}: ${then} → ${now}`];
       });
-      const least = (list: Node[], parent: Node, axis: 0 | 1): number => Math.min(...list.map(n => offset(n, parent)[axis]));
-      for (const { a: x, b: y } of pairs) {
-        const then = offset(x, before), now = offset(y, after);
-        const lonely = !a.has(x.id) && !b.has(y.id);
-        // A layer at the same distance from the other edge follows the size of its container.
-        const held = (i: 0 | 1): boolean => Math.abs(end(x, before, i) - end(y, after, i)) <= 1;
-        const moved = ([0, 1] as const).filter(i => then[i] !== now[i] && !held(i) && (lonely
-          || (then[i] === least(before.children, before, i) && now[i] === least(after.children, after, i))));
-        if (!moved.length) continue;
-        this.add('change', y.id, [...path, nameOf(y)], moved.map(i => `${i ? 'top' : 'left'} ${then[i]} → ${now[i]}`));
-      }
+      if (details.length) this.addTo(b.id, path, details);
     }
   }
+
+  /** Adds to the line of a layer, or starts one. */
+  private addTo(id: string, path: string[], details: string[]): void {
+    const line = this.changes.find(c => c.kind === 'change' && c.id === id);
+    if (line) line.details.push(...details);
+    else this.add('change', id, path, details);
+  }
+
+  /**
+   * A move that no space says. In Auto Layout, the padding, the alignment and the gaps say where a layer is. Without it,
+   * placed by position, or wrapped in another box, the distance to the top left of the container can be the only sign.
+   * A neighbor before the layer on the same axis explains it: its gap or its own move is said.
+   */
+  private positions(): void {
+    const before = (side: Side): { real: Map<string, string>; previous: Map<string, string[]> } => {
+      const previous = new Map<string, string[]>();
+      for (const s of side.spacings) {
+        if (s.kind === 'pair') previous.set(`${s.axis} ${s.to.id}`, [...previous.get(`${s.axis} ${s.to.id}`) ?? [], s.from.id]);
+      }
+      return { previous, real: new Map(subtree(side.root).flatMap(p => p.children.map(c => [c.id, p.id] as const))) };
+    };
+    const one = before(this.a), two = before(this.b);
+    for (const { a: x, b: y, path, holder } of this.matched.values()) {
+      if (!holder || this.closed.has(holder.b.id)) continue;
+      // In Auto Layout, the line of the new order says where the layer is.
+      if (this.moved.has(y.id) && isAuto(holder.b.node)) continue;
+      const absolute = y.node.layoutPositioning === 'ABSOLUTE';
+      const rewrapped = one.real.get(x.id) !== holder.a.id || two.real.get(y.id) !== holder.b.id
+        || this.a.wrapped.has(x.id) !== this.b.wrapped.has(y.id);
+      if (isAuto(holder.b.node) && !absolute && !rewrapped) continue;
+      const details = (['x', 'y'] as const).flatMap(axis => {
+        const length = axis === 'x' ? 'width' : 'height';
+        const then = Math.round(x.box[axis] - holder.a.box[axis]), now = Math.round(y.box[axis] - holder.b.box[axis]);
+        if (then === now) return [];
+        // A layer at the same distance from the far edge follows a container that changed its size.
+        const end = (n: Node, parent: Node): number => parent.box[axis] + parent.box[length] - n.box[axis] - n.box[length];
+        if (Math.abs(holder.a.box[length] - holder.b.box[length]) > 1 && Math.abs(end(x, holder.a) - end(y, holder.b)) <= 1) return [];
+        const was = one.previous.get(`${axis} ${x.id}`) ?? [];
+        const is = two.previous.get(`${axis} ${y.id}`) ?? [];
+        // What leaves, enters or changes its place moves what comes after it: its own line says so. A layer that was
+        // already before this one explains it with the same distance between the two, or with the line of their space.
+        const gap = (n: Node, previous: Node): number => Math.round(n.box[axis] - previous.box[axis] - previous.box[length]);
+        const along = (id: string): boolean => {
+          const found = this.matched.get(id);
+          return !!found && was.includes(found.a.id) && (this.said.has(`${axis} ${y.id}`) || gap(y, found.b) === gap(x, found.a));
+        };
+        const explained = !absolute && (was.some(id => this.left.has(id) || this.movedBefore.has(id))
+          || is.some(id => this.entered.has(id) || this.moved.has(id) || along(id)));
+        return explained ? [] : [`${axis === 'x' ? 'left' : 'top'} ${then} → ${now}`];
+      });
+      if (details.length) this.addTo(y.id, path, details);
+    }
+  }
+}
+
+/**
+ * All that the engine gives of a layer and that a person sees, without ids, names and the place of the screen. With
+ * `anyWidth`, without the widths too.
+ */
+const UNSEEN = new Set(['id', 'name', 'children', 'absoluteBoundingBox', 'absoluteRenderBounds', 'componentId', 'componentKey', '_figlens',
+  'constraints', 'componentPropertyDefinitions', 'boundVariables', 'styles', 'primaryAxisSizingMode', 'counterAxisSizingMode',
+  'layoutAlign', 'layoutGrow']);
+
+/** What says how the root sits in what holds it, and what it is called: the lines say what of it matters. */
+const OF_ROOT = new Set(['type', 'component', 'componentProperties', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning']);
+
+function ownOf(n: Node, root: Node, anyWidth: boolean): string {
+  const seen = Object.entries(n.node).filter(([key]) => !UNSEEN.has(key) && !(n === root && OF_ROOT.has(key)))
+    .sort(([a], [b]) => a.localeCompare(b));
+  const place = [n.box.x - root.box.x, n.box.y - root.box.y, ...(anyWidth ? [] : [n.box.width]), n.box.height];
+  return JSON.stringify([seen, place.map(Math.round)], (key, value: unknown) => {
+    if (key === 'boundVariables') return undefined;
+    // Component properties of the file end with `#` and an id.
+    if (key === 'componentProperties') return Object.entries(value as object).map(([name, p]) => [name.replace(/#[\d:]+$/, ''), p]);
+    return typeof value === 'number' ? Math.round(value * 100) / 100 : value;
+  });
+}
+
+/** The layers that make two trees differ, or none when they are equal. */
+function differing(a: Node, b: Node, anyWidth: boolean): string[] {
+  // The children in the order of painting.
+  const painted = (n: Node): Node[] => [...n.children].sort((x, y) => n.node.children!.indexOf(x.node) - n.node.children!.indexOf(y.node));
+  const all = (n: Node, root: Node): string => JSON.stringify([ownOf(n, root, anyWidth), painted(n).map(c => all(c, root))]);
+  if (all(a, a) === all(b, b)) return [];
+  const extra = (from: Node, to: Node): string[] => {
+    const left = new Map<string, number>();
+    for (const n of subtree(to)) {
+      const key = ownOf(n, to, anyWidth);
+      left.set(key, (left.get(key) ?? 0) + 1);
+    }
+    return subtree(from).flatMap(n => {
+      const key = ownOf(n, from, anyWidth), times = left.get(key) ?? 0;
+      left.set(key, times - 1);
+      return times > 0 ? [] : [n.id];
+    });
+  };
+  const found = extra(b, a).length ? extra(b, a) : extra(a, b);
+  // Equal layers in another tree: the screen says it.
+  return found.length ? found : [b.id];
 }
 
 /** A part is lower than the smallest phone or narrower than the narrowest screen, and at most half of the base. */
@@ -515,6 +671,12 @@ const titleOf = ({ document, label }: Entry): { title?: string } => {
   return title === undefined ? {} : { title };
 };
 
+/** `no difference` is only for two equal trees: else the answer says which layers it did not read. */
+function unread(compared: Compared, a: Node, b: Node, anyWidth: boolean): void {
+  const found = differing(a, b, anyWidth);
+  if (found.length) compared.unread = found;
+}
+
 const size = (box: Box): { width: number; height: number } => ({ width: Math.round(box.width), height: Math.round(box.height) });
 
 export function compare(base: Entry, others: Entry[], context: Context): Comparison {
@@ -532,7 +694,8 @@ export function compare(base: Entry, others: Entry[], context: Context): Compari
     }
   };
   read(side);
-  for (const entry of variations(others, base.document.id)) {
+  const distinct = new Map(variations(others, base.document.id).map(v => [v.document.id, v]));
+  for (const entry of distinct.values()) {
     // As the variant of its set that a layer of the base can use.
     const asVariant = tree(entry.set ? variant(entry.document, entry.set) : entry.document);
     const isOne = isPart(asVariant.box, root.box) || (asVariant.component !== root.component && ofComponent(root, asVariant).length > 0);
@@ -556,11 +719,15 @@ export function compare(base: Entry, others: Entry[], context: Context): Compari
         reason: layers.length ? reason : 'no layer of the base has its component, its name or its structure', guess: layers.length > 0 && guess,
       };
       // With one candidate, the part is compared with the layer that it replaces.
-      if (layers.length === 1) own = new Diff(other.id, sideOf(layers[0]!, context), found, false).run();
+      if (layers.length === 1) {
+        own = new Diff(other.id, sideOf(layers[0]!, context), found, false).run();
+        if (!own.length) unread(compared, layers[0]!, other, false);
+      }
     } else {
       const otherWidth = Math.abs(other.box.width - root.box.width) > 0.5;
       if (otherWidth) compared.otherWidth = true;
       own = new Diff(other.id, side, found, otherWidth).run();
+      if (!own.length) unread(compared, root, other, otherWidth);
     }
     compared.changes = own.length;
     changes.push(...own);
@@ -575,24 +742,36 @@ const titled = ({ id, title, width, height }: Comparison['base']): string =>
 
 const MARKS = { change: '~', enters: '+', leaves: '-' } as const;
 
-function changeLines({ kind, id, path, details, props: entry, count }: Change): string[] {
+/** The most ids on one line. */
+const PER_LINE = 8;
+
+function changeLines({ kind, id, path, details, props: entry, ids }: Change): string[] {
+  const all = ids ?? [id];
+  const groups = Array.from({ length: Math.ceil(all.length / PER_LINE) }, (_, i) => all.slice(i * PER_LINE, (i + 1) * PER_LINE).join(' '));
   return [
-    `  ${MARKS[kind]} ${path} [${id}]${count ? ` ×${count}` : ''}${details.length ? `: ${details.join('; ')}` : ''}`,
+    `  ${MARKS[kind]} ${path} [${groups[0]}]${ids ? ` ×${ids.length}` : ''}${details.length ? `: ${details.join('; ')}` : ''}`,
+    ...groups.slice(1).map(group => `      also [${group}]`),
     ...(entry ?? []).map(line => `      ${line}`),
   ];
+}
+
+/** What a variation without a line says. */
+function nothing({ unread: found }: Compared): string {
+  if (!found) return 'no difference';
+  return `differs in what compare does not read: ${found.slice(0, 3).join(' ')}${found.length > 3 ? ` +${found.length - 3}` : ''}`;
 }
 
 function block(s: Compared, changes: Change[]): string[] {
   const own = changes.filter(c => c.screen === s.id);
   const { part } = s;
   const head = `${titled(s)}:`;
-  if (!part) return [`${head} ${own.length ? `${own.length} difference${own.length === 1 ? '' : 's'}` : 'no difference'}`, ...own.flatMap(changeLines)];
+  if (!part) return [`${head} ${own.length ? `${own.length} difference${own.length === 1 ? '' : 's'}` : nothing(s)}`, ...own.flatMap(changeLines)];
   const layers = part.candidates.map(c => `  ${part.candidates.length > 1 ? 'candidate' : 'replaces'} ${c.path} [${c.id}]`
     + `${c.spaces.length ? `, spaces around it: ${c.spaces.join(', ')}` : ''}`);
   const why = `${part.reason}${part.guess ? ' (guess)' : ''}`;
   if (!layers.length) return [`${head} a part, ${why}`];
   if (layers.length > 1) return [`${head} a part with ${layers.length} candidates, ${why}: not chosen`, ...layers];
-  return [`${head} a part, ${why}`, ...layers, ...(own.length ? own.flatMap(changeLines) : ['  no difference'])];
+  return [`${head} a part, ${why}`, ...layers, ...(own.length ? own.flatMap(changeLines) : [`  ${nothing(s)}`])];
 }
 
 /** The first line, `+` enters, `-` leaves, `~` changes from the base to the variation. */
