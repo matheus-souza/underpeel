@@ -7,7 +7,7 @@ Never add gap and padding by hand: a layer declares only a part of the space tha
 
 ## Screens of a request
 
-Run `underpeel screens design.fig "<label>=<link>" ...` first, with every link of the request in one command: it lists the screens, the variations and what is not a screen. `(guess)` marks a deduction, with its evidence (`5 of 7 parts equal, missing: "Photo"`): ask the user when it changes the code. `other width` is not a state. `parts:` has the narrow pieces, such as header variations. `holds N possible screens`: ask for those ids.
+Run `underpeel screens design.fig "<label>=<link>" ...` first, with every link of the request in one command: it lists the screens, the variations and what is not a screen. `(guess)` marks a deduction, with its evidence (`5 of 7 parts equal, missing: "Photo"`): ask the user when it changes the code. `other width` is not a state. `parts:` has the narrow pieces, such as header variations. `holds N possible screens`: ask for those ids. Then `underpeel compare design.fig "<label>=<base>" "<label>=<other>" ...` lists only what each one changes: write the base once, then the states. `+` enters, `-` leaves, `~` changes. A part says which layer of the base it replaces: with `(guess)` or `not chosen`, ask the user.
 
 - One link for each variation (`Success with photo: <screen>`, `Success without photo: <screen>`): give each with its label. The first is the base.
 - One link for all (`Success with all variations: <section>`): take the base that it suggests.
