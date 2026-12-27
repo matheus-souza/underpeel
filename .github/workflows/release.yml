@@ -3,14 +3,23 @@ name: Release
 on:
   push:
     tags: ['v*']
-  # Builds and tests the four packages. It publishes nothing.
+  # These two build and test the four packages. They publish nothing.
   workflow_dispatch:
+  pull_request:
+    paths:
+      - install.sh
+      - scripts/launcher.sh
+      - scripts/node.sha256
+      - scripts/package.sh
+      - scripts/test-package.sh
+      - .github/workflows/release.yml
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   package:
