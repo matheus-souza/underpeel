@@ -74,15 +74,18 @@ async function ask(name: string, command: Command, args: string[]): Promise<stri
 test('no command passes 16,000 bytes on any page of the two public files', async t => {
   for (const file of [SDS, PLAYGROUND]) {
     await ask('tree', treeCommand, [file]);
-    for (const { id } of await listPages(file)) {
+    const pages = (await listPages(file)).map(page => page.id);
+    // One decode for all pages: a decode for each page would be most of the time of this test.
+    await prepare(file, pages);
+    for (const id of pages) {
       for (const json of [[], ['--json']]) {
         for (const all of [[], ['--all']]) await ask('measure', measureCommand, [file, id, ...all, ...json]);
         await ask('measure --platform', measureCommand, [file, id, '--platform', 'web', '--config', config, '--all', ...json]);
         await ask('audit (scale)', auditCommand, [file, id, '--config', config, ...json]);
         await ask('audit', auditCommand, [file, id, '--all', ...json]);
+        // The deepest tree holds the lines of every smaller depth.
         await ask('tree', treeCommand, [file, id, '--depth', '20', ...json]);
       }
-      await ask('tree', treeCommand, [file, id]);
     }
     for (const json of [[], ['--json']]) await ask('find', findCommand, [file, 'a', '--limit', '200', ...json]);
   }
@@ -95,18 +98,28 @@ test('no command passes 16,000 bytes on any page of the two public files', async
 interface Part { id: string; args: string[] }
 interface Reply { incomplete?: { next?: number }; parts?: Part[]; items?: Spacing[] }
 
-/** Follows the map down to the last part, as an agent does. */
-async function collect(file: string, node: string, flags: string[]): Promise<Spacing[]> {
+/**
+ * Follows the map down to the last part, as an agent does. It goes level by level, so that the parts of one level are
+ * read with one decode of the file. Each part is still read alone by the engine, not taken from the whole.
+ */
+async function collect(file: string, page: string): Promise<Spacing[]> {
   const out: Spacing[] = [];
-  for (let from: number | undefined = 1; from !== undefined;) {
-    const page = from === 1 ? [] : [`--from=${from}`];
-    const text = await ask('measure (part)', measureCommand, [file, node, '--all', '--json', ...flags, ...page]);
-    const reply = JSON.parse(text) as Reply | Spacing[];
-    if (Array.isArray(reply)) return [...out, ...reply];
-    if (reply.parts) await prepare(file, reply.parts.map(part => part.id));
-    for (const part of reply.parts ?? []) out.push(...await collect(file, part.id, part.args));
-    out.push(...reply.items ?? []);
-    from = reply.incomplete?.next;
+  for (let level: Part[] = [{ id: page, args: [] }]; level.length;) {
+    const next: Part[] = [];
+    for (const { id, args } of level) {
+      for (let from: number | undefined = 1; from !== undefined;) {
+        const more = from === 1 ? [] : [`--from=${from}`];
+        const reply = JSON.parse(await ask('measure (part)', measureCommand, [file, id, '--all', '--json', ...args, ...more])) as Reply | Spacing[];
+        if (Array.isArray(reply)) { out.push(...reply); break; }
+        next.push(...reply.parts ?? []);
+        out.push(...reply.items ?? []);
+        from = reply.incomplete?.next;
+      }
+    }
+    // A line of --own asks for the node of the map again: it is already read.
+    const unread = next.filter(part => !part.args.includes('--own')).map(part => part.id);
+    if (unread.length) await prepare(file, unread);
+    level = next;
   }
   return out;
 }
@@ -117,7 +130,7 @@ test('from the map, each spacing of a large page comes once: the parts add up to
   for (const [file, page] of LARGE) {
     const whole = measure(await readNode(file, page)).map(withApply);
     assert.ok(Buffer.byteLength(JSON.stringify(whole)) > MAX_BYTES, `${page} fits in one response`);
-    const found = await collect(file, page, []);
+    const found = await collect(file, page);
     assert.equal(found.length, whole.length, page);
     assert.deepEqual(sorted(found), sorted(whole), page);
     t.diagnostic(`${page}: ${found.length} spacings, each once`);

@@ -41,11 +41,41 @@ test('a page that starts inside a group repeats the line of the group', () => {
   assert.match(second!, /^summary\nGroup \[1:2\] \(continued\)\n {2}spacing \d+\n/);
 });
 
-test('a line longer than the cap is left out and said, never cut', () => {
+test('a line longer than the cap is cut and said, and the lines around it stay', () => {
   const text = fit(`summary\nshort\n${'y'.repeat(MAX_BYTES * 2)}\nlast`);
   assert.ok(fits(text));
-  assert.equal(text, `summary\nshort\n(a line of ${MAX_BYTES * 2} bytes is left out)\nlast`);
+  assert.match(text, new RegExp(`^summary\\nshort\\ny+ … \\(cut: ${MAX_BYTES * 2} bytes in all\\)\\nlast$`));
   assert.ok(fits(fit('z'.repeat(MAX_BYTES * 2))));
+});
+
+test('no page passes the cap, whatever the sizes of the summary, the group and the lines', () => {
+  const sizes = [10, 2500, 3900, 4000, 4100, 5000, 7900, 8000, 8100, 17_000];
+  const line = (size: number): string => 'é'.repeat(size / 2);
+  for (const head of sizes) {
+    for (const group of sizes) {
+      for (const inner of sizes) {
+        const text = [line(head), `G ${line(group)}`, ...Array.from({ length: 6 }, () => `  ${line(inner)}`), line(inner)].join('\n');
+        for (let from = 1; from !== undefined;) {
+          const page = fit(text, from);
+          assert.ok(fits(page), `head ${head}, group ${group}, line ${inner}, from ${from}: ${bytes(page)} bytes`);
+          const after = next(page);
+          assert.ok(after === undefined || after > from, 'a page moves on');
+          from = after!;
+        }
+      }
+    }
+  }
+});
+
+test('a long line shows its start, whole characters only, and its size', () => {
+  for (const start of ['', 'a', 'ab', 'abc']) {
+    const cause = `${start}${'😀'.repeat(MAX_BYTES)}`;
+    const text = fit(`engine failed: ${cause}`);
+    assert.ok(fits(text));
+    assert.ok(text.startsWith(`engine failed: ${start}😀😀`));
+    assert.ok(!text.includes('\uFFFD'));
+    assert.match(text, new RegExp(` … \\(cut: ${bytes(`engine failed: ${cause}`)} bytes in all\\)$`));
+  }
 });
 
 test('--from past the end is an error, also on a short text', () => {

@@ -8,6 +8,7 @@ import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { treeCommand } from './commands/tree.ts';
+import { clip } from './limit.ts';
 import { respond } from './reply.ts';
 
 const COMMANDS: Record<string, Command> = {
@@ -44,7 +45,8 @@ async function main([name, ...args]: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((e: unknown) => {
-  console.error(`underpeel: ${e instanceof Error ? e.message : String(e)}`);
+  // An error from before the command, as an unknown name, did not go through `respond`.
+  console.error(`underpeel: ${clip(e instanceof Error ? e.message : String(e))}`);
   if (isUsageError(e)) console.error(`\n${usage()}`);
   process.exitCode = isUsageError(e) ? 2 : 1;
 });

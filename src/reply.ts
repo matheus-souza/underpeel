@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, usageOf, type Command } from './command.ts';
 import { assertLocal } from './engine.ts';
-import { bytes, fit, isOver } from './limit.ts';
+import { bytes, clip, fit } from './limit.ts';
 
 interface Common { rest: string[]; help?: boolean; from?: number; out?: string }
 
@@ -54,6 +54,7 @@ async function answer(command: Command, args: string[]): Promise<string> {
   const { rest, help, from, out } = common(command, args);
   if (help) return usageOf(command);
   if (out !== undefined) {
+    if (from !== undefined) throw new UsageError('--out writes the whole response: do not add --from');
     assertLocal(out);
     // Before the command: reading the .fig is the slow step.
     if (await lstat(out).catch(() => undefined)) throw occupied(out);
@@ -71,7 +72,7 @@ export async function respond(command: Command, args: string[]): Promise<string>
   try {
     return await answer(command, args);
   } catch (error) {
-    if (error instanceof Error && isOver(error.message)) error.message = fit(error.message);
+    if (error instanceof Error) error.message = clip(error.message);
     throw error;
   }
 }

@@ -12,9 +12,11 @@ Cada agente limita o que uma ferramenta devolve. Acima do limite, ele corta o te
 O teto é único: 16.000 bytes UTF-8, abaixo do menor limite, com folga para o que o agente acrescenta.
 
 1. `src/limit.ts` é puro e aplica o teto. `respond`, em `src/reply.ts`, é o único caminho até a resposta de um comando, no CLI e no MCP. Um comando novo não precisa fazer nada para cumprir o teto.
-2. O que passa do teto vem em partes inteiras: linhas, ou itens da maior lista do JSON. Nada é cortado no meio. A resposta diz que está incompleta e como pedir o resto, com `--from`.
+2. O que passa do teto vem em partes inteiras: linhas, ou itens da maior lista do JSON. A resposta diz que está incompleta e como pedir o resto, com `--from`. Só uma linha ou um erro com mais de 4.000 bytes é cortado: ele mostra o início e o tamanho total.
 3. O `measure` grande troca o detalhe por um mapa: uma linha para o próprio nó e uma para cada filho que tem espaços, com o tamanho da resposta. O agente pede uma linha por vez. Um filho ainda grande devolve o mapa dele.
 4. `--own` mede só os espaços do próprio nó. `--part` mede um nó como parte de outro.
+
+No MCP, o teto vale para o texto que o agente recebe já decodificado, não para o envelope JSON, que é maior por causa dos escapes.
 
 ## Por que `--part`
 

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { linkSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, linkSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { promisify } from 'node:util';
 import type { Command } from '../src/command.ts';
 import { auditCommand } from '../src/commands/audit.ts';
 import { findCommand } from '../src/commands/find.ts';
@@ -48,6 +50,42 @@ test('--from gives the next part of a list, in the command and in MCP form', asy
   const second = await respond(findCommand, [`--from=${next}`, '--limit=200', '--', fig, 'x']);
   assert.match(second, new RegExp(`incomplete: lines ${next} to \\d+ of \\d+`));
   for (const from of ['0', 'x', '1.5']) await assert.rejects(respond(findCommand, [fig, 'x', '--from', from]), /--from takes a number/);
+});
+
+test('very long names never make a part pass the cap', async t => {
+  let largest = 0;
+  for (const [command, args] of [
+    [measureCommand, ['huge', '--all', '--own']], [measureCommand, ['huge', '--all']],
+    [treeCommand, ['huge', '--depth', '9']], [auditCommand, ['huge', '--config', config]],
+  ] as const) {
+    for (const json of [[], ['--json']]) {
+      for (let from: number | undefined = 1; from !== undefined;) {
+        const text = await respond(command, [fig, ...args, ...json, '--from', String(from)]);
+        largest = Math.max(largest, bytes(text));
+        assert.ok(bytes(text) <= MAX_BYTES, `${args.join(' ')} ${json.join('')} --from ${from}: ${bytes(text)} bytes`);
+        const next: string | undefined = (json.length ? /"next":(\d+)/ : /add --from (\d+)$/).exec(text)?.[1];
+        from = next === undefined ? undefined : Number(next);
+      }
+    }
+  }
+  t.diagnostic(`largest part with very long names: ${largest} bytes`);
+});
+
+test('the CLI keeps stdout and stderr inside the cap, also for an unknown command', async () => {
+  const long = 'é'.repeat(30_000);
+  for (const args of [[long], ['a\n'.repeat(30_000)], ['find', fig, 'x', `--${long}`], ['tree', fig, long]]) {
+    const failed = await promisify(execFile)(process.execPath, ['src/cli.ts', ...args]).then(
+      () => assert.fail('the command must fail'), (e: { stdout: string; stderr: string }) => e);
+    const size = Buffer.byteLength(failed.stdout) + Buffer.byteLength(failed.stderr);
+    assert.ok(size <= MAX_BYTES, `${size} bytes`);
+    assert.match(failed.stderr, /^underpeel: [\s\S]*cut: \d+ bytes in all/);
+  }
+});
+
+test('--out with --from is refused before a file is written', async () => {
+  const out = join(dir, 'from.txt');
+  await assert.rejects(respond(findCommand, [fig, 'x', '--out', out, '--from', '2']), /--out writes the whole response/);
+  assert.equal(existsSync(out), false);
 });
 
 test('--out writes the whole response and returns the path, the size and the summary', async () => {

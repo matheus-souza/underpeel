@@ -35,13 +35,31 @@ export const MANY: DesignNode = {
   children: Array.from({ length: 400 }, (_, i) => column(`5:${i}`, i * 200, 2, true)),
 };
 
+/** A node whose name and children names are very long, as a long text layer gives. */
+const huge = (size: number, mark: string): string => `${mark} ${'é'.repeat(size / 2)}`;
+export const HUGE: DesignNode = {
+  id: 'huge', name: huge(7900, 'Root'), type: 'FRAME', layoutMode: 'VERTICAL', itemSpacing: 7, paddingTop: 3, fills: fill,
+  absoluteBoundingBox: box(0, 0, 100, 400),
+  children: Array.from({ length: 12 }, (_, i): DesignNode => ({
+    id: `6:${i}`, name: huge([2500, 4000, 5000, 7900][i % 4]!, `Child ${i}`), type: 'FRAME', fills: fill,
+    absoluteBoundingBox: box(0, 3 + i * 17, 90, 10),
+    children: [0, 1].map(n => ({
+      id: `6:${i};${n}`, name: huge([7900, 2500][n]!, 'Inner'), type: 'TEXT', absoluteBoundingBox: box(n * 20, 3 + i * 17, 10, 10),
+    })),
+  })),
+};
+
 const find = (node: DesignNode, id: string): DesignNode | undefined =>
   node.id === id ? node : node.children?.map(c => find(c, id)).find(Boolean);
 
 function reply(args: string[]): object {
   const [command, , id] = args;
   switch (command) {
-    case 'nodes': return { document: id === 'wide' ? column('wide', 0, 900, true) : find(PAGE, id!) ?? find(MANY, id!) };
+    case 'nodes': {
+      const document = id === 'wide' ? column('wide', 0, 900, true) : find(PAGE, id!) ?? find(MANY, id!) ?? find(HUGE, id!);
+      if (!document) throw new Error(`no node ${id}`);
+      return { document };
+    }
     case 'tree': return { id: '0:0', type: 'DOCUMENT', children: [
       { id: '1:0', name: 'Page', type: 'CANVAS' }, { id: '1:9', name: 'Internal', type: 'CANVAS', visible: false },
     ] };
