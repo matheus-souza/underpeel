@@ -8,11 +8,12 @@ import { measureCommand } from './commands/measure.ts';
 import { propsCommand } from './commands/props.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
+import { screensCommand } from './commands/screens.ts';
 import { treeCommand } from './commands/tree.ts';
 import { stopEngines } from './engine.ts';
 import { respond } from './reply.ts';
 
-type Input = Record<string, string | number | boolean>;
+type Input = Record<string, string | number | boolean | string[]>;
 
 interface Tool {
   /** The command that does the work. The tool only turns typed arguments into its command line. */
@@ -46,9 +47,18 @@ const TOOLS: Record<string, Tool> = {
     properties: { ...TARGET, depth: { type: 'integer' }, from: FROM },
     required: ['file'],
   },
+  screens: {
+    command: screensCommand,
+    description: 'Screens of sections or nodes, and their variations.',
+    positionals: ['file', 'nodes'],
+    properties: {
+      file: TARGET.file, nodes: { type: 'array', items: STRING, description: 'id, link or "label=id"' }, from: FROM,
+    },
+    required: ['file', 'nodes'],
+  },
   measure: {
     command: measureCommand,
-    description: 'Visual spacing in a node, in px. In "28 = 16 padding + 12 gap", 28 is what a person sees. '
+    description: 'Visual spacing in px. In "28 = 16 padding + 12 gap", a person sees 28. '
       + 'Write "apply", else the first number. Keep component boxes: size or padding. "without them" is for none. "free" is size or alignment: keep.',
     positionals: ['file', 'node'],
     properties: {
@@ -69,7 +79,7 @@ const TOOLS: Record<string, Tool> = {
   },
   audit: {
     command: auditCommand,
-    description: 'Declared spacings off the underpeel.json scale, or all used.',
+    description: 'Spacings off the underpeel.json scale, or all used.',
     positionals: ['file', 'node'],
     properties: { ...TARGET, all: { type: 'boolean' }, config: STRING, from: FROM },
     required: ['file', 'node'],
@@ -83,7 +93,7 @@ const TOOLS: Record<string, Tool> = {
   },
   review: {
     command: reviewCommand,
-    description: 'Compare a PNG screenshot with a node. Not proof: '
+    description: 'Compare a PNG capture with a node. Not proof: '
       + 'it misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {
@@ -101,18 +111,20 @@ const PATHS = new Set(['file', 'out', 'config', 'capture', 'diff']);
 
 /** `--name=value` keeps a value inside its option, and `--` ends the options. */
 function toArgs({ positionals }: Tool, input: Input): string[] {
-  const value = (name: string): string => {
-    const text = String(input[name]);
+  const value = (name: string, given: unknown = input[name]): string => {
+    const text = String(given);
     if (!text.startsWith('-')) return text;
     // The engine reads this value again, without the `--`. A query is safe there.
     if (PATHS.has(name)) return `./${text}`;
-    if (name === 'node') throw new UsageError('a node is an id or a Figma link');
+    if (name === 'node' || name === 'nodes') throw new UsageError('a node is an id or a Figma link');
     return text;
   };
   const options = Object.keys(input)
     .filter(name => !positionals.includes(name) && input[name] !== false)
     .map(name => input[name] === true ? `--${name}` : `--${name}=${value(name)}`);
-  return [...options, '--', ...positionals.filter(name => name in input).map(value)];
+  const rest = positionals.filter(name => name in input)
+    .flatMap(name => [input[name]].flat().map(one => value(name, one)));
+  return [...options, '--', ...rest];
 }
 
 export function createServer(): McpServer {

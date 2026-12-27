@@ -137,6 +137,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel tree <file.fig>` | Lista as páginas do arquivo |
 | `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
+| `underpeel screens <file.fig> <node>...` | Lista as telas de sections ou de uma lista de nós, as variações e o que não é tela. Veja [Telas de uma section](#telas-de-uma-section) |
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
 | `underpeel measure ... --all` | Mostra todos os espaços |
 | `underpeel measure ... --json` | Mostra as medidas em JSON |
@@ -150,7 +151,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel <command> ... --from N` | Mostra a parte seguinte de uma resposta incompleta |
 | `underpeel <command> ... --out <file>` | Grava a resposta inteira em um arquivo novo e mostra o caminho, o tamanho e o resumo |
 | `underpeel <command> --help` | Mostra a ajuda de um comando |
-| `underpeel mcp` | Serve `find`, `tree`, `measure`, `props`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
+| `underpeel mcp` | Serve `find`, `tree`, `screens`, `measure`, `props`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home |
 
 `<node>` é o id de um nó, como `12:34`, ou um link do Figma com `node-id`.
@@ -178,6 +179,48 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 - Os valores vão do mais frequente ao mais raro. A saída para em 20 valores e diz quantos ficaram de fora.
 - `28 = 16 + 12` é uma soma: a escala costuma valer para cada parte. `16 ×9 (8 + 8 ×2)` quer dizer que 2 das 9 são essa soma. As partes são o gap e o padding de cada lado. Paddings aninhados de um lado aparecem como uma parte só.
 - `gap variables in this file` são as variáveis numéricas que o design limita a gap, em todos os modos. Valores negativos e variáveis de escopo aberto ficam de fora. São do arquivo inteiro, não do nó. A linha não aparece quando o arquivo não tem nenhuma. Quando o motor não consegue lê-las, a linha diz `not read` e o motivo.
+
+## Telas de uma section
+
+O designer junta as telas e as variações de uma demanda em uma section. Passe o link dela ao `screens`, antes de ler qualquer tela:
+
+```console
+$ underpeel screens design.fig 227:17739
+227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
+same structure (guess), base 321:9427 (top left):
+  321:9427 text "🍪 We use cookies!" 768x480, no Auto Layout
+  321:9718 text "🍪 We use cookies!" 375x812, other width, 2 of 2 parts equal, no Auto Layout
+no group:
+  227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
+  315:30280 text "Title" 375x812, 1 annotation, no Auto Layout
+components used:
+  "Page Product Results" ×3 [Platform=Desktop]
+  "Text" ×27
+  ...
+next: underpeel props design.fig 321:9427; underpeel measure design.fig 321:9427 --all
+```
+
+Um pedido pode ter um link ou vários. Passe todos em um comando, para o arquivo ser lido uma vez:
+
+```bash
+underpeel screens design.fig "Success with photo=<screen link>" "Success without photo=<screen link>"
+underpeel screens design.fig "Success=<section link>"
+underpeel screens design.fig "Success=<screen link>" "Header variations=<section link>"
+```
+
+- Um nó é uma section, uma página, um quadro, um grupo, um componente ou um conjunto, como id ou link do Figma, também sem `https://`. `"Nome=<node>"` dá a ele o seu nome, que substitui o nome do arquivo.
+- Um quadro ou grupo que só põe telas lado a lado é lido como uma section, com `<id> "nome" read as a section (guess)`. Ele não tem Auto Layout, há espaço entre as telas e, além delas, só textos e setas. Um quadro de até 1920 px de largura com fundo próprio nunca é dividido. Ele continua uma tela, com `holds 2 possible screens: <ids>`.
+- Uma linha por tela: id, nome, tamanho, `ready for dev` e a quantidade de anotações. O `props` mostra as anotações inteiras. Uma tela sem nome mostra o primeiro texto visível. Quando outras telas têm esse texto, ela mostra o primeiro texto dela que as outras não têm. `Frame 123` e `iPhone 14 - 1` contam como sem nome.
+- `variants of one set` é o que o arquivo diz das variantes de um conjunto. `same structure` e `same name base` são hipóteses, e a linha diz a evidência: `4 of 5 parts equal, not equal: "Dialog"`, também com `extra:` e `missing:`. Ela tem dois nomes e a quantidade dos outros. Uma parte é um componente com tudo o que há dentro, um texto ou uma imagem.
+- `same structure` exige 65% das partes. Também junta uma tela com todas as partes da outra, quando elas são metade da tela maior e duas não são de cabeçalho ou rodapé. O mesmo componente com outro conteúdo conta só a fração de textos e imagens iguais. Outro componente ou outra variante, também dentro dele, o torna diferente e não soma semelhança. Cores, tamanhos e espaços não são comparados. `same name base` exige nomes iguais até a última `/` e 50%, porque um nome com `/` pode ser uma pasta. Um cabeçalho ou rodapé que a maioria das telas tem pesa um décimo.
+- Uma cópia sem nome fica junto da original.
+- A hipótese perde um estado que muda a maior parte da tela, como uma lista vazia ou um carregamento. Duas telas com uma parte em comum além do cabeçalho e do rodapé não agrupam quando outra parte difere. Ela pode juntar telas do mesmo modelo que diferem em pouco.
+- `other width` marca uma tela com largura diferente da base. Não é um estado.
+- A base é o primeiro nó que você passou, mesmo quando você passa a section dele também, ou o que está no canto superior esquerdo.
+- Avisos: `no Auto Layout`, `is a group`, `pasted image: nothing to measure`, `same as <id>`, `holds N possible screens` e `hidden layer`, para um nó oculto que você passa.
+- `parts:` tem cada quadro, componente, instância ou grupo com menos de 320 px de largura e um texto ou componente dentro, e as variantes estreitas de um conjunto. Tem as mesmas colunas e os mesmos grupos das telas. Uma section com as variações de um cabeçalho dá partes. Um nó que você passa sozinho é uma tela, mesmo estreito. A exceção é um quadro ou grupo lido como section.
+- `other` tem notas, setas, adesivos e camadas soltas, com o texto. Camadas ocultas entram só na contagem.
+- O fim lista cada componente uma vez, com a quantidade e as variantes. O `--json` tem os mesmos dados.
 
 ## O que escrever para um nó
 

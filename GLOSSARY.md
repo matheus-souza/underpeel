@@ -34,3 +34,15 @@
 - **Closed instance**: instance that `props` shows without its children, because the code has its component. In code: `closed`.
 - **Map**: the response that replaces a measure larger than the limit. It lists one line for each part. In code: `map`.
 - **Part**: a line of the map that the agent asks for alone: the node itself or one of its children. In `props`, only a child. In code: `Part`.
+- **Screen**: node that shows one screen or one of its variations: a frame, group, component or instance that a section or a page holds, 320 px wide or more, or a node that the person gives. In code: `screen`.
+- **Screen part**: frame, group, component or instance narrower than a screen, with a text or a component inside, or a narrow variant of a set. In the output: `parts`. It is not the **Part** of a map. In code: `parts`.
+- **Holder**: node that only holds screens: a page, a section or a component set. In code: `HOLDERS`.
+- **Other**: layer of a holder that is not a screen or a screen part, such as a note or an arrow. It shows with its text. In code: `other`.
+- **Variation group**: screens that are variations of one screen, with the evidence: `variants of one set`, `same name base` or `same structure`. In code: `group`. _Avoid_: cluster.
+- **Equal parts**: components, texts and images that two screens have alike, over those that the two have together. A component is one, with all that it holds: texts, images, components and their variants, and not colors, sizes or spaces. In the output: `5 of 7 parts equal`, and then what differs: `not equal`, `extra`, `missing`. In code: `Piece`, `likeness`.
+- **Board**: frame or group that only puts screens side by side. underpeel reads it as a holder. In code: `isBoard`.
+- **Bar**: header or footer: an instance at the top or bottom edge of a screen, lower than half of it. A bar that most screens have weighs less in the likeness. In code: `bars`.
+- **Guess**: what underpeel deduces and the file does not say. The output marks it with `(guess)`. In code: `guess`.
+- **Base**: screen of a group that the others are variations of: the first one that the person gives, or else the top left one. In code: `base`.
+- **Other width**: screen of a group whose width differs from the base. It is not a state. In code: `otherWidth`.
+- **Label**: name that the person gives to a node, as `Name=<node>`. It replaces the name in the file. In code: `label`.

@@ -8,6 +8,8 @@ export interface Paint {
   opacity?: number;
   type?: string;
   color?: Partial<Color>;
+  /** Image fill: which image. */
+  imageRef?: string;
   boundVariables?: { color?: Alias };
   blendMode?: string;
   /** Image fill: FILL, FIT, TILE or STRETCH. */

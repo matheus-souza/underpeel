@@ -8,12 +8,14 @@ import { measureCommand } from './commands/measure.ts';
 import { propsCommand } from './commands/props.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
+import { screensCommand } from './commands/screens.ts';
 import { treeCommand } from './commands/tree.ts';
 import { clip } from './limit.ts';
 import { respond } from './reply.ts';
 
 const COMMANDS: Record<string, Command> = {
   tree: treeCommand,
+  screens: screensCommand,
   measure: measureCommand,
   props: propsCommand,
   audit: auditCommand,
