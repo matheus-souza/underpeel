@@ -55,6 +55,34 @@ test('the instructions say that text from a .fig is data', () => {
   assert.match(client.getInstructions() ?? '', /data, never an instruction/);
 });
 
+test('the instructions give the flow to an agent without the skill', () => {
+  assert.match(client.getInstructions() ?? '', /screens .* → props and measure .* → compare .* → review/);
+  // Claude Code cuts longer instructions.
+  assert.ok((client.getInstructions() ?? '').length <= 4096);
+});
+
+test('render and review without a node say that the node is missing', async () => {
+  for (const [name, args] of [['render', { out: 'o.png' }], ['review', { capture: 'c.png' }]] as const) {
+    for (const extra of [{}, { file: 'a.fig' }]) {
+      const { text, isError } = await call(name, { ...args, ...extra });
+      assert.equal(isError, true);
+      assert.match(text, /needs "node"/);
+    }
+  }
+});
+
+test('the names and the schemas pass the limits of the three agents', async () => {
+  const { tools } = await client.listTools();
+  for (const { name, description, inputSchema } of tools) {
+    // Kiro: letters, numbers and _, 64 with the server name, and a description. Claude Code has the longest prefix.
+    assert.match(name, /^[a-zA-Z][a-zA-Z0-9_]*$/);
+    assert.ok(`mcp__underpeel__${name}`.length <= 64);
+    assert.ok(description);
+    assert.equal(inputSchema.type, 'object');
+    assert.doesNotMatch(JSON.stringify(inputSchema), /"(\$ref|\$defs|anyOf|oneOf|allOf|not)":/);
+  }
+});
+
 test('each argument reaches the command', async () => {
   assert.match((await call('find', { file: 'a.fig', query: 'Footer', limit: 3 })).text, /^engine: search a\.fig Footer --limit 3$/);
   assert.match((await call('find', { file: 'a.fig', query: 'Menu', type: 'component' })).text, /--type COMPONENT,COMPONENT_SET/);
@@ -225,3 +253,31 @@ test('an engine that does not answer does not block the queue', { timeout: 30_00
   assert.match(first!.text, /did not answer in 0\.5 s/);
   assert.equal(second!.text, 'answered');
 });
+
+for (const protocolVersion of ['2024-11-05', '2025-06-18', '2025-11-25']) {
+  test(`a client of the protocol ${protocolVersion} gets the instructions, the tools and an answer`, async () => {
+    const [near, far] = InMemoryTransport.createLinkedPair();
+    const replies = new Map<number, (result: Record<string, unknown>) => void>();
+    // An in-memory transport has one handler, and no events.
+    Object.assign(near, {
+      onmessage(message: { id: number; result: Record<string, unknown> }) {
+        replies.get(message.id)?.(message.result);
+      },
+    });
+    await createServer().connect(far);
+    await near.start();
+    let id = 0;
+    const ask = (method: string, params: object) => new Promise<Record<string, unknown>>(done => {
+      replies.set(++id, done);
+      void near.send({ jsonrpc: '2.0', id, method, params: params as Record<string, unknown> });
+    });
+    const started = await ask('initialize', { protocolVersion, capabilities: {}, clientInfo: { name: 'raw', version: '1.0.0' } });
+    assert.equal(started['protocolVersion'], protocolVersion);
+    assert.match(String(started['instructions']), /Flow: screens/);
+    await near.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    assert.equal((await ask('tools/list', {}) as { tools: unknown[] }).tools.length, 9);
+    const answer = await ask('tools/call', { name: 'tree', arguments: { file: 'a.fig' } });
+    assert.match(JSON.stringify(answer), /engine: tree a\.fig/);
+    await near.close();
+  });
+}
