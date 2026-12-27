@@ -99,6 +99,7 @@ interface EngineReply {
   document?: EngineNode;
   components?: Record<string, { name: string; componentSetId?: string }>;
   componentSets?: Record<string, { name: string }>;
+  styles?: Record<string, { name: string }>;
 }
 
 /** Puts on each instance the name and the identity its component has in the design system. */
@@ -111,12 +112,32 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
-/** Reads one node with its instances expanded and its final geometry. */
-export async function readNode(file: string, node: string): Promise<DesignNode> {
+async function readReply(file: string, node: string): Promise<EngineReply & { document: EngineNode }> {
   const reply = JSON.parse(await run(['nodes', file, node])) as EngineReply;
   if (!reply.document?.id) throw new Error('the engine returned no document for this node');
   nameComponents(reply.document, reply);
-  return reply.document;
+  return reply as EngineReply & { document: EngineNode };
+}
+
+/** Reads one node with its instances expanded and its final geometry. */
+export async function readNode(file: string, node: string): Promise<DesignNode> {
+  return (await readReply(file, node)).document;
+}
+
+export interface NodeAndNames {
+  document: DesignNode;
+  /** The named styles that the nodes use, by id. */
+  styles: Record<string, { name: string }>;
+  /** Component names by id: an instance swap gives only the id. */
+  components: Record<string, string>;
+}
+
+/** `readNode`, with the names that the nodes refer to by id. */
+export async function readNodeAndNames(file: string, node: string): Promise<NodeAndNames> {
+  const { document, styles = {}, components = {}, componentSets = {} } = await readReply(file, node);
+  const names = Object.entries(components)
+    .map(([id, c]) => [id, componentSets[c.componentSetId ?? '']?.name ?? c.name] as const);
+  return { document, styles, components: Object.fromEntries(names) };
 }
 
 export interface Page { id: string; name: string }
@@ -297,4 +318,63 @@ export async function readGapVariables(file: string): Promise<number[]> {
     .filter(v => v.resolvedType === 'FLOAT' && v.scopes?.includes('GAP'))
     .flatMap(v => numbers({ id: v.id }, new Set()));
   return [...new Set(found)].filter(n => n >= 0).sort((a, b) => a - b);
+}
+
+/**
+ * The nodes of the styles, by id, with one read of the file. A style that the file does not have, as of a library, is
+ * null.
+ */
+export async function readStyleNodes(file: string, ids: string[]): Promise<Record<string, DesignNode | null>> {
+  const found: Record<string, DesignNode | null> = Object.fromEntries(ids.map(id => [id, null]));
+  // An id comes from the file: only one that cannot pass for an option goes to the engine.
+  const asked = ids.filter(id => /^\d+:\d+$/.test(id));
+  if (!asked.length) return found;
+  const output = await run(['nodes', file, '--ids', ...asked]);
+  for (const line of output.trim().split('\n')) {
+    const { nodeId, document } = JSON.parse(line) as { nodeId: string; document?: DesignNode };
+    if (document) found[nodeId] = document;
+  }
+  return found;
+}
+
+interface Collection { id: string; defaultModeId: string; modes: { modeId: string; name: string }[] }
+type ColorValue = { r?: number; g?: number; b?: number; type?: string; id?: string };
+
+export interface Variables {
+  /** Names by id. */
+  variables: Record<string, string>;
+  /** The value of each color variable in each mode of its collection. */
+  modes: Record<string, { name: string; hex: string; default: boolean; collection: string }[]>;
+}
+
+/** The variables that a node uses, or every local variable. */
+export async function readVariables(file: string, node?: string): Promise<Variables> {
+  const reply = JSON.parse(await run(['variables', file, ...(node === undefined ? [] : [node])])) as {
+    collections?: Collection[];
+    variables?: (Variable & { name: string; variableCollectionId?: string })[];
+  };
+  const { variables, collections = [] } = reply;
+  if (!variables) throw new Error('the engine returned no variables');
+  const byId = new Map(variables.map(v => [v.id, v]));
+  const byCollection = new Map(collections.map(c => [c.id, c]));
+  /** The color of a variable in a mode. An alias of another collection has the mode of that name, or its default. */
+  const hex = (id: string, mode: { modeId: string; name: string }, seen: Set<string>): string | undefined => {
+    const variable = byId.get(id);
+    const collection = byCollection.get(variable?.variableCollectionId ?? '');
+    if (!variable || !collection || seen.has(id)) return undefined;
+    const own = collection.modes.find(m => m.modeId === mode.modeId) ?? collection.modes.find(m => m.name === mode.name);
+    const value = variable.valuesByMode?.[own?.modeId ?? collection.defaultModeId] as ColorValue | number | undefined;
+    if (typeof value !== 'object') return undefined;
+    if (value.id !== undefined) return hex(value.id, mode, new Set([...seen, id]));
+    return `#${[value.r, value.g, value.b].map(c => Math.round((c ?? 0) * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const modes = variables.filter(v => v.resolvedType === 'COLOR').map(v => {
+    const collection = byCollection.get(v.variableCollectionId ?? '');
+    const values = (collection?.modes ?? []).flatMap(mode => {
+      const found = hex(v.id, mode, new Set());
+      return found === undefined ? [] : [{ name: mode.name, hex: found, default: mode.modeId === collection!.defaultModeId, collection: collection!.id }];
+    });
+    return [v.id, values] as const;
+  });
+  return { variables: Object.fromEntries(variables.map(v => [v.id, v.name])), modes: Object.fromEntries(modes) };
 }
