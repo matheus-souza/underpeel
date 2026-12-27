@@ -31,9 +31,9 @@ interface Tool {
 }
 
 const STRING = { type: 'string' };
-/** Where the next part of a long response starts. */
-const FROM = { type: 'integer' };
-const TARGET = { file: { ...STRING, description: '.fig path or link' }, node: { ...STRING, description: 'id (12:34) or Figma link' } };
+/** Where the next part of a long response starts. Without a description, an agent put a node there. */
+const FROM = { type: 'integer', description: 'line' };
+const TARGET = { file: { ...STRING, description: '.fig or link' }, node: { ...STRING, description: 'id or Figma link' } };
 
 /** One entry per command. The key is the tool name. */
 const TOOLS: Record<string, Tool> = {

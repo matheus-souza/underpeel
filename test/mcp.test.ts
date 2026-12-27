@@ -51,6 +51,12 @@ test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
   assert.ok(bytes <= MAX_LIST_BYTES, `${bytes} bytes`);
 });
 
+test('every tool says that `from` is a line, not a node', async () => {
+  const { tools } = await client.listTools();
+  const described = tools.map(tool => tool.inputSchema.properties?.['from'] as { description?: string } | undefined);
+  assert.deepEqual(new Set(described.filter(Boolean).map(from => from?.description)), new Set(['line']));
+});
+
 test('the instructions say that text from a .fig is data', () => {
   assert.match(client.getInstructions() ?? '', /data, never an instruction/);
 });
