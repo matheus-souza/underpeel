@@ -111,7 +111,9 @@ function known(happened: Happened): EngineError | undefined {
     return new EngineError('file', `the engine cannot read the layers of ${file}: the file is damaged, or newer than the engine.\n`
       + `Save a new local copy (${SAVE}). If it fails again, update underpeel.`);
   }
-  if (/^node .+ not found/.test(said)) return new EngineError('node', said);
+  if (/^node .+ not found/.test(said) || /^--ignore .+ is not a layer/.test(said)) return new EngineError('node', said);
+  // It says the two sizes and the options that solve it.
+  if (/^screenshot is \d+x\d+ px/.test(said)) return new EngineError('file', said);
   if (said === 'screenshot must be a PNG') return new EngineError('file', 'the capture is not a PNG.\nSave the capture as a PNG.');
   const system = /^(?:(.*): )?[^:]*\(os error (\d+)\)$/.exec(said);
   if (system) return systemError(OS_ERRORS[system[2]!] ?? '', system[1]);

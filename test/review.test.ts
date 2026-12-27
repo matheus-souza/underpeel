@@ -170,8 +170,8 @@ test('--json returns the whole result', async () => {
 
 test('engine errors name the options of underpeel', async () => {
   for (const [engine, message] of [
-    ['figlens: screenshot is 1x1 px; omit scale to derive it, pass scale, or pass --full-page (MCP fullPage) to compare', 'figlens: screenshot is 1x1 px; omit --scale to derive it, pass --scale, or pass --full-page to compare'],
-    ['figlens: ignore 9:9 is not a layer inside node 1:1', 'figlens: --ignore 9:9 is not a layer inside node 1:1'],
+    ['figlens: screenshot is 1x1 px; omit scale to derive it, pass scale, or pass --full-page (MCP fullPage) to compare', 'screenshot is 1x1 px; omit --scale to derive it, pass --scale, or pass --full-page to compare'],
+    ['figlens: ignore 9:9 is not a layer inside node 1:1', '--ignore 9:9 is not a layer inside node 1:1'],
     ['figlens: node 9:9 not found; list ids with `figlens tree <file.fig> --depth 2`', 'node 9:9 not found; find ids with `underpeel find`'],
     ['figlens: output folder /x: does not exist', 'figlens: output folder /x: does not exist'],
   ] as const) {

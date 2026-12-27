@@ -66,6 +66,15 @@ test('the errors of the system in the words of the engine are said in ours', () 
   says(run({ said: 'screenshot must be a PNG' }), 'file', /capture is not a PNG/);
 });
 
+test('a wrong capture or --ignore is not a failure of the engine', () => {
+  const size = 'screenshot is 2x1 px but node 1:2 (2x2) is 2x2 px at scale 1; capture the whole frame';
+  const layer = '--ignore 9:9 is not a layer inside node 1:2';
+  for (const [said, kind] of [[size, 'file'], [layer, 'node']] as const) {
+    const error = run({ said, command: 'compare-image' });
+    assert.deepEqual([error.kind, error.message], [kind, said]);
+  }
+});
+
 test('a limit of the engine says that memory does not help, and the narrow form', () => {
   const said = 'parse budget exceeded: decoded items (limit 16777216); use a smaller local copy';
   says(run({ said, command: 'search', narrow: false }), 'items', /more than 16777216 items/, /More memory does not help/, /find --node/);
