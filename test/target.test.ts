@@ -134,24 +134,24 @@ const run = (command: Command, ...args: string[]) => respond(command, args).then
 test('every command that reads a .fig takes the link alone', async () => {
   writeFileSync(join(root, 'capture.png'), '');
   const cases: [Command, string[], string | RegExp][] = [
-    [treeCommand, [link()], `engine: nodes ${APP} 1:2`],
-    [treeCommand, ['figma.com/design/Key1/n'], `engine: tree ${APP} --depth 1 --json`],
-    [findCommand, [link(), 'Footer'], `engine: search ${APP} Footer --node 1:2 --limit 10`],
-    [findCommand, ['figma.com/design/Key1/n', 'Footer'], `engine: search ${APP} Footer --limit 10`],
-    [screensCommand, [link(), `B=${link('Key1', '3-4')}`], `engine: nodes ${APP} --ids 1:2 3:4`],
-    [compareCommand, [link(), link('Key1', '3-4')], `engine: nodes ${APP} --ids 1:2 3:4`],
-    [measureCommand, [link()], `engine: nodes ${APP} 1:2`],
-    [propsCommand, [link()], `engine: nodes ${APP} 1:2`],
-    [auditCommand, [link()], `engine: nodes ${APP} 1:2`],
-    [renderCommand, [link(), 'o.png'], `engine: export ${APP} 1:2 o.png`],
-    [reviewCommand, [link(), 'capture.png'], `engine: compare-image ${APP} 1:2 capture.png --limit 5`],
+    [treeCommand, [link()], `figlens: engine: nodes ${APP} 1:2`],
+    [treeCommand, ['figma.com/design/Key1/n'], `figlens: engine: tree ${APP} --depth 1 --json`],
+    [findCommand, [link(), 'Footer'], `figlens: engine: search ${APP} Footer --node 1:2 --limit 10`],
+    [findCommand, ['figma.com/design/Key1/n', 'Footer'], `figlens: engine: search ${APP} Footer --limit 10`],
+    [screensCommand, [link(), `B=${link('Key1', '3-4')}`], `figlens: engine: nodes ${APP} --ids 1:2 3:4`],
+    [compareCommand, [link(), link('Key1', '3-4')], `figlens: engine: nodes ${APP} --ids 1:2 3:4`],
+    [measureCommand, [link()], `figlens: engine: nodes ${APP} 1:2`],
+    [propsCommand, [link()], `figlens: engine: nodes ${APP} 1:2`],
+    [auditCommand, [link()], `figlens: engine: nodes ${APP} 1:2`],
+    [renderCommand, [link(), 'o.png'], `figlens: engine: export ${APP} 1:2 o.png`],
+    [reviewCommand, [link(), 'capture.png'], `figlens: engine: compare-image ${APP} 1:2 capture.png --limit 5`],
   ];
   for (const [command, args, sent] of cases) assert.equal(await run(command, ...args), sent, args.join(' '));
 });
 
 test('--config gives the files too', async () => {
   writeFileSync(join(root, 'ci.json'), JSON.stringify({ files: { Zz9: 'other.fig' } }));
-  assert.equal(await run(auditCommand, link('Zz9'), '--config', 'ci.json'), 'engine: nodes other.fig 1:2');
+  assert.equal(await run(auditCommand, link('Zz9'), '--config', 'ci.json'), 'figlens: engine: nodes other.fig 1:2');
 });
 
 test('a suggested command quotes a path that a shell would split', () => {
@@ -214,7 +214,7 @@ test('an unknown form with a .fig works as before without files, and is an error
 
 test('--config without files still uses the files of the nearest underpeel.json', async () => {
   writeFileSync(join(root, 'scale.json'), '{"scale": [4]}');
-  assert.equal(await run(auditCommand, link(), '--config', 'scale.json'), `engine: nodes ${APP} 1:2`);
+  assert.equal(await run(auditCommand, link(), '--config', 'scale.json'), `figlens: engine: nodes ${APP} 1:2`);
   assert.match(await run(auditCommand, 'other.fig', link(), '--config', 'scale.json'), /for this link, not other\.fig/);
 });
 

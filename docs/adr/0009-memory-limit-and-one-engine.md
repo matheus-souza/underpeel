@@ -3,6 +3,7 @@
 The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Without protection, a Linux system can end the whole terminal, with every program in it. So underpeel limits the engine and runs one at a time for each user.
 
 - On Linux, `/bin/sh` sets `ulimit -S -v` and then becomes the engine with `exec`. The process id stays, so the time limit, the cancel and the signals do not change. The values are arguments, never text of the script.
+- The shell waits for a line of input before it becomes the engine. underpeel sends it after the turn names the process. So an underpeel that is killed at the start leaves no engine outside the turn.
 - The limit is the available memory, less a reserve, plus the address space that the engine takes and does not use. On the public samples, `VmPeak` minus `VmHWM` was 35 MB with 1 core and 123 MB with 12. The formula is `32 + 8 × cores`.
 - The limit is never below `640 + 8 × cores` MB. A search on the public sample of 8 MB needs 528 MB with 1 core and 620 MB with 12.
 - In a cgroup with a limit, the free memory is the limit, less the use, plus the inactive file cache. underpeel reads the cgroup of the process and its parents, in version 1 and 2.
@@ -18,7 +19,7 @@ The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Withou
 
 ## What it does not cover
 
-- macOS does not apply `ulimit -v`. There, only the turn protects.
+- macOS does not apply `ulimit -v`. There, and on a Linux without `/proc/meminfo`, only the turn protects, and underpeel starts the engine with no shell. An underpeel killed in the moment before the turn names the engine leaves an engine outside the turn.
 - `systemd-oomd` watches the memory pressure of a whole group, such as a terminal. It can still end the group, when the other programs of the group use most of the memory.
 - An underpeel that is killed with `SIGKILL` leaves its engine alive, with no time limit. The engine keeps the turn until it ends. Past the time limit, the next underpeel stops it, when `/proc` proves that the process is still that engine. Before that, the error gives its process id. On macOS the turn ends with its time, and the engine is not stopped.
 - A process of another PID namespace, such as a container that shares the cache folder, cannot be checked. Its turn holds until it gives it back, or until the time limit of the engine and 30 s. In that time, a turn of a live owner is never taken.

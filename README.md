@@ -571,15 +571,17 @@ For most reads, underpeel does not give the whole file to the engine. It gives a
 These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` and `tree` read a cut.
-- `find` reads the whole file. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. Without the memory for that, the results come with a warning.
+- `find` reads the whole file. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that read fails, such as for lack of memory, the results come with a warning that says why.
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
-- When there is no cut, or the engine fails on it, the engine reads the whole file.
+- When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
 - `UNDERPEEL_CUT=off` turns the cut off.
 
 ### Memory
 
-The engine holds in memory all of the file that it reads. So underpeel protects the rest of the computer:
+The engine holds in memory all of the file that it reads. More memory is not always enough: the engine refuses to read more than 16,777,216 items, or 256 MB of layer data, with any memory. A cut of one screen is how to read such a file.
+
+So underpeel protects the rest of the computer:
 
 - Only one engine runs at a time for each user, among all underpeel processes. The others wait, and say so on stderr after 2 s. A process that ended does not keep its turn. When underpeel is killed, its engine keeps the turn until it ends.
 - On Linux and WSL, the engine has a memory limit (`ulimit -v`). It is the free memory, less a reserve of 512 MB or 10% of the memory, whichever is larger. The limit is never below 640 MB plus 8 MB for each core, which reads a file of 8 MB.
@@ -731,6 +733,25 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - `review` can miss a light border, divider or background. It ignores a color difference of up to 48 levels in 255, and up to 16 with `--strict`.
 - `review` cannot tell a wider window from a higher density. Capture at the width of the node.
 - Check that the Figma terms and the owner of the design allow you to read the `.fig` file outside Figma.
+
+## When something fails
+
+An error says its cause first, and then what to do.
+
+| Situation | What to do |
+|---|---|
+| The file is too large to read whole: too many items | Give the link or node id of one screen. In `find`, use `--node`. More memory does not help |
+| The cut did not fit in the memory | Set `UNDERPEEL_MEMORY` above the number in the message, or close other programs |
+| The engine ran out of memory | Ask for a smaller node, or a smaller `--scale` in `render`. Or close other programs |
+| The engine did not answer in time | Set `UNDERPEEL_ENGINE_TIMEOUT` to more seconds |
+| The file is empty, damaged or not a design file | Save the local copy again (`File > Save local copy` in Figma) |
+| The engine crashed, or gave an answer that underpeel cannot read | Run with `UNDERPEEL_DEBUG=1`, and report the lines |
+| The disk is full, or there is no permission | Free the disk, change the permission, or use another path |
+
+- `UNDERPEEL_DEBUG=1` writes each step to stderr: the time, the memory limit, the size of the layers, why there is no cut, and how each program ended. It writes no name and no text of the design. With MCP, it is in the log of the server.
+- With MCP, set these variables in the configuration of the server (`env`), and restart it.
+- Exit code 0: the command answered. 1: it failed, or `doctor` found something that stops the use. 2: wrong arguments.
+- With MCP, a failed call has `isError` and the same text.
 
 ## Update and uninstall
 

@@ -1,6 +1,6 @@
 /** `canvas.fig`: a header and chunks, each with its length. The first chunk is the schema, the second the message. */
 import { deflateRawSync, inflateRawSync, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
-import { bad } from './error.ts';
+import { bad, TooLarge } from './error.ts';
 
 const MAGIC = 'fig-kiwi';
 /** The magic and the version. */
@@ -39,8 +39,9 @@ export const isZstd = (chunk: Buffer): boolean => chunk.length >= 4 && chunk.rea
 export function inflate(chunk: Buffer, maxOutputLength = MAX_INFLATED): Buffer {
   try {
     return (isZstd(chunk) ? zstdDecompressSync : inflateRawSync)(chunk, { maxOutputLength });
-  } catch {
-    return bad('a chunk does not decompress, or it is too large');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw new TooLarge('a chunk is too large to decompress');
+    return bad('a chunk does not decompress');
   }
 }
 
