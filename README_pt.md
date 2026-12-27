@@ -570,7 +570,7 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
-- `find` lê o arquivo inteiro. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Sem memória para isso, os resultados vêm com um aviso.
+- `find` lê o arquivo inteiro. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando essa leitura falha, por falta de memória, por exemplo, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
@@ -741,13 +741,14 @@ Um erro diz primeiro a causa, e depois o que fazer. As mensagens saem em inglês
 |---|---|
 | O arquivo é grande demais para ler inteiro: itens demais | Dê o link ou o id do nó de uma tela. No `find`, use `--node`. Mais memória não ajuda |
 | O recorte não coube na memória | Defina `UNDERPEEL_MEMORY` acima do número da mensagem, ou feche outros programas |
-| O motor ficou sem memória | Feche outros programas, peça um nó menor ou use uma cópia com só uma página |
+| O motor ficou sem memória | Peça um nó menor, ou um `--scale` menor no `render`. Ou feche outros programas |
 | O motor não respondeu no prazo | Defina `UNDERPEEL_ENGINE_TIMEOUT` com mais segundos |
-| O arquivo está vazio, incompleto ou não é `.fig` | Salve a cópia local de novo (`File > Save local copy` no Figma) |
+| O arquivo está vazio, danificado ou não é de design | Salve a cópia local de novo (`File > Save local copy` no Figma) |
 | O motor quebrou, ou deu uma resposta que o underpeel não lê | Rode com `UNDERPEEL_DEBUG=1` e informe as linhas |
 | O disco está cheio, ou falta permissão | Libere o disco, mude a permissão ou use outro caminho |
 
 - `UNDERPEEL_DEBUG=1` escreve cada passo no stderr: o tempo, o teto de memória, o tamanho das camadas, por que não há recorte e como cada programa terminou. Não escreve nome nem texto do design. No MCP, fica no log do servidor.
+- No MCP, defina estas variáveis na configuração do servidor (`env`) e reinicie-o.
 - Código de saída 0: o comando respondeu. 1: falhou, ou o `doctor` achou algo que impede o uso. 2: argumentos errados.
 - No MCP, uma chamada que falha tem `isError` e o mesmo texto.
 

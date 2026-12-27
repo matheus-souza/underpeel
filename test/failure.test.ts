@@ -50,10 +50,16 @@ test('a file that is empty, incomplete, or not a .fig says which of them', () =>
   says(run({ said, head: { size: 9, zip: false } }), 'file', /is not a \.fig file/);
   says(run({ said }), 'file', /is not a \.fig file/);
   says(run({ said: 'a.fig: no canvas.fig (specified file not found in archive)' }), 'file', /ZIP with no canvas\.fig/);
-  for (const one of ['a.fig: not a fig-kiwi canvas', 'message does not match its schema', 'canvas.fig has 1 chunk(s), expected schema and message']) {
+  for (const one of ['message does not match its schema', 'canvas.fig has 1 chunk(s), expected schema and message']) {
     says(run({ said: one }), 'file', /cannot read the layers of a\.fig/);
   }
   assert.doesNotMatch(run({ said }).message, /EOCD|Zip archive/);
+  const zip = { size: 9, zip: true };
+  for (const one of ['invalid Zip archive: No CDFH found', 'Invalid checksum', 'corrupt deflate stream', 'Failed to parse block header: X',
+    'no canvas.fig (invalid Zip archive: Invalid local file header)']) {
+    says(run({ said: `a.fig: ${one}`, head: zip }), 'file', /^a\.fig is damaged/, /Copy it again/);
+  }
+  says(run({ said: 'a.fig: not a fig-kiwi canvas', head: zip }), 'file', /not a design file: it is a FigJam board/);
 });
 
 test('the errors of the system in the words of the engine are said in ours', () => {
@@ -64,6 +70,8 @@ test('the errors of the system in the words of the engine are said in ours', () 
   says(run({ said: 'Read-only file system (os error 30)' }), 'file', /read-only/);
   says(run({ said: 'Something (os error 5)' }), 'other', /^figlens: Something/);
   says(run({ said: 'screenshot must be a PNG' }), 'file', /capture is not a PNG/);
+  says(run({ said: 'invalid PNG screenshot' }), 'file', /damaged PNG/, /Capture the screen again/);
+  says(run({ said: 'output is read-only' }), 'file', /output file is read-only/, /another path/);
 });
 
 test('a wrong capture or --ignore is not a failure of the engine', () => {
@@ -91,7 +99,7 @@ test('an engine that crashes says the signal or the fault, and that the command 
 
 test('memory, time, size and start errors have their own action', () => {
   says(run({ signal: 'SIGKILL', limit: 700 }), 'memory', /system stopped the engine.*700 MB/, /UNDERPEEL_MEMORY/);
-  says(run({ said: 'out of memory', scaled: true }), 'memory', /smaller --scale/);
+  says(run({ said: 'out of memory', command: 'export', limit: 700 }), 'memory', /smaller --scale/);
   says(run({ said: 'a.fig: out of memory', command: 'search', narrow: false, limit: 700 }), 'memory', /find --node/);
   says(run({ late: 2 }), 'time', /did not answer in 2 s on the whole file/, /UNDERPEEL_ENGINE_TIMEOUT/);
   says(run({ late: 2, phase: 'cut' }), 'time', /on a cut of the file/);
@@ -106,7 +114,24 @@ test('memory, time, size and start errors have their own action', () => {
   says(badAnswer('the engine returned no pages'), 'other', /no pages\.\nRun it again/);
 });
 
+test('the action for memory is one that changes something', () => {
+  const said = 'out of memory';
+  // The limit that a person set does not follow the free memory.
+  const asked = run({ said, limit: 700, asked: true });
+  says(asked, 'memory', /Ask for a smaller node, or set UNDERPEEL_MEMORY above 700 \(MB\)/);
+  assert.doesNotMatch(asked.message, /other programs/);
+  says(run({ said }), 'memory', /Ask for a smaller node, or close other programs$/);
+  says(run({ said, command: 'tree', narrow: false, limit: 700 }), 'memory', /\nUse a copy of the \.fig with only this page/);
+  const render = run({ said, command: 'export', limit: 700 });
+  // Both reads ran out of memory: a copy with one page would not help.
+  says(both(render, { phase: 'cut', error: render }, room), 'memory', /smaller --scale or a smaller node/);
+  says(both(items, { phase: 'cut', error: render }, room), 'items', /smaller --scale or a smaller node/);
+  const small = { phase: 'making' as const, error: notMade('memory', 400) };
+  assert.doesNotMatch(both(items, small, { limit: 400, asked: true, total: 1000 }).message, /such as|other programs/);
+});
+
 test('the kinds of a failed cut', () => {
+  assert.equal(cutKind("ENOENT: no such file or directory, mkdtemp '/x/y'", undefined), 'disk');
   assert.equal(cutKind('', 'SIGKILL'), 'memory');
   assert.equal(cutKind('FATAL ERROR: JavaScript heap out of memory', 'SIGABRT'), 'memory');
   assert.equal(cutKind('underpeel: ENOSPC: no space left on device', undefined), 'disk');
@@ -114,11 +139,12 @@ test('the kinds of a failed cut', () => {
 });
 
 const items = run({ said: 'parse budget exceeded: decoded items (limit 16777216); x' });
+const room = { limit: 400, asked: false, total: 8000 };
 const outOfMemory = run({ said: 'out of memory', limit: 400 });
 
 test('when the cut and the whole file fail, both are said, with the action for the cut', () => {
   const made = (kind: Parameters<typeof notMade>[0], limit?: number) =>
-    both(items, { phase: 'making', error: notMade(kind, limit, 5) }, limit);
+    both(items, { phase: 'making', error: notMade(kind, limit, 5) }, { ...room, limit });
   says(made('memory', 400), 'items', /16777216 items/, /could not make it in 400 MB/, /UNDERPEEL_MEMORY above 400 \(MB\), such as 1200/);
   says(made('memory', 1000), 'items', /such as 2000/);
   says(made('time'), 'items', /not ready in 5 s/, /UNDERPEEL_ENGINE_TIMEOUT/);
@@ -129,17 +155,17 @@ test('when the cut and the whole file fail, both are said, with the action for t
 
 test('an error of the engine on the cut comes first only when the whole file had no room', () => {
   const wrong = run({ said: 'bad thing' });
-  says(both(outOfMemory, { phase: 'cut', error: wrong }, 400), 'other', /^figlens: bad thing\nThe whole file also failed: the engine ran out of memory/);
-  says(both(wrong, { phase: 'cut', error: outOfMemory }, 400), 'other', /^figlens: bad thing\.\nA cut .*ran out of memory/);
+  says(both(outOfMemory, { phase: 'cut', error: wrong }, room), 'other', /^figlens: bad thing\nThe whole file also failed: the engine ran out of memory/);
+  says(both(wrong, { phase: 'cut', error: outOfMemory }, room), 'other', /^figlens: bad thing\.\nA cut .*ran out of memory/);
 });
 
 test('an answer about the node or the file stands alone, as one that both reads gave', () => {
   const cut = { phase: 'cut' as const, error: outOfMemory };
   for (const said of ['node 1:1 not found; x', 'a.fig: No such file or directory (os error 2)']) {
     const whole = run({ said });
-    assert.equal(both(whole, cut, 400), whole);
+    assert.equal(both(whole, cut, room), whole);
   }
-  assert.equal(both(run({ said: 'same' }), { phase: 'cut', error: run({ said: 'same' }) }, 400).message, 'figlens: same');
+  assert.equal(both(run({ said: 'same' }), { phase: 'cut', error: run({ said: 'same' }) }, room).message, 'figlens: same');
 });
 
 test('UNDERPEEL_CUT=off is said when the whole file had no room', () => {

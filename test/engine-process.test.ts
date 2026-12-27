@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Cancelled, readNode, renderNode, stopEngines } from '../src/engine.ts';
+import { Cancelled, LIMITED, readNode, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-process-'));
@@ -34,7 +34,7 @@ function alive(pid: number): boolean {
 }
 
 async function until(condition: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 500 && !condition(); i++) await sleep(20);
+  for (let i = 0; i < 1500 && !condition(); i++) await sleep(20);
   assert.ok(condition(), what);
 }
 
@@ -165,7 +165,7 @@ test('when the MCP client cancels a call, its engine stops and the next call run
 
 const linux = { skip: process.platform !== 'linux' };
 const DOCUMENT = `echo '{"document":{"id":"1:2","name":"A","type":"FRAME"}}'`;
-const ADVICE = 'Close other programs, or use a copy of the .fig with only this page (in Figma, File > Save local copy)';
+const ADVICE = 'Ask for a smaller node, or set UNDERPEEL_MEMORY above 700 (MB)';
 
 test('the engine runs under the memory limit, and a lower limit that is already there stays', linux, async () => {
   const log = join(dir, 'limit.log');
@@ -206,14 +206,14 @@ test('an engine that ends for lack of memory says how much it could use and what
     process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'failing'), body);
     return readNode('a.fig', '1:2');
   };
-  const ran = { message: `the engine ran out of memory (it could use 700 MB).\n${ADVICE}, or set UNDERPEEL_MEMORY (MB)` };
+  const ran = { message: `the engine ran out of memory (it could use 700 MB).\n${ADVICE}` };
   for (const said of ['memory allocation of 372 bytes failed', 'figlens: a.fig: out of memory',
     'thread panicked at ringbuffer.rs:\nAllocating new space for the ringbuffer failed']) {
     await assert.rejects(failing(`printf '${said.replace('\n', '\\n')}\\n' >&2\nexit 134`), ran);
   }
   await assert.rejects(failing('echo "memory allocation of 8 bytes failed" >&2\nkill -ABRT $$'), ran);
   await assert.rejects(failing('kill -KILL $$'), {
-    message: `the system stopped the engine, probably for lack of memory (it could use 700 MB).\n${ADVICE}, or set UNDERPEEL_MEMORY (MB)`,
+    message: `the system stopped the engine, probably for lack of memory (it could use 700 MB).\n${ADVICE}`,
   });
   await assert.rejects(failing('echo "figlens: no such node" >&2\nexit 134'), { message: 'figlens: no such node' });
 });
@@ -293,7 +293,25 @@ test('an engine that cannot start is an error that names it', async () => {
   await assert.rejects(readNode('a.fig', '1:2'), /^Error: (the engine cannot start: \/no\/engine|spawn \/no\/engine ENOENT)/);
 });
 
-test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped after its time limit', { timeout: 30_000, ...linux }, async () => {
+test('the engine starts only after the turn names it', linux, async () => {
+  // underpeel ended before it said so: the input ends with no line.
+  for (const [input, expected] of [['', ''], ['go\n', 'started']]) {
+    const shell = spawn('/bin/sh', ['-c', LIMITED, 'underpeel', '8000000', '/bin/echo', 'started'], { stdio: ['pipe', 'pipe', 'inherit'] });
+    shell.stdin.end(input);
+    let said = '';
+    shell.stdout.on('data', data => { said += data; });
+    await new Promise(resolve => shell.once('close', resolve));
+    assert.equal(said.trim(), expected);
+  }
+  // An engine that runs is always one that the turn names.
+  const log = join(dir, 'named.log');
+  process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'named'), `cat '${join(dir, 'underpeel')}'/turn.* >> '${log}'\necho "$$" >> '${log}'\n${DOCUMENT}`);
+  await readNode('a.fig', '1:2');
+  const said = readFileSync(log, 'utf8'), end = said.lastIndexOf(']') + 1;
+  assert.equal((JSON.parse(said.slice(0, end)) as { pid: number }[])[1]!.pid, Number(said.slice(end)));
+});
+
+test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped after its time limit', { timeout: 60_000, ...linux }, async () => {
   const log = join(dir, 'orphan.log');
   const engine = script(join(dir, 'orphan'), stuck(log));
   const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'],

@@ -40,8 +40,8 @@ export interface Happened {
   command: string;
   /** The read is about some nodes, so it has a cut and a smaller form. */
   narrow: boolean;
-  /** The image has a scale above 1. */
-  scaled?: boolean;
+  /** The person set the memory limit, so the other programs do not change it. */
+  asked?: boolean;
   /** The engine is the one of UNDERPEEL_ENGINE. */
   given?: boolean;
 }
@@ -92,22 +92,31 @@ function tooMany(said: string, { command, narrow }: Happened): EngineError | und
   return new EngineError('items', `the file is too large for the engine to read whole: ${size}.\nMore memory does not help. ${advice}`);
 }
 
+const damaged = (file: string): EngineError => new EngineError('file',
+  `${file} is damaged: a part of it cannot be read.\nCopy it again, or save a new local copy (${SAVE}).`);
+
 /** The messages of the engine that a person can meet, in our words. Undefined for one that underpeel does not know. */
 function known(happened: Happened): EngineError | undefined {
   const { said, head } = happened;
   const file = oneLine(happened.file);
   if (said.includes('invalid Zip archive')) {
     if (head?.size === 0) return new EngineError('file', `${file} is empty.\nSave the local copy again (${SAVE}).`);
+    if (head?.zip && !said.includes('EOCD')) return damaged(file);
     if (head?.zip) {
       return new EngineError('file', `${file} is incomplete: its end is missing, so a download or a copy did not finish.\n`
         + `Copy it again, or save a new local copy (${SAVE}).`);
     }
     return new EngineError('file', `${file} is not a .fig file.\nGive the file that Figma saves (${SAVE}).`);
   }
+  if (/Invalid checksum|corrupt deflate stream|Failed to parse block header/.test(said)) return damaged(file);
   if (said.includes('no canvas.fig')) {
     return new EngineError('file', `${file} is a ZIP with no canvas.fig, so it is not a .fig.\nGive the file that Figma saves (${SAVE}).`);
   }
-  if (/not a fig-kiwi canvas|message does not match its schema|canvas\.fig has \d+ chunk/.test(said)) {
+  if (said.includes('not a fig-kiwi canvas')) {
+    return new EngineError('file', `${file} is not a design file: it is a FigJam board, a Figma Slides deck or alike, or it is damaged.\n`
+      + `Give the .fig of a design file (${SAVE}).`);
+  }
+  if (/message does not match its schema|canvas\.fig has \d+ chunk/.test(said)) {
     return new EngineError('file', `the engine cannot read the layers of ${file}: the file is damaged, or newer than the engine.\n`
       + `Save a new local copy (${SAVE}). If it fails again, update underpeel.`);
   }
@@ -115,17 +124,21 @@ function known(happened: Happened): EngineError | undefined {
   // It says the two sizes and the options that solve it.
   if (/^screenshot is \d+x\d+ px/.test(said)) return new EngineError('file', said);
   if (said === 'screenshot must be a PNG') return new EngineError('file', 'the capture is not a PNG.\nSave the capture as a PNG.');
+  if (said === 'invalid PNG screenshot') return new EngineError('file', 'the capture is a damaged PNG.\nCapture the screen again.');
+  if (/output is read-only$/.test(said)) return new EngineError('file', 'the output file is read-only.\nAllow writes to it, or give another path.');
   const system = /^(?:(.*): )?[^:]*\(os error (\d+)\)$/.exec(said);
   if (system) return systemError(OS_ERRORS[system[2]!] ?? '', system[1]);
   return tooMany(said, happened);
 }
 
-function noMemory({ limit, signal, scaled, command, narrow }: Happened): EngineError {
+function noMemory({ limit, asked, signal, command, narrow }: Happened): EngineError {
   // A SIGKILL that underpeel did not send is the system, which kills when the memory ends.
   const what = signal === 'SIGKILL' ? 'the system stopped the engine, probably for lack of memory' : 'the engine ran out of memory';
-  const more = limit === undefined ? '' : ', or set UNDERPEEL_MEMORY (MB)';
-  const action = scaled ? `Use a smaller --scale, close other programs${more}`
-    : `Close other programs, or ${PAGE_COPY}${more}`;
+  const more = limit === undefined ? 'close other programs'
+    : asked ? `set UNDERPEEL_MEMORY above ${limit} (MB)` : 'close other programs, or set UNDERPEEL_MEMORY (MB)';
+  // The pixels of an image take the memory, and a cut does not make them fewer.
+  const less = command === 'export' ? 'Use a smaller --scale or a smaller node' : narrow ? 'Ask for a smaller node' : `U${PAGE_COPY.slice(1)}`;
+  const action = `${less}, ${asked || limit === undefined ? 'or ' : ''}${more}`;
   // A search reads the whole file, and has a narrow form.
   const inside = command === 'search' && !narrow ? '.\nA search inside one screen needs much less memory: give its link or id (find --node).' : '';
   return new EngineError('memory', `${what}${limit === undefined ? '' : ` (it could use ${limit} MB)`}.\n${action}${inside}`);
@@ -184,7 +197,7 @@ export function notMade(kind: Kind, limit: number | undefined, seconds?: number)
 /** The kind of a failure of the process of the cut. */
 export function cutKind(said: string, signal: string | undefined): Kind {
   if (signal === 'SIGKILL' || NO_MEMORY.test(said)) return 'memory';
-  return /ENOSPC|EDQUOT|EACCES|EPERM|EROFS/.test(said) ? 'disk' : 'other';
+  return /ENOENT|ENOSPC|EDQUOT|EACCES|EPERM|EROFS/.test(said) ? 'disk' : 'other';
 }
 
 const first = (message: string): string => message.split('\n')[0]!.replace(/\.$/, '');
@@ -192,9 +205,16 @@ const first = (message: string): string => message.split('\n')[0]!.replace(/\.$/
 /** A limit that cuts a file of 436,000 layers, five times a large design system: 900 MB do, and 800 MB do not. */
 const SURE_MB = 1200;
 
-function cutAction({ kind }: EngineError, limit: number | undefined): string {
+/** The limit of memory of the run. `asked` is a limit that the person set, and `total` the memory of the computer. */
+export interface Room { limit: number | undefined; asked: boolean; total: number }
+
+function cutAction({ phase, error: { kind, message } }: CutFailure, { limit, asked, total }: Room): string {
+  // The engine ran out of memory on the cut: its own error has what helps.
+  if (kind === 'memory' && phase === 'cut') return message.split('\n').slice(1).join(' ');
   if (kind === 'memory' && limit !== undefined) {
-    return `Set UNDERPEEL_MEMORY above ${limit} (MB), such as ${Math.max(SURE_MB, limit * 2)}, or close other programs: the cut needs more.`;
+    const enough = Math.max(SURE_MB, limit * 2);
+    return `Set UNDERPEEL_MEMORY above ${limit} (MB)${enough <= total ? `, such as ${enough}` : ''}`
+      + `${asked ? '' : ', or close other programs'}: the cut needs more.`;
   }
   if (kind === 'time') return 'Set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds.';
   if (kind === 'disk') return 'Free space in the temporary folder, or set TMPDIR to another one.';
@@ -208,14 +228,14 @@ const NO_ROOM: Kind[] = ['memory', 'items', 'time'];
  * Both reads failed. An answer about the node or the file stands alone, as one that the two reads gave. When the whole
  * file had no room or no time, an error of the engine on the cut comes first: the whole file did not get that far.
  */
-export function both(whole: EngineError, cut: CutFailure, limit: number | undefined): EngineError {
+export function both(whole: EngineError, cut: CutFailure, room: Room): EngineError {
   const { phase, error } = cut;
   if (whole.kind === 'node' || whole.kind === 'file' || error.message === whole.message) return whole;
   if (phase === 'cut' && NO_ROOM.includes(whole.kind) && !NO_ROOM.includes(error.kind)) {
     return new EngineError(error.kind, `${error.message}\nThe whole file also failed: ${first(whole.message)}.`);
   }
   return new EngineError(whole.kind, `${first(whole.message)}.\n`
-    + `A cut with only the asked layers also failed: ${first(error.message)}.\n${cutAction(error, limit)}`);
+    + `A cut with only the asked layers also failed: ${first(error.message)}.\n${cutAction(cut, room)}`);
 }
 
 /** The file is worth a cut, and UNDERPEEL_CUT stopped it. */

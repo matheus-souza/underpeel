@@ -2,7 +2,7 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { closeSync, constants, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { homedir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cutEnabled, cuts, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
@@ -15,7 +15,7 @@ import {
   type Happened,
 } from './failure.ts';
 import { acquire, orphanIn, releaseAll, type Turn } from './lock.ts';
-import { memoryLimit } from './memory.ts';
+import { memoryLimit, readMemory } from './memory.ts';
 import type { DesignNode } from './node.ts';
 
 const MAX_OUTPUT = MAX_ANSWER_MB * 1024 * 1024;
@@ -168,8 +168,11 @@ async function binary(): Promise<string> {
  * Sets the limit of address space, and becomes the engine: the process id stays, so the time limit, the cancel and the
  * signals reach the engine. The values are arguments, never text of the script. A lower limit that is already there
  * stays. Only the soft limit changes.
+ *
+ * It starts the engine only after a line of input, which underpeel sends when the turn names this process. When
+ * underpeel is killed before that, the input ends and the engine never starts: no engine runs without a turn.
  */
-const LIMITED = 'now=$(ulimit -S -v); [ "$now" != unlimited ] && [ "$now" -le "$1" ] || ulimit -S -v "$1"; shift; exec "$@"';
+export const LIMITED = 'read -r go || exit 1; now=$(ulimit -S -v); [ "$now" != unlimited ] && [ "$now" -le "$1" ] || ulimit -S -v "$1"; shift; exec "$@"';
 
 const cacheFolder = (): string => process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
 
@@ -282,16 +285,15 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
     const limit = memoryLimit();
     debug(`${command}: canvas.fig ${canvasSize(file) ?? 'not read'} bytes, memory limit ${limit === undefined ? 'none' : `${limit} MB`}, `
       + `time limit ${seconds} s`);
-    const scale = Number(args[args.indexOf('--scale') + 1]);
+    const asked = !!process.env['UNDERPEEL_MEMORY'];
     const read = (all: string[], phase: 'cut' | 'whole'): Promise<string> => {
       const [program, programArgs] = limit === undefined
         ? [engine, all]
         : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...all]];
       debug(`engine on ${phase === 'cut' ? 'a cut of the file' : 'the whole file'}`);
       return execute(program, programArgs, ran => describe(happened({ ...ran, stderr: words(ownWords(ran.stderr.trim())) }, {
-        phase, limit, file, command, narrow: ids !== undefined, head: headOf(file), given: !!process.env['UNDERPEEL_ENGINE'],
-        scaled: args.includes('--scale') && scale > 1,
-      })), release.engine);
+        phase, limit, asked, file, command, narrow: ids !== undefined, head: headOf(file), given: !!process.env['UNDERPEEL_ENGINE'],
+      })), release.engine, limit === undefined ? undefined : 'go\n');
     };
     const made = cutting && ids ? await cutOf(file, ids, limit, release) : undefined;
     if (stops !== before) cancel();
@@ -319,7 +321,7 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
       return await read(args, 'whole');
     } catch (error) {
       if (!(error instanceof EngineError)) throw error;
-      if (ofTheCut) throw both(error, ofTheCut, limit);
+      if (ofTheCut) throw both(error, ofTheCut, { limit, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 });
       throw !cutting && ids && (canvasSize(file) ?? 0) >= WORTH_CUTTING ? withoutCut(error) : error;
     }
   } finally {
