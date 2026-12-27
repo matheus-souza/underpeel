@@ -19,16 +19,21 @@ const NODES: Record<string, object> = {
   '2:1': { id: '2:1', type: 'FRAME', name: 'Plain', fills: fill() },
   big: { id: 'big', type: 'FRAME', name: 'Big', layoutMode: 'VERTICAL', children: [column('3:1', 150), column('3:2', 150), column('3:3', 1)] },
   '3:1': column('3:1', 150),
+  '4:1': { id: '4:1', type: 'FRAME', name: 'Card', effects: [], styles: { effect: '7:1' } },
+  '4:2': { id: '4:2', type: 'FRAME', name: 'Far', effects: [], styles: { effect: '7:2' } },
+  '7:1': { id: '7:1', type: 'RECTANGLE', effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 4 }, radius: 4, boundVariables: { color: { id: 'v:1' } } }] },
 };
 const engine = join(dir, 'engine');
 writeFileSync(join(dir, 'engine.mjs'), `
 import { appendFileSync } from 'node:fs';
-const [command, , id] = process.argv.slice(2);
-appendFileSync(${JSON.stringify(log)}, command + ' ' + id + '\\n');
+const [command, , id, ...rest] = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, [command, id ?? 'all', ...rest].join(' ') + '\\n');
 const NODES = ${JSON.stringify(NODES)};
-console.log(JSON.stringify(command === 'variables' ? { variables: [{ id: 'v:1', name: 'Text/Default' }] } : {
+if (id === '--ids') {
+  for (const nodeId of rest) console.log(JSON.stringify(NODES[nodeId] ? { nodeId, document: NODES[nodeId] } : { nodeId, error: 'not found' }));
+} else console.log(JSON.stringify(command === 'variables' ? { variables: [{ id: 'v:1', name: 'Text/Default' }] } : {
   document: NODES[id], components: { 'c:1': { name: 'Type=A', componentSetId: 'set' } }, componentSets: { set: { name: 'Button' } },
-  styles: { 's:1': { name: 'Brand' } },
+  styles: { 's:1': { name: 'Brand' }, '7:1': { name: 'Brand' }, '7:2': { name: 'Brand' } },
 }));
 `);
 writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
@@ -60,7 +65,8 @@ test('a node without variables reads the file once', async () => {
 test('rule 11: --json has the same data', async () => {
   assert.deepEqual(JSON.parse(await ask('1:1', '--json')), {
     id: '1:1',
-    nodes: [{ id: '1:1', type: 'INSTANCE', name: 'Button', instance: true, attributes: ['fill #000000 (Text/Default)', 'fill style "Brand"'], children: [] }],
+    nodes: [{ id: '1:1', type: 'INSTANCE', name: 'Button', instance: true, attributes: ['fill #000000 (Text/Default), fill style "Brand"'], children: [] }],
+    styles: [],
     variables: ['Text/Default'],
     components: [['Button', 1]],
   });
@@ -78,4 +84,12 @@ test('rule 11: an answer over the limit is a map, with one part for each child a
 
 test('props needs a file and a node', async () => {
   await assert.rejects(respond(propsCommand, ['a.fig']), /props needs a file and a node/);
+});
+
+test('a style without values on the node is read once, and then every variable', async () => {
+  writeFileSync(log, '');
+  const text = await ask('4:1');
+  assert.match(text, /^4:1 FRAME "Card" shadow 0 4 4 #000000 \(Text\/Default\), effect style "Brand"$/m);
+  assert.equal(calls(), 'nodes 4:1\nnodes --ids 7:1\nvariables all\n');
+  assert.match(await ask('4:2'), /^4:2 FRAME "Far" effect style "Brand" \(values not in the file\)$/m);
 });

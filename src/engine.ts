@@ -253,9 +253,26 @@ export async function readGapVariables(file: string): Promise<number[]> {
   return [...new Set(found)].filter(n => n >= 0).sort((a, b) => a - b);
 }
 
-/** The names, by id, of the variables that a node uses. */
-export async function readVariableNames(file: string, node: string): Promise<Record<string, string>> {
-  const { variables } = JSON.parse(await run(['variables', file, node])) as { variables?: (Variable & { name: string })[] };
+/**
+ * The nodes of the styles, by id, with one read of the file. A style that the file does not have, as of a library, is
+ * null.
+ */
+export async function readStyleNodes(file: string, ids: string[]): Promise<Record<string, DesignNode | null>> {
+  const found: Record<string, DesignNode | null> = Object.fromEntries(ids.map(id => [id, null]));
+  // An id comes from the file: only one that cannot pass for an option goes to the engine.
+  const asked = ids.filter(id => /^\d+:\d+$/.test(id));
+  if (!asked.length) return found;
+  const output = await run(['nodes', file, '--ids', ...asked]);
+  for (const line of output.trim().split('\n')) {
+    const { nodeId, document } = JSON.parse(line) as { nodeId: string; document?: DesignNode };
+    if (document) found[nodeId] = document;
+  }
+  return found;
+}
+
+/** The names, by id, of the variables that a node uses, or of every local variable. */
+export async function readVariableNames(file: string, node?: string): Promise<Record<string, string>> {
+  const { variables } = JSON.parse(await run(['variables', file, ...(node === undefined ? [] : [node])])) as { variables?: (Variable & { name: string })[] };
   if (!variables) throw new Error('the engine returned no variables');
   return Object.fromEntries(variables.map(v => [v.id, v.name]));
 }

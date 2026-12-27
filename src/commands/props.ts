@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { readNodeAndNames, readVariableNames } from '../engine.ts';
+import { readNodeAndNames, readStyleNodes, readVariableNames } from '../engine.ts';
 import { bytes, isOver, MAX_BYTES } from '../limit.ts';
 import { countLines, formatProps, props, summary, type Context, type NodeProps, type Props } from '../props.ts';
 import { oneLine, quote } from '../text.ts';
@@ -20,14 +20,20 @@ export const propsCommand: Command = {
     const { document, styles, components } = await readNodeAndNames(file, node);
     const context: Context = { styles, components, variables: {} };
     let answer = props(document, context, values.expand);
-    // A second read of the file, only when there is a name to ask for.
+    // More reads of the file, only when something is not there: the values of a style, then the names of variables.
+    const styled = answer.missingStyles.length > 0;
+    if (styled) {
+      context.styleNodes = await readStyleNodes(file, answer.missingStyles);
+      answer = props(document, context, values.expand);
+    }
     if (answer.ids.length) {
-      context.variables = await readVariableNames(file, node);
+      // The variables of a style are not among those of the node: then every variable is read.
+      context.variables = await readVariableNames(file, styled ? undefined : node);
       answer = props(document, context, values.expand);
     }
     const render = (at: Props): string => {
       if (!values.json) return formatProps(at, file);
-      const { ids: _, ...data } = at;
+      const { ids: _, missingStyles: __, ...data } = at;
       return JSON.stringify(data);
     };
     const full = render(answer);
@@ -43,7 +49,7 @@ export const propsCommand: Command = {
     if (values.json) {
       return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: top.id, name: top.name }, parts }) };
     }
-    const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], variables: [], components: [] }, file).split('\n').slice(1);
+    const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file).split('\n').slice(1);
     return { full, map: [
       summary(answer, file),
       `incomplete: ${reason}. Ask one part at a time: props ${oneLine(file)} <id>`,

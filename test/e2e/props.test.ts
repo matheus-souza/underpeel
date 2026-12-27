@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 import { promisify } from 'node:util';
 import { propsCommand } from '../../src/commands/props.ts';
 import type { Color, DesignNode } from '../../src/node.ts';
-import type { NodeProps, Slot } from '../../src/props.ts';
+import type { NodeProps, Props, Slot } from '../../src/props.ts';
 import { respond } from '../../src/reply.ts';
 
 const SDS = 'samples/simple-design-system.fig';
@@ -60,7 +60,17 @@ const hex = ({ r = 0, g = 0, b = 0 }: Partial<Color>): string =>
   `#${[r, g, b].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
 const round = (n: number): number => Math.round(n * 100) / 100;
 
-function check(layer: NodeProps, node: DesignNode, closed: boolean): void {
+/** The nodes of the styles that give a fill to a node without one. */
+const styleNodes = new Map<string, DesignNode>();
+const fillStyle = (n: DesignNode): string | undefined => n.fills?.length ? undefined : n.styles?.['fill'] ?? n.styles?.['fills'];
+const missing = [...new Set([...references.values()].flatMap(root => all(root).flatMap(n => fillStyle(n) ?? [])))];
+for (const line of (await run(['nodes', SDS, '--ids', ...missing])).trimEnd().split('\n')) {
+  const { nodeId, document } = JSON.parse(line) as { nodeId: string; document: DesignNode };
+  styleNodes.set(nodeId, document);
+}
+
+/** `styles` has the values that the response lists once, by the name that stays on the node. */
+function check(layer: NodeProps, node: DesignNode, closed: boolean, styles: Map<string, string>): void {
   const has = (pattern: RegExp): boolean => layer.attributes.some(a => pattern.test(a));
   const at = `${node.id}: ${layer.attributes.join(', ')}`;
   for (const [label, sizing, length] of [['w', node.layoutSizingHorizontal, node.absoluteBoundingBox?.width], ['h', node.layoutSizingVertical, node.absoluteBoundingBox?.height]] as const) {
@@ -69,8 +79,10 @@ function check(layer: NodeProps, node: DesignNode, closed: boolean): void {
     assert.ok(has(new RegExp(`^${label} ${value}( \\(|$)`)), `${at}: no ${label} ${value}`);
   }
   if (closed) return;
-  const fills = (node.fills ?? []).filter(f => f.visible !== false && f.type === 'SOLID').map(f => hex(f.color!));
-  assert.deepEqual(layer.attributes.flatMap(a => a.match(/^fill (#[0-9a-f]{6})/)?.[1] ?? []), fills, at);
+  const paints = styleNodes.get(fillStyle(node) ?? '')?.fills ?? node.fills ?? [];
+  const fills = paints.filter(f => f.visible !== false && f.type === 'SOLID').map(f => hex(f.color!));
+  const written = layer.attributes.map(a => styles.get(a) ?? a).join(', ');
+  assert.deepEqual([...written.matchAll(/(?:^|, )fill (#[0-9a-f]{6})/g)].map(m => m[1]), fills, at);
   const radius = node.rectangleCornerRadii?.[0] ?? node.cornerRadius;
   if (radius) assert.ok(has(new RegExp(`^radius ${round(radius)}\\b`)), `${at}: no radius ${radius}`);
   if (node.type !== 'TEXT') return;
@@ -84,11 +96,11 @@ test('the values of every screen of Examples agree with the nodes of the engine'
     const root = references.get(id)!;
     const nodes = new Map(all(root).map(n => [n.id, n]));
     for (const expand of [false, true]) {
-      const { nodes: top } = JSON.parse(await whole(id, '--json', ...(expand ? ['--expand'] : []))) as { nodes: NodeProps[] };
+      const { nodes: top, styles } = JSON.parse(await whole(id, '--json', ...(expand ? ['--expand'] : []))) as Props;
       const found = entries(top);
       for (const layer of found) {
         const node = nodes.get(layer.id)!;
-        check(layer, node, !expand && node !== root && node.type === 'INSTANCE');
+        check(layer, node, !expand && node !== root && node.type === 'INSTANCE', new Map(styles));
       }
       // Every text of the screen is in the response, in a line, in a closed instance or in a property.
       const given = new Set(found.flatMap(l => [
@@ -122,6 +134,15 @@ test('the response is smaller than the flat inspect of the engine, on every scre
 
 test('the CLI gives the screen with a dialog, its variables and its annotation whole', async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ['src/cli.ts', 'props', SDS, '315:30280']);
-  assert.match(stdout, /^315:30280 FRAME "" w 375, h 812, radius 16 \(Radius\/400\), effect style "Drop Shadow\/400"$/m);
+  assert.match(stdout, /^315:30280 FRAME "" w 375, h 812, radius 16 \(Radius\/400\), shadow 0 4 4 -4 .*, effect style "Drop Shadow\/400"$/m);
   assert.match(stdout, /^ {4}annotation \(padding\): "This is an override set at the instance level\.\\nThe coded version .* handled differently\."$/m);
+});
+
+test('the shadow that a style gives has the values of the node of the style', async () => {
+  const { document } = JSON.parse(await run(['nodes', SDS, '3613:22632'])) as { document: DesignNode };
+  const shadows = document.effects!.map(e => `shadow ${e.offset!.x} ${e.offset!.y} ${e.radius} ${e.spread} ${hex(e.color!)}/${round(e.color!.a!)}`);
+  assert.equal(shadows.length, 2);
+  const [, root] = (await whole('315:30280')).split('\n');
+  for (const shadow of shadows) assert.ok(root!.includes(shadow), `${root} without ${shadow}`);
+  assert.match(root!, / effect style "Drop Shadow\/400"$/);
 });

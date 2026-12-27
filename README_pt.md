@@ -186,12 +186,14 @@ O `measure` responde pelos espaços. O `props` responde pelo resto: componente, 
 ```console
 $ underpeel props design.fig 315:30280
 315:30280: 3 lines; spaces: underpeel measure design.fig 315:30280 --all
-315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), effect style "Drop Shadow/400"
+315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), shadow 0 4 4 -4 #0c0c0d/0.05 (Black/100), shadow 0 16 32 -4 #0c0c0d/0.1 (Black/200), effect style "Drop Shadow/400"
   315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
   315:31960 INSTANCE "Dialog" w 375, h 812, texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
     annotation (padding): "This is an override set at the instance level.\nThe coded version has been built differently, where the margin outside the dialog card is handled differently."
 variables used:
   Radius/400
+  Black/100
+  Black/200
 components used:
   "Hero Form"
   "Dialog"
@@ -201,6 +203,7 @@ components used:
 - Uma instância para no componente: a linha tem a variante, as propriedades, o tamanho e os textos. O seu código já tem esse componente. `--expand` abre todas as instâncias. O nó que você pede está sempre aberto.
 - `w` e `h` são um número quando o tamanho é fixo, `fill` ou `hug`, com `min` e `max` quando há.
 - Uma cor ou medida ligada a uma variável tem o valor e o nome: `#1e1e1e (Text/Default/Default)`. Uma cor com transparência é `#000000/0.1`.
+- Um estilo com nome mostra os valores e o nome. Quando várias linhas usam o mesmo estilo e a lista ocupa menos bytes, os valores aparecem uma vez, em `styles used`. Um estilo de biblioteca que o arquivo não tem diz `values not in the file`.
 - Um texto tem conteúdo, fonte, peso, tamanho e altura de linha. As partes `span` dão os trechos de outro estilo.
 - Uma borda de 1 px dentro da caixa é só `stroke` e a cor.
 - Irmãos iguais aparecem uma vez, com `×7`. `|` separa o que muda entre eles.

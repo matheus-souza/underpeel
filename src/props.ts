@@ -9,6 +9,8 @@ export interface Context {
   /** Names by component id, for an instance swap. */
   components: Record<string, string>;
   variables: Record<string, string>;
+  /** The node of each style that was read: it has the values that the engine leaves out of a node. Null: not read. */
+  styleNodes?: Record<string, DesignNode | null>;
 }
 
 /** One value, or the values that equal siblings have, in their order. */
@@ -43,8 +45,12 @@ export interface Props {
   /** Names, and for each component the number of instances in the answer. */
   variables: string[];
   components: [string, number][];
+  /** The values of the styles that many lines use, by `effect style "Name"`. */
+  styles: [string, string][];
   /** The variable ids that the nodes use: the caller reads their names. */
   ids: string[];
+  /** Styles that give a node values that it does not have: the caller reads them into `styleNodes`. */
+  missingStyles: string[];
 }
 
 const isEach = <T>(value: Slot<T>): value is { each: T[] } =>
@@ -244,13 +250,59 @@ function spans(node: DesignNode, base: string[], variables: Variables): string[]
   return found;
 }
 
-/** The named styles: `fills` and `strokes` are other spellings of `fill` and `stroke`. */
-function namedStyles(node: DesignNode, { styles }: Context): string[] {
-  const found = Object.entries(node.styles ?? {}).flatMap(([property, id]) => {
+/** The styles that give paints, and the property of a node that has them. */
+const PAINT_STYLES = { fill: 'fills', stroke: 'strokes', effect: 'effects' } as const;
+type Kind = keyof typeof PAINT_STYLES;
+
+/** `fills` and `strokes` are other spellings of `fill` and `stroke`. */
+const styleOf = (node: DesignNode, kind: Kind): string | undefined => node.styles?.[kind] ?? node.styles?.[PAINT_STYLES[kind]];
+
+interface Filled {
+  node: DesignNode;
+  /** The styles whose values the file does not have. */
+  unread: Set<Kind>;
+}
+
+/**
+ * The node with the values of its styles. The engine can leave them out of a node, and keeps them on the node of the
+ * style. An id that is not read yet goes into `missing`.
+ */
+function fill(node: DesignNode, { styleNodes = {} }: Context, missing: Set<string>): Filled {
+  const unread = new Set<Kind>();
+  let result = node;
+  for (const kind of Object.keys(PAINT_STYLES) as Kind[]) {
+    const property = PAINT_STYLES[kind], id = styleOf(node, kind);
+    // A paint that is hidden is a value too: the node says that it shows nothing.
+    if (id === undefined || node[property]?.length) continue;
+    const style = styleNodes[id];
+    if (style === undefined) missing.add(id);
+    else if (style === null) unread.add(kind);
+    else result = { ...result, [property]: style[property] };
+  }
+  return { node: result, unread };
+}
+
+/** The named styles that are not of paints. */
+function otherStyles(node: DesignNode, { styles }: Context): string[] {
+  return Object.entries(node.styles ?? {}).flatMap(([property, id]) => {
     const style = styles[id];
-    return style ? [`${property.replace(/s$/, '')} style ${quote(name(style.name))}`] : [];
+    return style && !/^(fill|stroke|effect)s?$/.test(property) ? [`${property} style ${quote(name(style.name))}`] : [];
   });
-  return [...new Set(found)];
+}
+
+/** For each attribute that has the values and the name of a style, the two apart. */
+type Styled = Map<string, { label: string; paints: string }>;
+
+/** The values of one kind of paint, with the name of the style that gives them. */
+function styledPaints(kind: Kind, parts: string[], { node, unread }: Filled, { styles }: Context, styled: Styled): string[] {
+  const id = styleOf(node, kind);
+  const style = id === undefined ? undefined : styles[id];
+  const lost = unread.has(kind) ? ' (values not in the file)' : '';
+  if (!style && !lost) return parts;
+  const label = `${kind} style${style ? ` ${quote(name(style.name))}` : ''}${lost}`;
+  const attribute = [...parts, label].join(', ');
+  if (parts.length) styled.set(attribute, { label, paints: parts.join(', ') });
+  return [attribute];
 }
 
 function notes(node: DesignNode, inside: boolean): string[] {
@@ -289,7 +341,8 @@ function hasLine(node: DesignNode): boolean {
     || !!DIRECTIONS[node.layoutMode ?? ''] || (node.opacity ?? 1) < 1 || !!node.annotations?.length || !!node.devStatus?.type;
 }
 
-function describe(node: DesignNode, context: Context, variables: Variables, closed: boolean): NodeProps {
+function describe(filled: Filled, context: Context, variables: Variables, styled: Styled, closed: boolean): NodeProps {
+  const { node } = filled;
   const instance = node.type === 'INSTANCE';
   const text = node.type === 'TEXT';
   const position = node.layoutPositioning === 'ABSOLUTE' ? ['absolute'] : [];
@@ -326,11 +379,11 @@ function describe(node: DesignNode, context: Context, variables: Variables, clos
     ...position,
     ...type,
     ...[...new Set(node.lineTypes)].flatMap(t => LISTS[t] ?? []),
-    ...(node.fills ?? []).filter(shown).map(p => `fill ${paintText(p, node, variables)}`),
-    ...strokes(node, variables),
+    ...styledPaints('fill', (node.fills ?? []).filter(shown).map(p => `fill ${paintText(p, node, variables)}`), filled, context, styled),
+    ...styledPaints('stroke', strokes(node, variables), filled, context, styled),
     ...corners(node, variables),
-    ...(node.effects ?? []).filter(shown).map(e => effect(e, variables)),
-    ...namedStyles(node, context),
+    ...styledPaints('effect', (node.effects ?? []).filter(shown).map(e => effect(e, variables)), filled, context, styled),
+    ...otherStyles(node, context),
     ...modifiers(node, variables),
     ...status(node),
   ];
@@ -407,12 +460,16 @@ function group(nodes: NodeProps[]): NodeProps[] {
  */
 export function props(root: DesignNode, context: Context, expand = false): Props {
   const variables = new Variables(context.variables);
-  const walk = (node: DesignNode): NodeProps[] => {
-    const isRoot = node === root;
-    const closed = !isRoot && !expand && node.type === 'INSTANCE';
-    const children = closed ? [] : visible(node).flatMap(walk);
-    if (!isRoot && !hasLine(node)) return children;
-    return [{ ...describe(node, context, variables, closed), children: group(children) }];
+  const missing = new Set<string>();
+  const styled: Styled = new Map();
+  const walk = (raw: DesignNode): NodeProps[] => {
+    const isRoot = raw === root;
+    const closed = !isRoot && !expand && raw.type === 'INSTANCE';
+    // A closed instance shows no paint: its styles are not needed.
+    const filled = closed ? { node: raw, unread: new Set<Kind>() } : fill(raw, context, missing);
+    const children = closed ? [] : visible(raw).flatMap(walk);
+    if (!isRoot && !hasLine(filled.node) && !filled.unread.size) return children;
+    return [{ ...describe(filled, context, variables, styled, closed), children: group(children) }];
   };
   const nodes = walk(root);
   const components = new Map<string, number>();
@@ -426,7 +483,30 @@ export function props(root: DesignNode, context: Context, expand = false): Props
     l.children.forEach(child => count(child, total));
   };
   nodes.forEach(l => count(l, 1));
-  return { id: root.id, nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
+  const styles = shareStyles(nodes, styled);
+  return { id: root.id, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
+}
+
+/**
+ * Moves the values of a style that several lines use to one list, when that takes fewer bytes. A name with two sets of
+ * values stays on the lines: the list could not tell them apart.
+ */
+function shareStyles(roots: NodeProps[], styled: Styled): [string, string][] {
+  const all = (list: NodeProps[]): NodeProps[] => list.flatMap(l => [l, ...all(l.children)]);
+  const entries = all(roots);
+  const uses = new Map<string, number>();
+  for (const attribute of entries.flatMap(l => l.attributes)) {
+    if (styled.has(attribute)) uses.set(attribute, (uses.get(attribute) ?? 0) + 1);
+  }
+  const labels = [...uses.keys()].map(attribute => styled.get(attribute)!.label);
+  const shared = new Map([...uses].flatMap(([attribute, times]) => {
+    const { label, paints } = styled.get(attribute)!;
+    // The list costs one more line, with the name and the values.
+    const saves = (times - 1) * paints.length > label.length + '  : \n'.length;
+    return saves && labels.indexOf(label) === labels.lastIndexOf(label) ? [[attribute, { label, paints }] as const] : [];
+  }));
+  for (const line of entries) line.attributes = line.attributes.map(a => shared.get(a)?.label ?? a);
+  return [...shared.values()].map(({ label, paints }) => [label, paints]);
 }
 
 export const countLines = (nodes: NodeProps[]): number => nodes.reduce((sum, l) => sum + 1 + countLines(l.children), 0);
@@ -462,10 +542,11 @@ export const summary = (answer: Props, file: string): string => {
 };
 
 export function formatProps(answer: Props, file: string): string {
-  const { variables, components } = answer;
+  const { styles, variables, components } = answer;
   return [
     summary(answer, file),
     ...answer.nodes.flatMap(l => lines(l, '')),
+    ...(styles.length ? ['styles used:', ...styles.map(([label, value]) => `  ${label}: ${value}`)] : []),
     ...(variables.length ? ['variables used:', ...variables.map(v => `  ${v}`)] : []),
     ...(components.length ? ['components used:', ...components.map(([n, times]) => `  ${quote(n)}${times > 1 ? ` ×${times}` : ''}`)] : []),
   ].join('\n');

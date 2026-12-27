@@ -171,3 +171,43 @@ test('rule 8: groups inside equal siblings do not nest their values, and a group
   for (const l of lines(long)) assert.ok(Buffer.byteLength(l) < 4000, `${l.length}`);
   assert.equal(lines(long).join('\n').match(/é{40}/g)?.length, 100);
 });
+
+test('a style that gives no values on the node takes them from the node of the style, and says which ids to read', () => {
+  const shadow = { type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 0.5 }, offset: { x: 0, y: 4 }, radius: 4, boundVariables: { color: { id: 'v:fg' } } };
+  const styled = node('1:2', 'FRAME', { effects: [], fills: [], strokes: [], styles: { effect: 's:1', fills: 's:2', stroke: 's:3' } });
+  const before = props(frame([styled]), CONTEXT);
+  assert.deepEqual(before.missingStyles.sort(), ['s:1', 's:2', 's:3']);
+  const styleNodes = {
+    's:1': node('s:1', 'RECTANGLE', { effects: [shadow], fills: [hex('d9d9d9')] }),
+    's:2': node('s:2', 'RECTANGLE', { fills: [hex('e3e3e3')] }),
+    's:3': null,
+  };
+  const after = props(frame([styled]), { ...CONTEXT, styles: { ...CONTEXT.styles, 's:3': { name: 'Far' } }, styleNodes });
+  assert.deepEqual(after.missingStyles, []);
+  assert.deepEqual(after.ids, ['v:fg']);
+  assert.equal(formatProps(after, 'a.fig').split('\n')[2], '  1:2 FRAME "1:2" w 100, h 20, fill #e3e3e3, fill style "Body Base", '
+    + 'stroke style "Far" (values not in the file), shadow 0 4 4 #000000/0.5 (Text/Default), effect style "Drop Shadow/300"');
+});
+
+test('a style that the node already gives, or that paints something hidden, is not read', () => {
+  const own = node('1:2', 'RECTANGLE', { fills: [{ ...hex('000000'), visible: false }], effects: [{ type: 'LAYER_BLUR', radius: 2 }], styles: { fill: 's:2', effect: 's:1' } });
+  assert.deepEqual(props(frame([own]), CONTEXT).missingStyles, []);
+});
+
+test('the values of a style that many lines use come once, at the end, when that takes fewer bytes', () => {
+  const card = (id: string, name: string, opacity: number) => node(id, 'FRAME', { name, opacity, effects: [{ type: 'LAYER_BLUR', radius: 2 }], styles: { effect: 's:1' } });
+  const two = formatProps(props(frame([card('1:2', 'A', 1), card('1:3', 'B', 0.5)]), CONTEXT), 'a.fig');
+  assert.match(two, /"A" w 100, h 20, blur 2, effect style "Drop Shadow\/300"\n/);
+  // Here the list would be longer than the two values.
+  assert.doesNotMatch(two, /styles used/);
+  assert.match(two, /"B" w 100, h 20, blur 2, effect style "Drop Shadow\/300", opacity 0.5/);
+  const many = Array.from({ length: 4 }, (_, i) => node(`2:${i}`, 'FRAME', {
+    name: `${i}`, absoluteBoundingBox: box(100 + i, 20), effects: [{ type: 'DROP_SHADOW', color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 0, y: 4 }, radius: 4 }], styles: { effect: 's:1' },
+  }));
+  const listed = formatProps(props(frame(many), CONTEXT), 'a.fig');
+  assert.equal(listed.match(/shadow 0 4 4/g)?.length, 1);
+  assert.match(listed, /\nstyles used:\n {2}effect style "Drop Shadow\/300": shadow 0 4 4 #000000/);
+  assert.match(listed, /"3" w 103, h 20, effect style "Drop Shadow\/300"\n/);
+  // Once, the values stay on the line.
+  assert.match(formatProps(props(frame([many[0]!]), CONTEXT), 'a.fig'), /shadow 0 4 4 #000000, effect style "Drop Shadow\/300"$/);
+});
