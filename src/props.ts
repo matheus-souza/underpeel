@@ -11,7 +11,11 @@ export interface Context {
   variables: Record<string, string>;
   /** The node of each style that was read: it has the values that the engine leaves out of a node. Null: not read. */
   styleNodes?: Record<string, DesignNode | null>;
+  /** The value of each color variable in each mode of its collection, by variable id. */
+  modes?: Record<string, ModeValue[]>;
 }
+
+export interface ModeValue { name: string; hex: string; default: boolean; collection?: string }
 
 /** One value, or the values that equal siblings have, in their order. */
 export type Slot<T> = T | { each: T[] };
@@ -34,6 +38,8 @@ export interface NodeProps {
   texts?: Slot<string[]>;
   /** Annotations, whole. */
   notes?: string[];
+  /** What is inside a closed instance, apart from texts: equal siblings have the same. Not in the answer. */
+  interior?: string;
   /** How many equal siblings this line is. */
   count?: number;
   children: NodeProps[];
@@ -51,6 +57,8 @@ export interface Props {
   ids: string[];
   /** Styles that give a node values that it does not have: the caller reads them into `styleNodes`. */
   missingStyles: string[];
+  /** The nodes right under the one that was asked, one by one: equal siblings are not joined. */
+  parts: { id: string; type: string; name?: string }[];
 }
 
 const isEach = <T>(value: Slot<T>): value is { each: T[] } =>
@@ -65,18 +73,47 @@ const bare = (text: string): string => /^[\p{L}\p{N} _.+/-]*$/u.test(text) ? tex
 
 const shown = (paint: Paint): boolean => paint.visible !== false;
 
-function color({ r = 0, g = 0, b = 0, a = 1 }: Partial<Color>, opacity = 1): string {
-  const hex = [r, g, b].map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
-  const alpha = num(a * opacity);
-  return `#${hex}${alpha < 1 ? `/${alpha}` : ''}`;
+const hexOf = ({ r = 0, g = 0, b = 0 }: Partial<Color>): string =>
+  `#${[r, g, b].map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
+
+function color(value: Partial<Color>, opacity = 1): string {
+  const alpha = num((value.a ?? 1) * opacity);
+  return `${hexOf(value)}${alpha < 1 ? `/${alpha}` : ''}`;
 }
+
+const blendOf = (mode: string | undefined): string[] =>
+  mode && mode !== 'NORMAL' && mode !== 'PASS_THROUGH' ? [`blend ${mode.toLowerCase().replaceAll('_', ' ')}`] : [];
 
 /** The variables that the nodes use, and their names. */
 class Variables {
   readonly ids = new Set<string>();
   readonly used = new Set<string>();
   private readonly names: Record<string, string>;
-  constructor(names: Record<string, string>) { this.names = names; }
+  private readonly modes: Record<string, ModeValue[]>;
+  /** Modes that a value shows to be in use, and the collections that also show their default. */
+  private readonly others = new Map<string, string | undefined>();
+  private readonly defaults = new Set<string | undefined>();
+  constructor(names: Record<string, string>, modes: Record<string, ModeValue[]> = {}) {
+    this.names = names;
+    this.modes = modes;
+  }
+
+  /** A value tells the mode when it is not the same in all of them. */
+  see(alias: Alias | undefined, value: Color | Partial<Color>): void {
+    const all = this.modes[alias?.id ?? ''] ?? [];
+    const hex = hexOf(value);
+    const equal = all.filter(mode => mode.hex === hex);
+    if (equal.length === all.length) return;
+    if (equal.some(mode => mode.default)) this.defaults.add(equal[0]!.collection);
+    else if (equal.length === 1) this.others.set(name(equal[0]!.name), equal[0]!.collection);
+  }
+
+  /** `mode "Dark"`, when some value is not that of the default mode. */
+  mode(): string[] {
+    if (!this.others.size) return [];
+    const part = this.others.size > 1 || [...this.others.values()].some(c => this.defaults.has(c));
+    return [`mode ${[...this.others.keys()].map(quote).join(', ')}${part ? ' in part' : ''}`];
+  }
 
   /** ` (Name)` for each variable, without repetition. */
   note(...aliases: (Alias | undefined)[]): string {
@@ -102,17 +139,41 @@ function boundTo(node: DesignNode, property: string): Alias[] {
 
 function gradient(paint: Paint, node: DesignNode): string {
   const kind = paint.type!.slice('GRADIENT_'.length).toLowerCase();
-  const stops = (paint.gradientStops ?? []).map(s => `${color(s.color, paint.opacity)} ${num(s.position * 100)}%`);
-  const [from, to] = paint.gradientHandlePositions ?? [];
+  const stops = (place: (position: number) => number): string =>
+    (paint.gradientStops ?? []).map(s => `${color(s.color, paint.opacity)} ${num(place(s.position) * 100)}%`).join(', ');
+  const [from, to, side] = paint.gradientHandlePositions ?? [];
   const box = node.absoluteBoundingBox;
-  if (kind !== 'linear' || !from || !to || !box) return `${kind}-gradient(${stops.join(', ')})`;
+  if (kind !== 'linear' || !from || !to || !box) return `${kind}-gradient(${stops(position => position)})`;
+  const px = ({ x, y }: { x: number; y: number }): [number, number] => [x * box.width, y * box.height];
+  const [x0, y0] = px(from), [x1, y1] = px(to);
+  // The colors are equal along the line to the third handle: the gradient goes across it, not always to the second one.
+  let [dx, dy] = [x1 - x0, y1 - y0];
+  if (side) {
+    const [x2, y2] = px(side);
+    [dx, dy] = [y2 - y0, x0 - x2];
+    if (dx * (x1 - x0) + dy * (y1 - y0) < 0) [dx, dy] = [-dx, -dy];
+  }
+  const length = Math.hypot(dx, dy);
+  if (!length) return `linear-gradient(${stops(position => position)})`;
+  [dx, dy] = [dx / length, dy / length];
+  // The gradient line of CSS goes through the center, and its ends touch the corners of the box.
+  const line = Math.abs(dx) * box.width + Math.abs(dy) * box.height;
+  const start = dx * (x0 - box.width / 2) + dy * (y0 - box.height / 2);
+  const span = dx * (x1 - x0) + dy * (y1 - y0);
   // As in CSS: 0 goes up, and 90 goes right.
-  const angle = Math.atan2((to.x - from.x) * box.width, (from.y - to.y) * box.height) * 180 / Math.PI;
-  return `linear-gradient(${Math.round((angle + 360) % 360)}deg, ${stops.join(', ')})`;
+  const angle = Math.round((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360);
+  return `linear-gradient(${angle}deg, ${stops(position => (start + position * span) / line + 0.5)})`;
 }
 
 function paintText(p: Paint, node: DesignNode, variables: Variables): string {
-  if (p.type === 'SOLID' && p.color) return `${color(p.color, p.opacity)}${variables.note(p.boundVariables?.color)}`;
+  return [paintValue(p, node, variables), ...blendOf(p.blendMode)].join(' ');
+}
+
+function paintValue(p: Paint, node: DesignNode, variables: Variables): string {
+  if (p.type === 'SOLID' && p.color) {
+    variables.see(p.boundVariables?.color, p.color);
+    return `${color(p.color, p.opacity)}${variables.note(p.boundVariables?.color)}`;
+  }
   if (p.type?.startsWith('GRADIENT_')) return gradient(p, node);
   if (p.type === 'IMAGE') {
     return `image (${(p.scaleMode ?? 'FILL').toLowerCase()})${(p.opacity ?? 1) < 1 ? `/${num(p.opacity!)}` : ''}`;
@@ -126,8 +187,8 @@ function effect(e: Paint, variables: Variables): string {
   if (e.type === 'BACKGROUND_BLUR') return `bg-blur ${radius}`;
   if ((e.type !== 'DROP_SHADOW' && e.type !== 'INNER_SHADOW') || !e.color) return `${e.type ?? 'unknown'} effect not read`;
   const spread = e.spread ? ` ${num(e.spread)}` : '';
-  return `${e.type === 'DROP_SHADOW' ? 'shadow' : 'inner-shadow'} ${num(e.offset?.x ?? 0)} ${num(e.offset?.y ?? 0)} ${radius}${spread} `
-    + `${color(e.color)}${variables.note(e.boundVariables?.color)}`;
+  return [`${e.type === 'DROP_SHADOW' ? 'shadow' : 'inner-shadow'} ${num(e.offset?.x ?? 0)} ${num(e.offset?.y ?? 0)} ${radius}${spread} `
+    + `${color(e.color)}${variables.note(e.boundVariables?.color)}`, ...blendOf(e.blendMode)].join(' ');
 }
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -160,9 +221,14 @@ function corners(node: DesignNode, variables: Variables): string[] {
 
 const SIZING: Record<string, string> = { FILL: 'fill', HUG: 'hug' };
 
-function size(node: DesignNode, variables: Variables): string[] {
-  const box = node.absoluteBoundingBox;
-  return ([
+const degreesOf = (radians = 0): number => Math.round(radians * 180 / Math.PI);
+
+/** `turn` is the rotation of the node and of what holds it, in degrees: the box of the engine is the turned one. */
+function size(node: DesignNode, variables: Variables, turn: number): string[] {
+  const half = ((turn % 180) + 180) % 180;
+  const turned = node.absoluteBoundingBox;
+  const box = half === 90 && turned ? { width: turned.height, height: turned.width } : turned;
+  const sides = ([
     ['w', node.layoutSizingHorizontal, box?.width, 'width', node.minWidth, node.maxWidth],
     ['h', node.layoutSizingVertical, box?.height, 'height', node.minHeight, node.maxHeight],
   ] as const).flatMap(([label, sizing, length, property, min, max]) => {
@@ -172,6 +238,8 @@ function size(node: DesignNode, variables: Variables): string[] {
       .flatMap(([end, n]) => n ? [`${end} ${num(n)}${variables.note(...boundTo(node, `${end}${label === 'w' ? 'Width' : 'Height'}`))}`] : []);
     return [`${label} ${value}${limits.length ? ` (${limits.join(', ')})` : ''}`];
   });
+  // At any other angle, the sides of the node are not those of its box.
+  return half === 0 || half === 90 || !sides.length ? sides : [...sides.slice(0, -1), `${sides.at(-1)} (rotated box)`];
 }
 
 const DIRECTIONS: Record<string, string> = { HORIZONTAL: 'row', VERTICAL: 'column', GRID: 'grid' };
@@ -193,11 +261,10 @@ function layout(node: DesignNode): string[] {
 
 /** How the node is drawn over its box and among its siblings. */
 function modifiers(node: DesignNode, variables: Variables): string[] {
-  const blend = node.blendMode && !['NORMAL', 'PASS_THROUGH'].includes(node.blendMode) ? node.blendMode : undefined;
-  const degrees = Math.round((node.rotation ?? 0) * 180 / Math.PI);
+  const degrees = degreesOf(node.rotation);
   return [
     ...(node.opacity !== undefined && node.opacity < 1 ? [`opacity ${num(node.opacity)}${variables.note(...boundTo(node, 'opacity'))}`] : []),
-    ...(blend ? [`blend ${blend.toLowerCase().replaceAll('_', ' ')}`] : []),
+    ...blendOf(node.blendMode),
     ...(degrees ? [`rotated ${degrees}`] : []),
     ...(node.isMask ? ['mask'] : []),
   ];
@@ -232,6 +299,8 @@ function typography(style: TextStyle, variables: Variables, node?: DesignNode): 
   ];
 }
 
+const REMOVABLE = ['italic', ...Object.values(DECORATIONS), ...Object.values(CASES)];
+
 const LISTS: Record<string, string> = { ORDERED: 'numbered list', UNORDERED: 'bulleted list' };
 
 function spans(node: DesignNode, base: string[], variables: Variables): string[] {
@@ -241,8 +310,12 @@ function spans(node: DesignNode, base: string[], variables: Variables): string[]
     while (end < runs.length && runs[end] === runs[start]) end++;
     const override = table[String(runs[start])];
     if (!override) continue;
+    const run = typography({ ...node.style, ...override }, variables);
     const other = [
-      ...typography({ ...node.style, ...override }, variables).filter(part => !base.includes(part)),
+      ...run.filter(part => !base.includes(part)),
+      // What the text has and the run takes away.
+      ...(base.some(p => p.startsWith('letter ')) && !run.some(p => p.startsWith('letter ')) ? ['letter 0'] : []),
+      ...REMOVABLE.filter(part => base.includes(part) && !run.includes(part)).map(part => `not ${part}`),
       ...(override.fills ?? []).filter(shown).map(p => `fill ${paintText(p, node, variables)}`),
     ];
     if (other.length) found.push(`span ${quote(content(characters.slice(start, end)))}: ${other.join(', ')}`);
@@ -323,25 +396,69 @@ const descendants = (node: DesignNode): DesignNode[] => visible(node).flatMap(c 
 
 function componentProperties(node: DesignNode, { components }: Context): Property[] {
   return Object.entries(node.componentProperties ?? {}).map(([key, { type, value }]) => {
-    const property = name(key.replace(/#\d+:\d+$/, ''));
+    const property = bare(name(key.replace(/#\d+:\d+$/, '')));
     if (type === 'TEXT') return { name: property, value: content(String(value)), text: true };
-    const swap = type === 'INSTANCE_SWAP' ? components[String(value)] : undefined;
-    return { name: property, value: swap === undefined ? bare(name(String(value))) : quote(name(swap)) };
+    if (type !== 'INSTANCE_SWAP') return { name: property, value: bare(name(String(value))) };
+    const swap = components[String(value)];
+    const id = /^[\w:;-]+$/.test(String(value)) ? String(value) : quote(name(String(value)));
+    return { name: property, value: swap === undefined ? `unknown component ${id}` : quote(name(swap)) };
   });
 }
 
 const PAINTED = new Set(['TEXT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'STAR', 'REGULAR_POLYGON', 'BOOLEAN_OPERATION']);
 const COMPONENTS = new Set(['INSTANCE', 'COMPONENT', 'COMPONENT_SET']);
 
-/** A node gets a line when it paints something, is a component, lays out its children or carries a note. */
+/** True when the node cuts its children in a way that a person sees: at round corners, or what passes its box. */
+function clips(node: DesignNode): boolean {
+  const box = node.absoluteBoundingBox;
+  if (!node.clipsContent) return false;
+  if ([node.cornerRadius ?? 0, ...node.rectangleCornerRadii ?? []].some(r => r > 0)) return true;
+  return !!box && visible(node).some(({ absoluteBoundingBox: inner }) => !!inner && (inner.x < box.x - 0.5 || inner.y < box.y - 0.5
+    || inner.x + inner.width > box.x + box.width + 0.5 || inner.y + inner.height > box.y + box.height + 0.5));
+}
+
+/** A node gets a line when it paints something, is a component, lays out or cuts its children or carries a note. */
 function hasLine(node: DesignNode): boolean {
   // A shape that nothing paints shows nothing.
   const paints = [node.fills, node.strokes, node.effects].some(list => list?.some(shown));
   return (PAINTED.has(node.type) ? node.type === 'TEXT' || paints : paints) || COMPONENTS.has(node.type)
-    || !!DIRECTIONS[node.layoutMode ?? ''] || (node.opacity ?? 1) < 1 || !!node.annotations?.length || !!node.devStatus?.type;
+    || !!DIRECTIONS[node.layoutMode ?? ''] || (node.opacity ?? 1) < 1 || !!node.annotations?.length || !!node.devStatus?.type
+    || !!blendOf(node.blendMode).length || !!degreesOf(node.rotation) || !!node.isMask || clips(node);
 }
 
-function describe(filled: Filled, context: Context, variables: Variables, styled: Styled, closed: boolean): NodeProps {
+/** What the engine does not give, by name. */
+function notRead(node: DesignNode): string[] {
+  const paints = [...node.fills ?? [], ...node.strokes ?? []].filter(shown);
+  const styles = [node.style, ...Object.values(node.styleOverrideTable ?? {})];
+  return [...new Set([
+    ...(node['_figlens']?.unrepresented ?? []).map(u => name(u.feature)),
+    ...(styles.some(s => s?.opentypeFlags) ? ['opentypeFlags'] : []),
+    ...(paints.some(p => p.imageTransform) ? ['imageTransform'] : []),
+  ])].map(feature => `${feature} not read`);
+}
+
+/** The instances right inside an instance, with their variants: what a person can change in a component. */
+function contained(node: DesignNode, context: Context): string[] {
+  const nearest = (at: DesignNode): DesignNode[] => visible(at).flatMap(c => c.type === 'INSTANCE' ? [c] : nearest(c));
+  const runs: { text: string; times: number }[] = [];
+  for (const inner of nearest(node)) {
+    const own = componentProperties(inner, context).filter(p => !p.text).map(p => `${p.name}=${p.value as string}`);
+    const text = `${inner.component ? quote(name(inner.component)) : `unknown component ${quote(name(inner.name))}`}`
+      + `${own.length ? ` [${own.join(', ')}]` : ''}`;
+    if (runs.at(-1)?.text === text) runs.at(-1)!.times++;
+    else runs.push({ text, times: 1 });
+  }
+  return runs.length ? [`contains ${runs.map(r => `${r.text}${r.times > 1 ? ` ×${r.times}` : ''}`).join(', ')}`] : [];
+}
+
+/** All that shows inside an instance, apart from the content of its texts and the sizes that the content sets. */
+function interiorOf(node: DesignNode, context: Context): unknown[] {
+  const look = (paints: Paint[] = []) => paints.filter(shown).map(p => [p.type, p.color, p.opacity, p.offset, p.radius, p.spread]);
+  return visible(node).map(c => [c.type, c.component, componentProperties(c, context).filter(p => !p.text),
+    look(c.fills), look(c.strokes), look(c.effects), c.cornerRadius, c.rectangleCornerRadii, c.opacity, c.annotations, interiorOf(c, context)]);
+}
+
+function describe(filled: Filled, context: Context, variables: Variables, styled: Styled, closed: boolean, turn: number): NodeProps {
   const { node } = filled;
   const instance = node.type === 'INSTANCE';
   const text = node.type === 'TEXT';
@@ -355,6 +472,13 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
     children: [],
   };
   const unknown = instance && !node.component ? ['unknown component'] : [];
+  const type = text ? typography(node.style ?? {}, variables, node) : [];
+  const painted = () => [
+    ...styledPaints('fill', (node.fills ?? []).filter(shown).map(p => `fill ${paintText(p, node, variables)}`), filled, context, styled),
+    ...styledPaints('stroke', strokes(node, variables), filled, context, styled),
+    ...corners(node, variables),
+    ...styledPaints('effect', (node.effects ?? []).filter(shown).map(e => effect(e, variables)), filled, context, styled),
+  ];
   if (closed) {
     const inside = descendants(node);
     const texts = inside.flatMap(c => c.type === 'TEXT' ? [content(c.characters ?? '')] : []);
@@ -363,27 +487,27 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
       const at = property.text ? texts.indexOf(property.value as string) : -1;
       if (at >= 0) texts.splice(at, 1);
     }
-    const image = [node, ...inside].some(c => c.fills?.some(p => shown(p) && p.type === 'IMAGE'));
-    result.attributes = [...unknown, ...size(node, variables), ...position, ...modifiers(node, variables),
-      ...(image ? ['has image'] : []), ...status(node), ...(inside.some(c => c.devStatus?.type) ? ['ready for dev inside'] : [])];
+    const image = inside.some(c => c.fills?.some(p => shown(p) && p.type === 'IMAGE'));
+    result.attributes = [...unknown, ...size(node, variables, turn), ...position, ...painted(), ...notRead(node),
+      ...modifiers(node, variables), ...(image ? ['has image'] : []), ...status(node),
+      ...(inside.some(c => c.devStatus?.type) ? ['ready for dev inside'] : []), ...contained(node, context)];
+    result.interior = JSON.stringify(interiorOf(node, context));
     if (texts.length) result.texts = texts;
     const all = [...notes(node, false), ...inside.flatMap(c => notes(c, true))];
     if (all.length) result.notes = all;
     return result;
   }
-  const type = text ? typography(node.style ?? {}, variables, node) : [];
   result.attributes = [
     ...unknown,
     ...layout(node),
-    ...size(node, variables),
+    ...size(node, variables, turn),
     ...position,
     ...type,
     ...[...new Set(node.lineTypes)].flatMap(t => LISTS[t] ?? []),
-    ...styledPaints('fill', (node.fills ?? []).filter(shown).map(p => `fill ${paintText(p, node, variables)}`), filled, context, styled),
-    ...styledPaints('stroke', strokes(node, variables), filled, context, styled),
-    ...corners(node, variables),
-    ...styledPaints('effect', (node.effects ?? []).filter(shown).map(e => effect(e, variables)), filled, context, styled),
+    ...painted(),
+    ...(clips(node) ? ['clips'] : []),
     ...otherStyles(node, context),
+    ...notRead(node),
     ...modifiers(node, variables),
     ...status(node),
   ];
@@ -399,7 +523,7 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
 
 /** What equal siblings can differ in: the name of a node, the content of its texts and its text properties. */
 function shape(l: NodeProps): string {
-  return JSON.stringify([l.type, l.count, l.instance ? l.name : null, l.attributes, l.notes, l.spans !== undefined,
+  return JSON.stringify([l.type, l.count, l.instance ? l.name : null, l.interior, l.attributes, l.notes, l.spans !== undefined,
     l.properties?.map(p => p.text ? p.name : [p.name, p.value]), l.texts !== undefined, l.children.map(shape)]);
 }
 
@@ -412,10 +536,11 @@ function slot<T>(slots: Slot<T>[], peers: number): Slot<T> {
   return each.every(v => JSON.stringify(v) === JSON.stringify(each[0])) ? each[0]! : { each };
 }
 
-/** One entry for a run of siblings of one shape. */
-function merge(peers: NodeProps[]): NodeProps {
+/** One entry for a run of siblings of one shape. `outer` is how many nodes each entry stands for, above its own count. */
+function merge(peers: NodeProps[], outer = 1): NodeProps {
   const [first] = peers as [NodeProps];
-  const take = <T>(read: (l: NodeProps) => Slot<T> | undefined): Slot<T> => slot(peers.map(l => read(l)!), first.count ?? 1);
+  const times = outer * (first.count ?? 1);
+  const take = <T>(read: (l: NodeProps) => Slot<T> | undefined): Slot<T> => slot(peers.map(l => read(l)!), times);
   return {
     ...first,
     ...(first.name === undefined ? {} : { name: take(l => l.name) }),
@@ -425,7 +550,7 @@ function merge(peers: NodeProps[]): NodeProps {
     ...(first.properties === undefined ? {} : {
       properties: first.properties.map((p, i) => ({ ...p, value: take(l => l.properties![i]!.value) })),
     }),
-    children: first.children.map((_, i) => merge(peers.map(l => l.children[i]!))),
+    children: first.children.map((_, i) => merge(peers.map(l => l.children[i]!), times)),
   };
 }
 
@@ -459,19 +584,22 @@ function group(nodes: NodeProps[]): NodeProps[] {
  * every instance. The node that was asked is always open.
  */
 export function props(root: DesignNode, context: Context, expand = false): Props {
-  const variables = new Variables(context.variables);
+  const variables = new Variables(context.variables, context.modes);
+  const parts: Props['parts'] = [];
   const missing = new Set<string>();
   const styled: Styled = new Map();
-  const walk = (raw: DesignNode): NodeProps[] => {
+  const walk = (raw: DesignNode, above: number): NodeProps[] => {
+    const turn = above + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
-    // A closed instance shows no paint: its styles are not needed.
-    const filled = closed ? { node: raw, unread: new Set<Kind>() } : fill(raw, context, missing);
-    const children = closed ? [] : visible(raw).flatMap(walk);
+    const filled = fill(raw, context, missing);
+    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn));
+    if (isRoot) parts.push(...children.map(({ id, type, name: own }) => ({ id, type, ...(typeof own === 'string' ? { name: own } : {}) })));
     if (!isRoot && !hasLine(filled.node) && !filled.unread.size) return children;
-    return [{ ...describe(filled, context, variables, styled, closed), children: group(children) }];
+    return [{ ...describe(filled, context, variables, styled, closed, turn), children: group(children) }];
   };
-  const nodes = walk(root);
+  const nodes = walk(root, 0);
+  nodes[0]!.attributes.push(...variables.mode());
   const components = new Map<string, number>();
   const count = (l: NodeProps, times: number): void => {
     const total = times * (l.count ?? 1);
@@ -484,7 +612,12 @@ export function props(root: DesignNode, context: Context, expand = false): Props
   };
   nodes.forEach(l => count(l, 1));
   const styles = shareStyles(nodes, styled);
-  return { id: root.id, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
+  const forget = (l: NodeProps): void => {
+    delete l.interior;
+    l.children.forEach(forget);
+  };
+  nodes.forEach(forget);
+  return { id: root.id, parts, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
 }
 
 /**

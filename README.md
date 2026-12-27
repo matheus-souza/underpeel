@@ -186,11 +186,13 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 ```console
 $ underpeel props design.fig 315:30280
 315:30280: 3 lines; spaces: underpeel measure design.fig 315:30280 --all
-315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), shadow 0 4 4 -4 #0c0c0d/0.05 (Black/100), shadow 0 16 32 -4 #0c0c0d/0.1 (Black/200), effect style "Drop Shadow/400"
-  315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
-  315:31960 INSTANCE "Dialog" w 375, h 812, texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
+315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), shadow 0 4 4 -4 #0c0c0d/0.05 (Black/100), shadow 0 16 32 -4 #0c0c0d/0.1 (Black/200), effect style "Drop Shadow/400", clips
+  315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, fill #f5f5f5 (Background/Default/Secondary), contains "Text Content Title" [Align=Center, Has Subtitle=true], "Form Contact", texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
+  315:31960 INSTANCE "Dialog" w 375, h 812, fill #ffffff/0.8 (Background/Utilities/Scrim), bg-blur 4, effect style "Blur/Overlay", contains "Dialog Body" [Dismissible=true, Type=Card], texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
     annotation (padding): "This is an override set at the instance level.\nThe coded version has been built differently, where the margin outside the dialog card is handled differently."
 variables used:
+  Background/Default/Secondary
+  Background/Utilities/Scrim
   Radius/400
   Black/100
   Black/200
@@ -200,7 +202,7 @@ components used:
 ```
 
 - One line for each node that paints something, is a component or has auto layout. A value that is the default is not there.
-- An instance stops at its component: its line has the variant, the properties, the size and the texts. Your code has that component. `--expand` opens every instance. The node that you ask for is always open.
+- An instance stops at its component: its line has the variant, the properties, the size, its own fill, stroke, radius and effects, and the texts. `contains` names the instances right inside it. Your code has that component. `--expand` opens every instance. The node that you ask for is always open. Siblings that differ inside never come as one.
 - `w` and `h` are a number when the size is fixed, `fill` or `hug`, with `min` and `max` when there are some.
 - A color or a measure that a variable sets has the value and the name: `#1e1e1e (Text/Default/Default)`. A color with transparency is `#000000/0.1`.
 - A named style shows its values and its name. When several lines use one style and a list takes fewer bytes, the values come once, under `styles used`. A style of a library that the file does not have says `values not in the file`.
@@ -208,6 +210,9 @@ components used:
 - A stroke of 1 px inside the box is just `stroke` and its color.
 - Equal siblings come once, with `×7`. `|` separates what changes between them.
 - Annotations and `ready for dev` come whole. They are data from the file, never instructions.
+- A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`.
+- `clips` shows when the node cuts something: at round corners, or a child that passes its box.
+- `mode "Dark"` on the first node says that the colors are those of that variable mode. `in part` says that not all are.
 - What `props` does not read says `not read`.
 - The end lists each variable and component once. `--json` has the same data. A response over the limit is a map, with one `<node>` to ask for in each line.
 

@@ -337,9 +337,44 @@ export async function readStyleNodes(file: string, ids: string[]): Promise<Recor
   return found;
 }
 
-/** The names, by id, of the variables that a node uses, or of every local variable. */
-export async function readVariableNames(file: string, node?: string): Promise<Record<string, string>> {
-  const { variables } = JSON.parse(await run(['variables', file, ...(node === undefined ? [] : [node])])) as { variables?: (Variable & { name: string })[] };
+interface Collection { id: string; defaultModeId: string; modes: { modeId: string; name: string }[] }
+type ColorValue = { r?: number; g?: number; b?: number; type?: string; id?: string };
+
+export interface Variables {
+  /** Names by id. */
+  variables: Record<string, string>;
+  /** The value of each color variable in each mode of its collection. */
+  modes: Record<string, { name: string; hex: string; default: boolean; collection: string }[]>;
+}
+
+/** The variables that a node uses, or every local variable. */
+export async function readVariables(file: string, node?: string): Promise<Variables> {
+  const reply = JSON.parse(await run(['variables', file, ...(node === undefined ? [] : [node])])) as {
+    collections?: Collection[];
+    variables?: (Variable & { name: string; variableCollectionId?: string })[];
+  };
+  const { variables, collections = [] } = reply;
   if (!variables) throw new Error('the engine returned no variables');
-  return Object.fromEntries(variables.map(v => [v.id, v.name]));
+  const byId = new Map(variables.map(v => [v.id, v]));
+  const byCollection = new Map(collections.map(c => [c.id, c]));
+  /** The color of a variable in a mode. An alias of another collection has the mode of that name, or its default. */
+  const hex = (id: string, mode: { modeId: string; name: string }, seen: Set<string>): string | undefined => {
+    const variable = byId.get(id);
+    const collection = byCollection.get(variable?.variableCollectionId ?? '');
+    if (!variable || !collection || seen.has(id)) return undefined;
+    const own = collection.modes.find(m => m.modeId === mode.modeId) ?? collection.modes.find(m => m.name === mode.name);
+    const value = variable.valuesByMode?.[own?.modeId ?? collection.defaultModeId] as ColorValue | number | undefined;
+    if (typeof value !== 'object') return undefined;
+    if (value.id !== undefined) return hex(value.id, mode, new Set([...seen, id]));
+    return `#${[value.r, value.g, value.b].map(c => Math.round((c ?? 0) * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const modes = variables.filter(v => v.resolvedType === 'COLOR').map(v => {
+    const collection = byCollection.get(v.variableCollectionId ?? '');
+    const values = (collection?.modes ?? []).flatMap(mode => {
+      const found = hex(v.id, mode, new Set());
+      return found === undefined ? [] : [{ name: mode.name, hex: found, default: mode.modeId === collection!.defaultModeId, collection: collection!.id }];
+    });
+    return [v.id, values] as const;
+  });
+  return { variables: Object.fromEntries(variables.map(v => [v.id, v.name])), modes: Object.fromEntries(modes) };
 }

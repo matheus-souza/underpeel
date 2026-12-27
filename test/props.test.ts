@@ -43,7 +43,7 @@ test('rule 2: an instance stops at its box and shows component, variant, propert
       node('I4', 'RECTANGLE', { fills: [{ type: 'IMAGE', scaleMode: 'FILL' }] })],
   })]);
   assert.deepEqual(lines(root).slice(2), [
-    '  1:2 INSTANCE "Button" [Variant=Primary, Label="Save\\nall", Has icon=false, Icon="Arrow"] w fill, h hug, has image, texts "Ctrl S"',
+    '  1:2 INSTANCE "Button" [Variant=Primary, Label="Save\\nall", Has icon=false, Icon="Arrow"] w fill, h hug, fill #000000, has image, texts "Ctrl S"',
     'components used:',
     '  "Button"',
   ]);
@@ -103,7 +103,7 @@ test('rule 6: opacity, shadow, blur, gradient and image are short, and what is n
       { type: 'LAYER_BLUR', radius: 4 }, { type: 'BACKGROUND_BLUR', radius: 8 }, { type: 'NOISE' },
     ],
   })]);
-  assert.equal(line(root, '1:2'), '1:2 RECTANGLE "1:2" w 100, h 20, fill linear-gradient(90deg, #000000 0%, #ffffff/0 100%), '
+  assert.equal(line(root, '1:2'), '1:2 RECTANGLE "1:2" w 20, h 100, fill linear-gradient(90deg, #000000 0%, #ffffff/0 100%), '
     + 'fill image (fit)/0.2, fill VIDEO not read, shadow 0 1 4 2 #000000/0.05, inner-shadow 0 2 0 #000000, blur 4, bg-blur 8, NOISE effect not read, '
     + 'opacity 0.5, blend multiply, rotated 90, mask');
 });
@@ -210,4 +210,125 @@ test('the values of a style that many lines use come once, at the end, when that
   assert.match(listed, /"3" w 103, h 20, effect style "Drop Shadow\/300"\n/);
   // Once, the values stay on the line.
   assert.match(formatProps(props(frame([many[0]!]), CONTEXT), 'a.fig'), /shadow 0 4 4 #000000, effect style "Drop Shadow\/300"$/);
+});
+
+test('a group inside a group inside a group keeps one value for each node', () => {
+  const nest = (id: string, label: (i: number) => string) => node(id, 'FRAME', {
+    name: 'Outer', layoutMode: 'VERTICAL',
+    children: [0, 1].map(m => node(`${id};${m}`, 'FRAME', {
+      name: 'Middle', layoutMode: 'HORIZONTAL',
+      children: [0, 1, 2].map(n => text(`${id};${m};${n}`, label(m))),
+    })),
+  });
+  const all = lines(frame([nest('1:2', () => 'a'), nest('1:3', m => `b${m}`)])).join('\n');
+  assert.match(all, /: "a" \| "a" \| "a" \| "a" \| "a" \| "a" \| "b0" \| "b0" \| "b0" \| "b1" \| "b1" \| "b1"$/m);
+});
+
+test('a closed instance shows its own fill, stroke, radius and effects, and they keep siblings apart', () => {
+  const segment = (id: string, extra: Partial<DesignNode>) => node(id, 'INSTANCE', {
+    component: 'Segment', fills: [hex('000000')], strokes: [hex('ffffff')], strokeWeight: 1, effects: [{ type: 'LAYER_BLUR', radius: 2 }], ...extra,
+  });
+  assert.deepEqual(lines(frame([segment('1:2', { cornerRadius: 20 }), segment('1:3', { rectangleCornerRadii: [20, 68, 68, 20] })])).slice(2, 4), [
+    '  1:2 INSTANCE "Segment" w 100, h 20, fill #000000, stroke #ffffff, radius 20, blur 2',
+    '  1:3 INSTANCE "Segment" w 100, h 20, fill #000000, stroke #ffffff, radius 20 68 68 20, blur 2',
+  ]);
+});
+
+test('a closed instance names the instances inside it, and siblings with another inside never join', () => {
+  const button = (id: string, variant: string, extra: Partial<DesignNode> = {}) => node(id, 'INSTANCE', {
+    component: 'Button', componentProperties: { Variant: { type: 'VARIANT', value: variant }, 'Label#1:2': { type: 'TEXT', value: 'Go' } }, ...extra,
+  });
+  const buttons = (id: string, ...inside: DesignNode[]) => node(id, 'INSTANCE', { component: 'Button Group', children: inside });
+  const root = frame([
+    buttons('1:2', node('W', 'FRAME', { children: [button('I1', 'Neutral'), button('I2', 'Primary', { visible: false })] })),
+    buttons('1:3', button('I3', 'Primary'), button('I4', 'Primary')),
+    buttons('1:4', button('I5', 'Primary'), button('I6', 'Primary')),
+  ]);
+  assert.deepEqual(lines(root).slice(2, 4), [
+    '  1:2 INSTANCE "Button Group" w 100, h 20, contains "Button" [Variant=Neutral]',
+    '  1:3 INSTANCE "Button Group" ×2 w 100, h 20, contains "Button" [Variant=Primary] ×2',
+  ]);
+  // A difference deeper than what the line says keeps them apart too.
+  const card = (id: string, color: string) => node(id, 'INSTANCE', { component: 'Card', children: [node(`${id};1`, 'RECTANGLE', { fills: [hex(color)] })] });
+  assert.equal(lines(frame([card('1:2', '000000'), card('1:3', 'ffffff')])).filter(l => l.includes('"Card" w')).length, 2);
+});
+
+test('a rotated node has its own sides, and at another angle the size says that it is of the turned box', () => {
+  const turned = node('1:2', 'FRAME', { rotation: Math.PI / 2, absoluteBoundingBox: box(32, 97), fills: [hex('000000')], layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED',
+    children: [node('1:3', 'RECTANGLE', { fills: [hex('000000')], absoluteBoundingBox: box(1, 12) })] });
+  assert.equal(line(frame([turned]), '1:2'), '1:2 FRAME "1:2" w 97, h 32, fill #000000, rotated 90');
+  assert.equal(line(frame([turned]), '1:3'), '1:3 RECTANGLE "1:3" w 12, h 1, fill #000000');
+  const tilted = node('1:4', 'RECTANGLE', { rotation: -Math.PI / 6, fills: [hex('000000')] });
+  assert.equal(line(frame([tilted]), '1:4'), '1:4 RECTANGLE "1:4" w 100, h 20 (rotated box), fill #000000, rotated -30');
+});
+
+test('what the engine says that it leaves out is named on the node', () => {
+  const root = frame([text('1:2', 'Go', {
+    _figlens: { unrepresented: [{ feature: 'hyperlinks' }, { feature: 'leadingTrim' }] },
+    style: { ...font, opentypeFlags: { LNUM: 1 } }, fills: [{ type: 'IMAGE', imageTransform: [[1, 0, 0]] }],
+  })]);
+  assert.equal(line(root, '1:2'), '1:2 TEXT w 100, h 20, font Inter 400 16, line 22.4, fill image (fill), hyperlinks not read, leadingTrim not read, opentypeFlags not read, imageTransform not read: "Go"');
+});
+
+test('a fill and a shadow keep their blend', () => {
+  const root = frame([node('1:2', 'RECTANGLE', {
+    fills: [{ ...hex('000000'), blendMode: 'MULTIPLY' }, { ...hex('ffffff'), blendMode: 'NORMAL' }],
+    effects: [{ type: 'DROP_SHADOW', blendMode: 'SOFT_LIGHT', color: { r: 0, g: 0, b: 0, a: 1 }, offset: { x: 4, y: 0 }, radius: 0 }],
+  })]);
+  assert.equal(line(root, '1:2'), '1:2 RECTANGLE "1:2" w 100, h 20, fill #000000 blend multiply, fill #ffffff, shadow 4 0 0 #000000 blend soft light');
+});
+
+test('the stops of a gradient go onto the gradient line of CSS', () => {
+  const at = (position: number) => ({ position, color: { r: 0, g: 0, b: 0, a: 1 } });
+  const root = frame([node('1:2', 'RECTANGLE', { absoluteBoundingBox: box(412, 116), fills: [{
+    type: 'GRADIENT_LINEAR', gradientStops: [at(0), at(0.4), at(1)],
+    gradientHandlePositions: [{ x: 0.5, y: 1.0776 }, { x: 0.5, y: 0.0086 }, { x: 1.0345, y: 1.0776 }],
+  }] })]);
+  assert.match(line(root, '1:2')!, /linear-gradient\(0deg, #000000 -7\.[78]\d*%, #000000 35%, #000000 99\.\d+%\)/);
+});
+
+test('a node with only a visual effect has a line, and clips shows when it changes something', () => {
+  const inside = (width: number) => [node(`c${width}`, 'RECTANGLE', { fills: [hex('000000')], absoluteBoundingBox: box(width, 20) })];
+  const root = frame([
+    node('2:1', 'GROUP', { rotation: Math.PI }),
+    node('2:2', 'GROUP', { blendMode: 'MULTIPLY' }),
+    node('2:3', 'RECTANGLE', { isMask: true }),
+    node('2:4', 'FRAME', { cornerRadius: 8, clipsContent: true }),
+    node('2:5', 'FRAME', { clipsContent: true, children: inside(200) }),
+    node('2:6', 'FRAME', { clipsContent: true, children: inside(100) }),
+    node('2:7', 'FRAME', { cornerRadius: 8, clipsContent: false }),
+  ]);
+  assert.deepEqual(['2:1', '2:2', '2:3', '2:4', '2:5', '2:6', '2:7'].map(id => line(root, id)), [
+    '2:1 GROUP "2:1" w 100, h 20, rotated 180',
+    '2:2 GROUP "2:2" w 100, h 20, blend multiply',
+    '2:3 RECTANGLE "2:3" w 100, h 20, mask',
+    '2:4 FRAME "2:4" w 100, h 20, radius 8, clips',
+    '2:5 FRAME "2:5" w 100, h 20, clips',
+    undefined,
+    undefined,
+  ]);
+});
+
+test('a run that takes a style away from the base says so', () => {
+  const mixed = text('1:2', 'abcd', {
+    style: { ...font, italic: true, textDecoration: 'UNDERLINE', letterSpacing: 2, textCase: 'UPPER' },
+    characterStyleOverrides: [0, 0, 1, 1], styleOverrideTable: { 1: { italic: false, textDecoration: 'NONE', letterSpacing: 0, textCase: 'ORIGINAL' } },
+  });
+  assert.match(line(frame([mixed]), '1:2')!, /span "cd": letter 0, not italic, not underline, not uppercase$/);
+});
+
+test('a property name with a special character is quoted, and a swap with a component that is not there is said', () => {
+  const root = frame([node('1:2', 'INSTANCE', { component: 'B', componentProperties: {
+    'a=b, c]#1:2': { type: 'BOOLEAN', value: true }, 'Icon#1:3': { type: 'INSTANCE_SWAP', value: '4039:11658' },
+  } })]);
+  assert.equal(line(root, '1:2'), '1:2 INSTANCE "B" ["a=b, c]"=true, Icon=unknown component 4039:11658] w 100, h 20');
+});
+
+test('the root says the mode of the variables when the values are not those of the default one', () => {
+  const modes = { 'v:fg': [{ name: 'Light', hex: '#000000', default: true }, { name: 'Dark', hex: '#ffffff', default: false }] };
+  const painted = (id: string, color: string) => node(id, 'RECTANGLE', { fills: [{ ...hex(color), ...bound('v:fg') }] });
+  const root = (...colors: string[]) => formatProps(props(frame(colors.map((c, i) => painted(`2:${i}`, c))), { ...CONTEXT, modes }), 'a.fig').split('\n')[1];
+  assert.equal(root('ffffff'), '1:1 FRAME "Screen" column, w 100, h 20, mode "Dark"');
+  assert.equal(root('ffffff', '000000'), '1:1 FRAME "Screen" column, w 100, h 20, mode "Dark" in part');
+  assert.equal(root('000000'), '1:1 FRAME "Screen" column, w 100, h 20');
 });

@@ -15,7 +15,7 @@ Never add gap and padding by hand: a layer declares only a part of the space tha
    Without `scale`, it lists the values that the design uses. Look at the rare ones, against `gap variables` when present, and ask the user. `28 = 16 + 12` is a sum: judge each part. `--all` shows every value.
 4. Measure it: `underpeel measure design.fig <node> --all`. Without `--all`, plain padding, gaps and the free space at the edges are left out. The id in brackets, such as `Text Link List [I175:4454;2162:8659]`, is the `<node>` of that container. Put it between quotes: it can contain `;`.
 5. If `underpeel.json` has `profiles`, add `--platform <name>`, with a name from `profiles` (for example `android`). Keep the text output: it is shorter than `--json`.
-6. Before you write the UI of the node, run `underpeel props design.fig <node>`: component, variant, size, color, border, type, text and variables, but no spaces. An instance stops at its component: use that component from the code. `--expand` opens it.
+6. Before you write the UI of the node, run `underpeel props design.fig <node>`: component, variant, size, color, border, type, text and variables, but no spaces. An instance stops at its component: use that component from the code, with what `contains` says is inside. `--expand` opens it.
 
 A response never passes 16,000 bytes. `incomplete` means that it does not have everything: a map from `measure` asks for one line at a time, with the flags after its id (such as `--part`) added to the same command, a map from `props` for one `<node>`, and `--from N` gives the next part of a list. `--out <file>` writes all of it to a new file, to search in.
 

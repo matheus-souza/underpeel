@@ -9,8 +9,11 @@ export interface Paint {
   type?: string;
   color?: Partial<Color>;
   boundVariables?: { color?: Alias };
+  blendMode?: string;
   /** Image fill: FILL, FIT, TILE or STRETCH. */
   scaleMode?: string;
+  /** The crop of an image fill. */
+  imageTransform?: number[][];
   gradientStops?: { position: number; color: Color }[];
   gradientHandlePositions?: { x: number; y: number }[];
   /** Shadow and blur. */
@@ -36,6 +39,7 @@ export interface TextStyle {
   textTruncation?: string;
   maxLines?: number;
   hyperlink?: { url?: string; nodeID?: string };
+  opentypeFlags?: Record<string, number>;
   fills?: Paint[];
 }
 export interface DesignNode {
@@ -94,5 +98,8 @@ export interface DesignNode {
   componentProperties?: Record<string, { type: string; value: string | boolean | number }>;
   annotations?: { label?: string; properties?: { type: string }[] }[];
   devStatus?: { type?: string };
+  clipsContent?: boolean;
+  /** What the engine says about its own answer. `unrepresented` names what it does not give. */
+  _figlens?: { unrepresented?: { feature: string }[] };
   children?: DesignNode[];
 }

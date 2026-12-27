@@ -134,7 +134,7 @@ test('the response is smaller than the flat inspect of the engine, on every scre
 
 test('the CLI gives the screen with a dialog, its variables and its annotation whole', async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ['src/cli.ts', 'props', SDS, '315:30280']);
-  assert.match(stdout, /^315:30280 FRAME "" w 375, h 812, radius 16 \(Radius\/400\), shadow 0 4 4 -4 .*, effect style "Drop Shadow\/400"$/m);
+  assert.match(stdout, /^315:30280 FRAME "" w 375, h 812, radius 16 \(Radius\/400\), shadow 0 4 4 -4 .*, effect style "Drop Shadow\/400", clips$/m);
   assert.match(stdout, /^ {4}annotation \(padding\): "This is an override set at the instance level\.\\nThe coded version .* handled differently\."$/m);
 });
 
@@ -144,5 +144,5 @@ test('the shadow that a style gives has the values of the node of the style', as
   assert.equal(shadows.length, 2);
   const [, root] = (await whole('315:30280')).split('\n');
   for (const shadow of shadows) assert.ok(root!.includes(shadow), `${root} without ${shadow}`);
-  assert.match(root!, / effect style "Drop Shadow\/400"$/);
+  assert.match(root!, / effect style "Drop Shadow\/400", clips$/);
 });
