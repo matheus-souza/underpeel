@@ -69,7 +69,7 @@ const name = (text: string): string => text.trim() ? oneLine(text) : '';
 /** Keeps the line breaks of a content, which `quote` escapes: the text stays on one line. */
 const content = (text: string): string => text.split(/\r\n|[\n\r\u2028\u2029]/).map(name).join('\n');
 /** A value of a variant can go bare, unless it could pass for more than a value. */
-const bare = (text: string): string => /^[\p{L}\p{N} _.+/-]*$/u.test(text) ? text : quote(text);
+export const bare = (text: string): string => /^[\p{L}\p{N} _.+/-]*$/u.test(text) ? text : quote(text);
 
 const shown = (paint: Paint): boolean => paint.visible !== false;
 

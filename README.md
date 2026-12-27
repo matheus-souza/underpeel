@@ -137,6 +137,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel tree <file.fig>` | Lists the pages of the file |
 | `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
+| `underpeel screens <file.fig> <node>...` | Lists the screens of sections or of a list of nodes, their variations and what is not a screen. See [Screens of a section](#screens-of-a-section) |
 | `underpeel measure <file.fig> <node>` | Shows the spaces that no single layer declares |
 | `underpeel measure ... --all` | Shows every space |
 | `underpeel measure ... --json` | Prints the measurements as JSON |
@@ -150,7 +151,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel <command> ... --from N` | Shows the next part of a response that is not complete |
 | `underpeel <command> ... --out <file>` | Writes the whole response to a new file, and prints the path, the size and the summary |
 | `underpeel <command> --help` | Shows the help of one command |
-| `underpeel mcp` | Serves `find`, `tree`, `measure`, `props`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
+| `underpeel mcp` | Serves `find`, `tree`, `screens`, `measure`, `props`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`.
@@ -178,6 +179,48 @@ gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
 - The values go from the most frequent to the rarest. The output stops at 20 values and says how many it leaves out.
 - `28 = 16 + 12` is a sum: a scale usually applies to each part. `16 ×9 (8 + 8 ×2)` means that 2 of the 9 are that sum. The parts are the gap and the padding on each side. Nested paddings on one side show as one part.
 - `gap variables in this file` are the number variables that the design limits to gap, in every mode. Negative values and variables with an open scope are left out. They are of the whole file, not of the node. The line is not there when the file has none. When the engine cannot read them, the line says `not read` and why.
+
+## Screens of a section
+
+A designer puts the screens and the variations of a task in one section. Give its link to `screens`, before you read any screen:
+
+```console
+$ underpeel screens design.fig 227:17739
+227:17739 "Examples -> Light": 4 screens, 0 parts, 0 other, 0 hidden
+same structure (guess), base 321:9427 (top left):
+  321:9427 text "🍪 We use cookies!" 768x480, no Auto Layout
+  321:9718 text "🍪 We use cookies!" 375x812, other width, 2 of 2 parts equal, no Auto Layout
+no group:
+  227:18235 text "Would you like to upgrade?" 768x480, no Auto Layout
+  315:30280 text "Title" 375x812, 1 annotation, no Auto Layout
+components used:
+  "Page Product Results" ×3 [Platform=Desktop]
+  "Text" ×27
+  ...
+next: underpeel props design.fig 321:9427; underpeel measure design.fig 321:9427 --all
+```
+
+A request can have one link or many. Give them all in one command, so that the file is read once:
+
+```bash
+underpeel screens design.fig "Success with photo=<screen link>" "Success without photo=<screen link>"
+underpeel screens design.fig "Success=<section link>"
+underpeel screens design.fig "Success=<screen link>" "Header variations=<section link>"
+```
+
+- A node is a section, a page, a frame, a group, a component or a component set, as an id or a Figma link, also without `https://`. `"Name=<node>"` gives it your name, which replaces the name in the file.
+- A frame or a group that only puts screens side by side is read as a section, with `<id> "name" read as a section (guess)`. It has no Auto Layout, space between its screens, and only texts and arrows besides them. A frame up to 1920 px wide with a fill of its own is never split. It stays one screen, with `holds 2 possible screens: <ids>`.
+- One line for each screen: id, name, size, `ready for dev` and the number of annotations. `props` shows the annotations whole. A screen without a name shows its first visible text. When other screens have that text, it shows its first text that they do not have. `Frame 123` and `iPhone 14 - 1` count as no name.
+- `variants of one set` is what the file says of the variants in a component set. `same structure` and `same name base` are guesses, and the line says the evidence: `4 of 5 parts equal, not equal: "Dialog"`, with `extra:` and `missing:` too. It has two names and the number of the others. A part is a component with all that it holds, a text or an image.
+- `same structure` needs 65% of the parts. It also joins one screen with all the parts of the other, when these are half of the larger one and two are not of a header or a footer. The same component with other content counts only the share of equal texts and images. Another component or variant, also inside it, makes it not equal, and adds no likeness. Colors, sizes and spaces are not compared. `same name base` needs names equal up to their last `/` and 50%, because a name with `/` can be a folder. A header or a footer that most screens have weighs one tenth.
+- A copy without a name goes with its original.
+- The guess misses a state that changes most of the screen, such as an empty list or a loading screen. Two screens with one part in common besides the header and the footer do not group when another part differs. It can join screens of one template that differ in little.
+- `other width` marks a screen whose width differs from the base. It is not a state.
+- The base is the first node that you gave, also when you give its section too, or else the one at the top left.
+- Warnings: `no Auto Layout`, `is a group`, `pasted image: nothing to measure`, `same as <id>`, `holds N possible screens` and `hidden layer`, for a hidden node that you give.
+- `parts:` has each frame, component, instance or group narrower than 320 px with a text or a component inside, and the narrow variants of a set. It has the same columns and groups as the screens. A section with the variations of a header gives parts. A node that you give by itself is a screen, also when it is narrow. A frame or a group that is read as a section is the exception.
+- `other` has notes, arrows, stickers and loose layers, with their text. Hidden layers are only counted.
+- The end lists each component once, with its count and its variants. `--json` has the same data.
 
 ## What to write for a node
 

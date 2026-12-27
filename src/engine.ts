@@ -140,6 +140,21 @@ export async function readNodeAndNames(file: string, node: string): Promise<Node
   return { document, styles, components: Object.fromEntries(names) };
 }
 
+/**
+ * Reads many nodes with one read of the file, in the order of `nodes`, each an id or a Figma link. The engine takes
+ * an argument that starts with a dash as an option: the caller gives only ids and links.
+ */
+export async function readNodes(file: string, nodes: string[]): Promise<DesignNode[]> {
+  const output = await run(['nodes', file, '--ids', ...nodes]);
+  return output.trim().split('\n').map(line => {
+    const reply = JSON.parse(line) as EngineReply & { error?: string };
+    if (reply.error) throw new Error(ownWords(reply.error));
+    if (!reply.document?.id) throw new Error('the engine returned no document for this node');
+    nameComponents(reply.document, reply);
+    return reply.document;
+  });
+}
+
 export interface Page { id: string; name: string }
 
 /** The pages of the file, without the internal ones. */
