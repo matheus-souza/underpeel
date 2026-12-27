@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { Cancelled, findNodes, MAX_RESULTS, readNodes, readOutline, type Found, type FoundNode } from '../engine.ts';
+import { EngineError } from '../failure.ts';
 import type { DesignNode } from '../node.ts';
 import { mayBeBoard, meaningful, screenOf } from '../screens.ts';
 import { oneLine, quote } from '../text.ts';
@@ -100,7 +101,10 @@ async function tryScreensOf(file: string, results: FoundNode[]): Promise<{ scree
     return { screens: await screensOf(file, results) };
   } catch (error) {
     if (error instanceof Cancelled) throw error;
-    const reason = oneLine((error as Error).message).slice(0, MAX_REASON);
+    // Our own messages give the cause in their first line.
+    const { message } = error as Error;
+    const cause = error instanceof EngineError && error.kind !== 'other' ? message.split('\n')[0]! : message;
+    const reason = oneLine(cause).slice(0, MAX_REASON);
     return { screens: new Map(), unsaid: `the screens of the results are not said: ${reason}` };
   }
 }

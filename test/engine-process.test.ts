@@ -74,7 +74,7 @@ test('an engine that does not answer is stopped, and the error says what to do',
   process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'timeout'), stuck(log));
   process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.5';
   await assert.rejects(readNode('a.fig', '1:2'), {
-    message: 'the engine did not answer in 0.5 s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds',
+    message: 'the engine did not answer in 0.5 s on the whole file and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds',
   });
   const [engine] = engines(log);
   assert.equal(alive(engine!.pid), false);
@@ -107,7 +107,7 @@ test('without the binary, the launcher downloads it, with the same time limit', 
   delete process.env['UNDERPEEL_ENGINE'];
   process.env['XDG_CACHE_HOME'] = join(dir, 'empty');
   process.env['NODE_OPTIONS'] = fakeFetch('throw new Error("offline")');
-  await assert.rejects(readNode('a.fig', '1:2'), { message: 'offline' });
+  await assert.rejects(readNode('a.fig', '1:2'), { message: 'the download of the engine failed: offline\nCheck the network, and run the command again.' });
   process.env['NODE_OPTIONS'] = fakeFetch('setInterval(()=>{},1000);await new Promise(()=>{})');
   process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '1';
   await assert.rejects(readNode('a.fig', '1:2'), /^Error: the download of the engine did not finish in 1 s/);
@@ -215,7 +215,7 @@ test('an engine that ends for lack of memory says how much it could use and what
   await assert.rejects(failing('kill -KILL $$'), {
     message: `the system stopped the engine, probably for lack of memory (it could use 700 MB).\n${ADVICE}, or set UNDERPEEL_MEMORY (MB)`,
   });
-  await assert.rejects(failing('echo "figlens: no such node" >&2\nexit 134'), { message: 'no such node' });
+  await assert.rejects(failing('echo "figlens: no such node" >&2\nexit 134'), { message: 'figlens: no such node' });
 });
 
 test('a wrong UNDERPEEL_MEMORY is an error, and no engine starts', async () => {

@@ -5,6 +5,7 @@
 import { lstatSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { CutFailure } from './failure.ts';
 
 const PREFIX = 'underpeel-cut-';
 /** The folders of this module, and of no other program: the prefix, a process id and the six characters of mkdtemp. */
@@ -17,8 +18,8 @@ export function cutEnabled(): boolean {
   return !value;
 }
 
-/** The path of the cut of a file for some nodes, by both. Undefined when that file and nodes have no cut. */
-export const cuts = new Map<string, string | undefined>();
+/** The path of the cut of a file for some nodes, by both, or why that file and nodes have no cut. */
+export const cuts = new Map<string, string | CutFailure>();
 
 const folders = new Set<string>();
 

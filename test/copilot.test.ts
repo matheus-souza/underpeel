@@ -99,13 +99,13 @@ test('2: tree with the link of a section as the node sends to screens, also with
 });
 
 test('3 and 4: find searches inside the node, with the link as "file" or as the node', async () => {
-  const inside = 'engine: search app.fig Dialog --node 227:17739 --type COMPONENT,COMPONENT_SET --limit 20';
+  const inside = 'figlens: engine: search app.fig Dialog --node 227:17739 --type COMPONENT,COMPONENT_SET --limit 20';
   assert.equal(await mcp('find', { file: FILE, node: '227-17739', query: 'Dialog', type: 'component', limit: 20 }), inside);
-  assert.equal(await mcp('find', { node: SECTION, query: 'cookie', limit: 20 }), 'engine: search app.fig cookie --node 227:17739 --limit 20');
-  assert.equal(await cli(findCommand, 'app.fig', 'cookie', '--node', '227-17739'), 'engine: search app.fig cookie --node 227:17739 --limit 10');
-  assert.equal(await cli(findCommand, 'cookie', '--node', SECTION), 'engine: search app.fig cookie --node 227:17739 --limit 10');
+  assert.equal(await mcp('find', { node: SECTION, query: 'cookie', limit: 20 }), 'figlens: engine: search app.fig cookie --node 227:17739 --limit 20');
+  assert.equal(await cli(findCommand, 'app.fig', 'cookie', '--node', '227-17739'), 'figlens: engine: search app.fig cookie --node 227:17739 --limit 10');
+  assert.equal(await cli(findCommand, 'cookie', '--node', SECTION), 'figlens: engine: search app.fig cookie --node 227:17739 --limit 10');
   // The document is the whole file.
-  assert.equal(await cli(findCommand, link('0-0'), 'cookie'), 'engine: search app.fig cookie --limit 10');
+  assert.equal(await cli(findCommand, link('0-0'), 'cookie'), 'figlens: engine: search app.fig cookie --limit 10');
   assert.match(await cli(findCommand, 'cookie', '--node', '1:2'), /^a node id needs a \.fig/);
 });
 
@@ -157,11 +157,11 @@ test('b: a link without node-id, or before the node of a command with one node, 
 });
 
 test('the text of a search is never read as a node', async () => {
-  assert.equal(await cli(findCommand, link('175-4454'), '9:41'), 'engine: search app.fig 9:41 --node 175:4454 --limit 10');
-  assert.equal(await cli(findCommand, FILE, '9:41'), 'engine: search app.fig 9:41 --limit 10');
-  assert.equal(await cli(findCommand, 'app.fig', '9:41', '--node', '1:2'), 'engine: search app.fig 9:41 --node 1:2 --limit 10');
-  assert.equal(await mcp('find', { node: FILE, query: 'Cookies' }), 'engine: search app.fig Cookies --limit 10');
-  assert.equal(await mcp('find', { file: FILE, query: '9:41' }), 'engine: search app.fig 9:41 --limit 10');
+  assert.equal(await cli(findCommand, link('175-4454'), '9:41'), 'figlens: engine: search app.fig 9:41 --node 175:4454 --limit 10');
+  assert.equal(await cli(findCommand, FILE, '9:41'), 'figlens: engine: search app.fig 9:41 --limit 10');
+  assert.equal(await cli(findCommand, 'app.fig', '9:41', '--node', '1:2'), 'figlens: engine: search app.fig 9:41 --node 1:2 --limit 10');
+  assert.equal(await mcp('find', { node: FILE, query: 'Cookies' }), 'figlens: engine: search app.fig Cookies --limit 10');
+  assert.equal(await mcp('find', { file: FILE, query: '9:41' }), 'figlens: engine: search app.fig 9:41 --limit 10');
 });
 
 test('compare with a section suggests the base of screens, when the link is not the base', async () => {
@@ -248,8 +248,8 @@ test('find keeps its results when the read of the screens fails, and warns in on
   const text = await mcp('find', { file: 'app.fig', query: 'Cookie' });
   const json = JSON.parse(await cli(findCommand, 'app.fig', 'Cookie', '--json')) as { warning?: string; results: object[] };
   process.env['UNDERPEEL_ENGINE'] = engine;
-  assert.equal(text, 'warning: the screens of the results are not said: no memory\n1:2 TEXT Button "Cookie" (9:9 > 227:17739)');
-  assert.equal(json.warning, 'the screens of the results are not said: no memory');
+  assert.equal(text, 'warning: the screens of the results are not said: figlens: no memory\n1:2 TEXT Button "Cookie" (9:9 > 227:17739)');
+  assert.equal(json.warning, 'the screens of the results are not said: figlens: no memory');
   assert.equal(json.results.length, 1);
 });
 
