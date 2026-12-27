@@ -2,6 +2,7 @@
 import { COMMON_USAGE, UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
 import { compareCommand } from './commands/compare.ts';
+import { doctorCommand } from './commands/doctor.ts';
 import { findCommand } from './commands/find.ts';
 import { initCommand } from './commands/init.ts';
 import { mcpCommand } from './commands/mcp.ts';
@@ -26,6 +27,7 @@ const COMMANDS: Record<string, Command> = {
   review: reviewCommand,
   mcp: mcpCommand,
   init: initCommand,
+  doctor: doctorCommand,
 };
 
 const usage = (): string => [

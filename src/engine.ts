@@ -61,13 +61,8 @@ function execute(file: string, args: string[], late: (seconds: number) => string
   });
 }
 
-/**
- * The launcher of the engine runs the binary as a child of its own, which a kill of the launcher does not reach. So
- * underpeel runs the binary, and calls the launcher only to download it.
- */
-async function binary(): Promise<string> {
-  const custom = process.env['UNDERPEEL_ENGINE'];
-  if (custom) return custom;
+/** Where the engine is, without a download. `ready` is false when a file of it is not there yet. */
+function installed(): { path: string; launcher: string; ready: boolean } {
   const load = createRequire(import.meta.url);
   const manifest = load.resolve('@runkids/figlens/package.json');
   const root = dirname(manifest);
@@ -80,8 +75,34 @@ async function binary(): Promise<string> {
   const cache = process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
   const path = cachedBinary(join(cache, 'figlens'), process.platform, process.arch, version);
   const { companion } = asset(process.platform, process.arch, version);
-  if (!existsSync(path) || !existsSync(join(dirname(path), companion))) {
-    await execute(process.execPath, [join(root, 'bin', 'figlens.js'), '--help'], seconds =>
+  const ready = existsSync(path) && existsSync(join(dirname(path), companion));
+  return { path, launcher: join(root, 'bin', 'figlens.js'), ready };
+}
+
+/**
+ * For `doctor`. `download` means that the first command gets the engine. `missing` means that UNDERPEEL_ENGINE names no
+ * file, and `unsupported` that there is no engine for this computer.
+ */
+export function engineState(): 'ready' | 'download' | 'missing' | 'unsupported' {
+  const custom = process.env['UNDERPEEL_ENGINE'];
+  if (custom) return existsSync(custom) ? 'ready' : 'missing';
+  try {
+    return installed().ready ? 'ready' : 'download';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+/**
+ * The launcher of the engine runs the binary as a child of its own, which a kill of the launcher does not reach. So
+ * underpeel runs the binary, and calls the launcher only to download it.
+ */
+async function binary(): Promise<string> {
+  const custom = process.env['UNDERPEEL_ENGINE'];
+  if (custom) return custom;
+  const { path, launcher, ready } = installed();
+  if (!ready) {
+    await execute(process.execPath, [launcher, '--help'], seconds =>
       `the download of the engine did not finish in ${seconds} s: run it again, or set UNDERPEEL_ENGINE_TIMEOUT to a larger number`);
   }
   return path;

@@ -25,3 +25,20 @@ test('README links to sections and files that exist', () => {
   }
 });
 
+
+/** The Kiro CLI 2 expression of the README: Kiro matches it against the whole command. */
+test('the Kiro 2 rule of the README allows one underpeel command, and nothing more', () => {
+  const block = all(read('README.md'), /```json\n\{[^`]*"allowedCommands"[\s\S]*?\n```/g)[0]!;
+  const [source] = (JSON.parse(block.slice(8, -4)) as { toolsSettings: { shell: { allowedCommands: string[] } } }).toolsSettings.shell.allowedCommands;
+  const rule = new RegExp(`^(?:${source})$`);
+  for (const command of [
+    'underpeel', 'underpeel measure design.fig 1:2 --all --platform android', 'underpeel doctor',
+    'underpeel screens "Success=https://www.figma.com/design/k/n?node-id=1-2&t=a"',
+    "underpeel measure design.fig 'I175:4454;2162:8659'",
+  ]) assert.match(command, rule);
+  for (const command of [
+    'underpeel x; rm -rf /', 'underpeel x && curl a', 'underpeel x | sh', 'underpeel x > f', 'underpeel x < f', 'underpeel $(id)',
+    'underpeel "$(id)"', 'underpeel `id`', 'underpeel "`id`"', 'underpeel =(id)', 'underpeel x\nid', 'underpeel x & id',
+    'underpeel \\" ; id', 'underpeel-other', 'PATH=. underpeel', 'sudo underpeel',
+  ]) assert.doesNotMatch(command, rule);
+});
