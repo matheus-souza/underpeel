@@ -89,7 +89,7 @@ function tooMany(said: string, { command, narrow }: Happened): EngineError | und
   const advice = command === 'search' && !narrow
     ? 'Search inside one screen: give its link, or its id with find --node.'
     : `Give the link or id of one screen, or ${PAGE_COPY}.`;
-  return new EngineError('items', `the file is too large for the engine to read whole: ${size}. More memory does not help.\n${advice}`);
+  return new EngineError('items', `the file is too large for the engine to read whole: ${size}.\nMore memory does not help. ${advice}`);
 }
 
 /** The messages of the engine that a person can meet, in our words. Undefined for one that underpeel does not know. */
@@ -133,12 +133,12 @@ function noMemory({ limit, signal, scaled, command, narrow }: Happened): EngineE
 export function describe(happened: Happened): EngineError {
   const { phase, said, late, signal, code, given } = happened;
   if (late !== undefined) {
-    const again = 'set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds';
+    const longer = 'UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds';
     if (phase === 'download') {
-      return new EngineError('time', `the download of the engine did not finish in ${late} s: run it again, or ${again}`);
+      return new EngineError('time', `the download of the engine did not finish in ${late} s.\nRun it again, or set ${longer}.`);
     }
-    if (phase === 'making') return new EngineError('time', `the cut of the file was not ready in ${late} s: ${again}`);
-    return new EngineError('time', `the engine did not answer in ${late} s on ${where(phase)} and was stopped: ${again}`);
+    if (phase === 'making') return new EngineError('time', `the cut of the file was not ready in ${late} s.\nSet ${longer}.`);
+    return new EngineError('time', `the engine did not answer in ${late} s on ${where(phase)} and was stopped.\nSet ${longer}.`);
   }
   if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
     return new EngineError('other', `the answer of the engine is larger than ${MAX_ANSWER_MB} MB.\nAsk for a smaller node.`);
@@ -187,9 +187,12 @@ export function cutKind(said: string, signal: string | undefined): Kind {
 
 const first = (message: string): string => message.split('\n')[0]!.replace(/\.$/, '');
 
+/** A limit that cuts a file of 436,000 layers, five times a large design system: 900 MB do, and 800 MB do not. */
+const SURE_MB = 1200;
+
 function cutAction({ kind }: EngineError, limit: number | undefined): string {
   if (kind === 'memory' && limit !== undefined) {
-    return `Set UNDERPEEL_MEMORY above ${limit} (MB), such as ${limit * 2}, or close other programs: the cut needs more.`;
+    return `Set UNDERPEEL_MEMORY above ${limit} (MB), such as ${Math.max(SURE_MB, limit * 2)}, or close other programs: the cut needs more.`;
   }
   if (kind === 'time') return 'Set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds.';
   if (kind === 'disk') return 'Free space in the temporary folder, or set TMPDIR to another one.';

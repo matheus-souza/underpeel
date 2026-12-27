@@ -74,7 +74,7 @@ test('an engine that does not answer is stopped, and the error says what to do',
   process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'timeout'), stuck(log));
   process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.5';
   await assert.rejects(readNode('a.fig', '1:2'), {
-    message: 'the engine did not answer in 0.5 s on the whole file and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds',
+    message: 'the engine did not answer in 0.5 s on the whole file and was stopped.\nSet UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds.',
   });
   const [engine] = engines(log);
   assert.equal(alive(engine!.pid), false);
