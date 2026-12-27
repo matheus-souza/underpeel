@@ -561,10 +561,10 @@ underpeel measure design.fig 373:12778 --all --part
 
 The engine holds the whole file in memory. So underpeel protects the rest of the computer:
 
-- Only one engine runs at a time for each user, among all underpeel processes. The others wait, and say so on stderr after 2 s. A process that ended does not keep its turn.
-- On Linux and WSL, the engine has a memory limit (`ulimit -v`). It is the free memory, less a reserve of 512 MB or 10% of the memory, whichever is larger. The limit is never below 512 MB, which reads a small file.
+- Only one engine runs at a time for each user, among all underpeel processes. The others wait, and say so on stderr after 2 s. A process that ended does not keep its turn. When underpeel is killed, its engine keeps the turn until it ends.
+- On Linux and WSL, the engine has a memory limit (`ulimit -v`). It is the free memory, less a reserve of 512 MB or 10% of the memory, whichever is larger. The limit is never below 640 MB plus 8 MB for each core, which reads a file of 8 MB.
 - A file that needs more gives an error, and only the engine stops. Close other programs, save a copy with only the page that you need (`File > Save local copy` in Figma), or raise the limit.
-- `UNDERPEEL_MEMORY` sets the limit, in MB. The limit counts address space, which is about 130 MB more than the memory in use, and more with more cores. So a value below 400 reads almost no file.
+- `UNDERPEEL_MEMORY` sets the limit, in MB. The limit counts address space, which is about 130 MB more than the memory in use, and more with more cores. The smallest value is 128, and a value below 650 does not run every command on a file of 8 MB.
 - `underpeel doctor` shows the free memory and the limit.
 - macOS does not apply this limit. There, only the first rule is valid.
 

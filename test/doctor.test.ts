@@ -165,7 +165,7 @@ test('doctor says the free memory and the limit of the engine', async () => {
     process.env['UNDERPEEL_MEMORY'] = 'much';
     const wrong = await doctor(system);
     assert.equal(wrong.failed, true);
-    assert.match(wrong.text, /\nmemory: UNDERPEEL_MEMORY takes a whole number of MB above 0, not "much"\n/);
+    assert.match(wrong.text, /\nmemory: UNDERPEEL_MEMORY takes a whole number of MB of 128 or more, not "much"\n/);
   } finally {
     if (memory === undefined) delete process.env['UNDERPEEL_MEMORY'];
     else process.env['UNDERPEEL_MEMORY'] = memory;

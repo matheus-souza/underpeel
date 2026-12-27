@@ -70,6 +70,7 @@ type Failure = { code?: unknown; signal?: unknown };
  */
 function execute(
   file: string, args: string[], late: (seconds: number) => string, explain?: (error: Failure, stderr: string) => string | undefined,
+  started?: (pid: number) => void,
 ): Promise<string> {
   const seconds = timeLimit();
   return new Promise((resolve, reject) => {
@@ -83,6 +84,7 @@ function execute(
       else reject(new Error(explain?.(error, stderr) ?? ownWords(stderr.trim() || error.message)));
     });
     running.add(child);
+    if (child.pid !== undefined) started?.(child.pid);
   });
 }
 
@@ -186,7 +188,7 @@ async function run(args: string[]): Promise<string> {
       : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...args]];
     return await execute(file, all, late =>
       `the engine did not answer in ${late} s and was stopped: set UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds`,
-    (error, stderr) => memoryError(limit, error, stderr));
+    (error, stderr) => memoryError(limit, error, stderr), release.engine);
   } finally {
     release();
   }

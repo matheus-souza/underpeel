@@ -222,7 +222,7 @@ test('a wrong UNDERPEEL_MEMORY is an error, and no engine starts', async () => {
   const log = join(dir, 'wrong.log');
   process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'wrong'), stuck(log));
   process.env['UNDERPEEL_MEMORY'] = '2GB';
-  await assert.rejects(readNode('a.fig', '1:2'), /UNDERPEEL_MEMORY takes a whole number of MB above 0, not "2GB"/);
+  await assert.rejects(readNode('a.fig', '1:2'), /UNDERPEEL_MEMORY takes a whole number of MB of 128 or more, not "2GB"/);
   assert.equal(existsSync(log), false);
 });
 
@@ -281,7 +281,7 @@ test('the turn is free after a time limit, a signal and a failure', { timeout: 6
     cli.kill(signal);
     await closed;
     const turns = readdirSync(join(dir, 'underpeel'));
-    assert.deepEqual(turns.map(name => readFileSync(join(dir, 'underpeel', name), 'utf8')), ['']);
+    assert.deepEqual(turns.map(name => readFileSync(join(dir, 'underpeel', name), 'utf8')), ['free']);
   }
   process.env['UNDERPEEL_ENGINE'] = script(join(dir, 'broken'), 'exit 1');
   await assert.rejects(readNode('a.fig', '1:2'));
@@ -291,4 +291,21 @@ test('the turn is free after a time limit, a signal and a failure', { timeout: 6
 test('an engine that cannot start is an error that names it', async () => {
   process.env['UNDERPEEL_ENGINE'] = '/no/engine';
   await assert.rejects(readNode('a.fig', '1:2'), /^Error: (the engine cannot start: \/no\/engine|spawn \/no\/engine ENOENT)/);
+});
+
+test('after a SIGKILL of underpeel, its engine keeps the turn until it ends', { timeout: 30_000, ...linux }, async () => {
+  const log = join(dir, 'orphan.log');
+  const engine = script(join(dir, 'orphan'), stuck(log));
+  const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'], { stdio: 'ignore', env: { ...inherited, UNDERPEEL_ENGINE: engine } });
+  const closed = new Promise(resolve => cli.once('close', resolve));
+  await until(() => engines(log).length === 1, 'the engine started');
+  const [orphan] = engines(log);
+  cli.kill('SIGKILL');
+  await closed;
+  assert.equal(await acquire(join(dir, 'underpeel'), 0.3, () => false), 'late');
+  assert.equal(alive(orphan!.pid), true);
+  process.kill(orphan!.pid, 'SIGKILL');
+  const release = await acquire(join(dir, 'underpeel'), 5, () => false);
+  assert.ok(typeof release === 'function');
+  release();
 });
