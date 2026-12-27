@@ -33,10 +33,28 @@ test('no result is said', () => {
   assert.equal(formatFound('zzz', { results: [], more: false, excluded: 0, complete: true }, 10), 'no results for "zzz"');
 });
 
-test('says when matches were left out or the search stopped early', () => {
+test('says when matches were left out', () => {
   assert.equal(formatFound('Hint', { results: [], more: false, excluded: 18, complete: true }, 10), 'no results for "Hint" (18 in hidden layers or internal pages)');
-  assert.match(formatFound('a', { results: [], more: false, excluded: 0, complete: false }, 10), /\nwarning: the search is incomplete/);
-  assert.match(formatFound('a', { results: [footer], more: false, excluded: 0, complete: false }, 10), /\nwarning: the search is incomplete/);
+});
+
+const stopped = { results: [], more: false, excluded: 0, complete: false, deadline: 15 };
+
+test('a search that stopped at the deadline with no result is an error', () => {
+  assert.throws(() => formatFound('a', stopped, 10), { message: 'the search stopped after 15 s: run it again' });
+  assert.throws(() => formatFound('a', { ...stopped, excluded: 3 }, 10), /run it again/);
+});
+
+test('a search that stopped at the deadline warns in the first line', () => {
+  assert.equal(formatFound('a', { ...stopped, results: [footer] }, 10), [
+    'warning: the search stopped after 15 s and results can be missing: run it again',
+    '175:4454 INSTANCE Footer (Examples > Home Page)',
+  ].join('\n'));
+});
+
+test('a search that stopped for another reason never says that there is no result', () => {
+  const other = { results: [], more: false, excluded: 0, complete: false };
+  assert.throws(() => formatFound('a', other, 10), { message: 'the search is incomplete and found nothing: use a longer query' });
+  assert.match(formatFound('a', { ...other, results: [footer] }, 10), /^warning: the search is incomplete: use a longer query\n/);
 });
 
 test('the image shows path, size and every engine warning', () => {

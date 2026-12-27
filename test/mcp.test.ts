@@ -145,3 +145,17 @@ test('a remote address is refused before the engine starts', async () => {
 test('mcp takes no argument', async () => {
   await assert.rejects(mcpCommand.run(['--port', '80']), /mcp takes no arguments/);
 });
+
+test('an engine that does not answer does not block the queue', { timeout: 30_000 }, async () => {
+  const stuck = join(dir, 'stuck');
+  writeFileSync(stuck, `#!/bin/sh\n[ "$3" = 1:1 ] && exec sleep 60\necho answered >&2\nexit 1\n`);
+  chmodSync(stuck, 0o755);
+  process.env['UNDERPEEL_ENGINE'] = stuck;
+  process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.5';
+  const [first, second] = await Promise.all(['1:1', '1:2'].map(node => call('measure', { file: 'a.fig', node })));
+  process.env['UNDERPEEL_ENGINE'] = engine;
+  delete process.env['UNDERPEEL_ENGINE_TIMEOUT'];
+  assert.ok(first!.isError);
+  assert.match(first!.text, /did not answer in 0\.5 s/);
+  assert.equal(second!.text, 'answered');
+});
