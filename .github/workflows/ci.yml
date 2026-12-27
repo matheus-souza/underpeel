@@ -62,3 +62,20 @@ jobs:
       # Only the Simple Design System: the large files stay out of CI.
       - run: npm run validate -- "Simple Design System"
       - run: npm run test:install
+
+  # The package of linux-x64 and install.sh. The release workflow tests the four systems.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: samples
+          key: samples-${{ hashFiles('scripts/samples.sha256') }}
+      - run: npm ci --ignore-scripts
+      - run: npm run samples
+      - run: npm run test:package
