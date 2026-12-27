@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/reads-100%25%20local-e63e5c" alt="Local reading">
-  <img src="https://img.shields.io/badge/status-prototype-6a4b6e" alt="Prototype">
+  <img src="https://img.shields.io/badge/status-alpha-6a4b6e" alt="Alpha">
 </p>
 
 <p align="center">
@@ -40,11 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/instal
 
 The first command installs underpeel. The second one prepares your agents.
 
-> The repository is private for now, so `curl` gets a 404. With the [GitHub CLI](https://cli.github.com) and access to the repository (`gh auth login`), use this command in place of the first one. The installer then downloads the release with `gh`. Until the first release, install from the code, as below.
-
-```bash
-gh api repos/matheus-souza/underpeel/contents/install.sh -H "Accept: application/vnd.github.raw" | sh
-```
+> There is no release yet, so the first command fails. Until version 0.1.0, install [from the code](#other-ways-to-install).
 
 The installer downloads the package of your system from a release and checks its SHA-256. The package has underpeel, its engine and its own Node.js, about 170 MB on disk. It goes to `~/.local/share/underpeel/<version>`, and the command is `~/.local/bin/underpeel`. The installer does not use `sudo` and does not change the files of your shell. When `~/.local/bin` is not in your `PATH`, it shows the line to add.
 
@@ -97,6 +93,8 @@ npm install -g ./underpeel-*.tgz
 ```
 
 ## Agents
+
+underpeel works with any agent that runs commands or uses MCP. It depends on no agent or editor, and runs on Linux, macOS and WSL. `init` and `doctor` only make the setup shorter for the agents below.
 
 Each agent needs three things: the skill, the permission to run `underpeel`, and, only if it runs no commands, MCP. `underpeel doctor` says what is missing. It only reads, and its output has no path, project name or configuration, so you can paste it anywhere. `--names` adds the names of your Kiro custom agents.
 
@@ -696,7 +694,7 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 - `review` can miss a 1 px shift, such as a gap of 25 where the design says 24.
 - `review` can miss a light border, divider or background. It ignores a color difference of up to 48 levels in 255, and up to 16 with `--strict`.
 - `review` cannot tell a wider window from a higher density. Capture at the width of the node.
-- Check that your company and the Figma terms allow you to read `.fig` files outside Figma.
+- Check that the Figma terms and the owner of the design allow you to read the `.fig` file outside Figma.
 
 ## Update and uninstall
 
