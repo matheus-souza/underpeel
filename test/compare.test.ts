@@ -404,3 +404,84 @@ test('the same node given twice comes once', () => {
   const other = screen([], { id: '2:1' });
   assert.equal(run(screen([]), other, other).screens.length, 1);
 });
+
+/** A text that changes its color, and another thing that changes: the second one is never silent. */
+const besides = (other: (changed: boolean) => DesignNode, over: Partial<DesignNode> = { layoutMode: 'VERTICAL' }) => {
+  const made = (changed: boolean) => screen([text('1:9', [0, 0, 100, 20], 'Title', { fills: solid(changed ? 1 : 0) }), other(changed)], over);
+  const answer = linesOf(made(false), { ...made(true), id: '2:1' });
+  assert.match(answer.join('\n'), /\[1:9\]: fill #000000 → #ff0000/);
+  return answer.slice(2).filter(line => !line.includes('[1:9]'));
+};
+const badge = (x: number) => node('1:3', 'RECTANGLE', [x, 40, 40, 40], { fills: solid(0) });
+
+test('besides another line, a child that moves inside a box without paint is said', () => {
+  assert.deepEqual(besides(changed => frame('1:2', [0, 40, 360, 40], [badge(changed ? 20 : 0)])), ['  ~ rectangle [1:3]: left 0 → 20']);
+});
+
+test('besides another line, a box that is placed by position says the move of its layer', () => {
+  assert.deepEqual(besides(changed => frame('1:2', [changed ? 200 : 20, 40, 40, 40], [badge(changed ? 200 : 20)], { layoutPositioning: 'ABSOLUTE' })),
+    ['  ~ rectangle [1:3]: left 20 → 200']);
+});
+
+test('besides another line, a height that hugs and that nothing inside explains is said', () => {
+  const card = (changed: boolean) => frame('1:2', [0, 40, 360, changed ? 56 : 40], [], { name: 'Card', fills: solid(0), layoutSizingVertical: 'HUG' });
+  assert.deepEqual(besides(card), ['  ~ "Card" [1:2]: h 40 → 56']);
+});
+
+test('a height that only follows what changed inside is not a line', () => {
+  const card = (words: string, height: number) => screen([frame('1:2', [0, 0, 360, height],
+    [text('1:3', [0, 0, 100, height], words, { layoutSizingVertical: 'HUG' })], { name: 'Card', fills: solid(0), layoutMode: 'VERTICAL', layoutSizingVertical: 'HUG' })]);
+  assert.deepEqual(changesOf(card('One', 20), card('One and two', 40)), ['change 1:3 text "One" → "One and two"']);
+});
+
+test('besides another line, a fixed size of a box without paint is said', () => {
+  const box = (changed: boolean) => frame('1:2', [0, 40, changed ? 120 : 100, 40], [], { name: 'Spacer' });
+  assert.deepEqual(besides(box), ['  ~ "Spacer" [1:2]: w 100 → 120']);
+});
+
+test('besides another line, another font style is said', () => {
+  const words = (changed: boolean) => text('1:2', [0, 40, 100, 20], 'Body', { style: { fontSize: 12, fontStyle: changed ? 'Condensed' : 'Regular' } });
+  assert.deepEqual(besides(words), ['  ~ text "Body" [1:2]: font style Regular → Condensed']);
+});
+
+test('besides another line, what compare does not read is listed by layer', () => {
+  const words = (changed: boolean) => text('1:2', [0, 40, 100, 20], 'Body', { style: { ...{ textAutoResize: changed ? 'HEIGHT' : 'NONE' } as object } });
+  assert.deepEqual(besides(words), ['  differs in what compare does not read: 1:2']);
+  const clipped = (changed: boolean) => frame('1:4', [0, 40, 40, 40], [badge(20)], { name: 'Window', clipsContent: changed });
+  assert.deepEqual(besides(clipped), ['  ~ "Window" [1:4]: now clips']);
+});
+
+test('a gap that no space shows is said', () => {
+  const stack = (itemSpacing: number) => screen([frame('1:2', [0, 0, 100, 40], [0, 1].map(i => node(`1:${3 + i}`, 'RECTANGLE',
+    [0, 0, 40, 40], { fills: solid(i / 2) })), { name: 'Stack', layoutMode: 'VERTICAL', itemSpacing })]);
+  assert.deepEqual(changesOf(stack(-40), stack(-32)), ['change 1:2 item spacing: -40 → -32']);
+});
+
+test('two drawings that only their names tell apart are followed when they change places', () => {
+  const row = (names: string[]) => screen([frame('1:2', [0, 0, 100, 24], names.map((name, i) => frame(`1:${name}`, [i * 40, 0, 24, 24],
+    [node(`2:${name}`, 'VECTOR', [i * 40, 0, 24, 24], { fills: solid(0) })], { name })), { name: 'Icons', layoutMode: 'HORIZONTAL' })]);
+  assert.match(changesOf(row(['Mail', 'Phone']), row(['Phone', 'Mail'])).join(), /moved: now/);
+});
+
+test('a layer that fills a container follows its padding, and else its size is said', () => {
+  const box = (width: number, padding: number) => screen([frame('1:2', [0, 0, 200, 40], [
+    node('1:3', 'RECTANGLE', [padding, 0, width, 40], { fills: solid(0), layoutSizingHorizontal: 'FILL' }),
+  ], { name: 'Field', layoutMode: 'HORIZONTAL', paddingLeft: padding, paddingRight: padding, fills: solid(0.5) })]);
+  assert.doesNotMatch(changesOf(box(168, 16), box(136, 32)).join(), /w 168/);
+  assert.match(changesOf(box(168, 16), box(120, 16)).join(), /1:3 .*w fill|1:3 w 168 → 120/);
+});
+
+test('in a screen of another width, the height of a text that wraps is not a line', () => {
+  const page = (width: number, height: number) => screen([frame('1:2', [0, 0, width, height],
+    [text('1:3', [0, 0, width, height], 'A long line', { layoutSizingHorizontal: 'FILL' })],
+    { name: 'Body', layoutMode: 'VERTICAL', layoutSizingHorizontal: 'FILL', layoutSizingVertical: 'HUG', fills: solid(0.5) })], {}, width);
+  assert.deepEqual(changesOf(page(360, 20), page(180, 40)).filter(c => c.includes('h 20')), []);
+});
+
+test('a tree of 40 levels is compared', () => {
+  const deep = (words: string) => screen([Array.from({ length: 40 }, (_, i) => i).reduce<DesignNode>(
+    (inside, i) => frame(`3:${i}`, [0, 0, 100, 20], [inside], { name: `Level ${i}`, fills: solid(0) }),
+    text('1:2', [0, 0, 100, 20], words))]);
+  assert.deepEqual(changesOf(deep('a'), deep('b')), ['change 1:2 text "a" → "b"']);
+  assert.deepEqual(changesOf(deep('a'), deep('a')), []);
+});

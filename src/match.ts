@@ -95,8 +95,21 @@ function score(a: Layer, parentA: Box, b: Layer, parentB: Box): number {
   return total >= LEAST ? total : 0;
 }
 
-/** The pairs with the largest total score that keep the order of both lists. */
-function align<L extends Layer>(a: L[], b: L[], scoreOf: (x: L, y: L) => number): [L, L][] {
+/**
+ * The pairs with the largest total score that keep the order of both lists. `best` is the score that no pair passes:
+ * such pairs at both ends are taken at once, which leaves little of a long list with few changes to align.
+ */
+function align<L extends Layer>(a: L[], b: L[], scoreOf: (x: L, y: L) => number, most = Infinity): [L, L][] {
+  const short = Math.min(a.length, b.length);
+  let start = 0, end = 0;
+  while (start < short && scoreOf(a[start]!, b[start]!) >= most) start++;
+  while (end < short - start && scoreOf(a.at(-1 - end)!, b.at(-1 - end)!) >= most) end++;
+  const ends = (from: number, length: number): [L, L][] => Array.from({ length }, (_, i) => [a[from + i]!, b[from + i]!]);
+  const tail = Array.from({ length: end }, (_, i): [L, L] => [a[a.length - end + i]!, b[b.length - end + i]!]);
+  return [...ends(0, start), ...between(a.slice(start, a.length - end), b.slice(start, b.length - end), scoreOf), ...tail];
+}
+
+function between<L extends Layer>(a: L[], b: L[], scoreOf: (x: L, y: L) => number): [L, L][] {
   const scores = a.map(x => b.map(y => scoreOf(x, y)));
   const best = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
   for (let i = a.length - 1; i >= 0; i--) {
@@ -148,7 +161,8 @@ export function match<L extends Layer>(a: L[], parentA: Box, b: L[], parentB: Bo
   const left = (): [L[], L[]] => [a.filter(l => !found.has(l)), b.filter(l => !taken.has(l))];
   // Equal content in the order of both lists, and then what changed its place. First with the same look, then without.
   for (const painted of [true, false]) {
-    take(align(...left(), (x, y) => equal(x, y, painted)));
+    // Equal content in the same place.
+    take(align(...left(), (x, y) => equal(x, y, painted), EQUAL + 1));
     const [one, two] = left();
     for (const x of one) {
       let best: L | undefined;

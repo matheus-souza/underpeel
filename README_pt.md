@@ -239,14 +239,15 @@ other width: 321:9718 is 375, the base 768; a size that only follows the width i
 
 A linha de uma variação vai da base para a variação. `~` muda, `+` entra e `-` sai. Um valor igual não aparece.
 
-`no difference` só sai para duas telas iguais em tudo o que o motor dá e uma pessoa vê. Ids, nomes de camada e o lugar da tela não contam. Quando as duas diferem e nenhuma linha diz como, a resposta é `differs in what compare does not read:` com até 3 ids e a quantidade dos outros.
+`no difference` só sai para duas telas iguais em tudo o que o motor dá e uma pessoa vê. Ids, nomes de camada e o lugar da tela não contam. Uma camada que difere no que nenhuma linha diz é listada depois das linhas, como `differs in what compare does not read:`, com até 3 ids e a quantidade dos outros.
 
 - Uma camada que entra vem com o que o `props` diz dela e com os espaços ao lado. Uma camada que desce porque outra entrou não é mudança. Uma camada que troca de ordem diz `moved:`, e duas camadas sobrepostas em outra ordem dizem `layer order:`. O mesmo nó passado duas vezes sai uma vez.
 - Uma camada que fica diz o que difere: texto, componente, propriedade ou variante, cor, tipo de forma, tipografia, tamanho, raio, borda, sombra, layout, imagem e anotação. Uma diferença dentro de um componente tem o caminho até ela.
 - Outra variante, ou outro componente, resume o que há dentro: só os textos que mudam vêm junto. `inside not compared: props` diz que uma cor, uma imagem ou um raio de dentro também difere.
 - Linhas iguais vêm uma vez, com o id de cada camada.
 - Um espaço é o valor entre as caixas, como o `apply` do `measure`, sem perfil. Mudanças iguais de um contêiner vêm uma vez, com `and 3 more`. Um gap que um tamanho ou um alinhamento define nos dois lados não é comparado. Duas camadas que viram vizinhas porque outra saiu do meio só são notícia quando o contêiner não tinha aquele espaço.
-- Um padding que nenhuma linha de espaço diz sai como `padding left: 16 → 40`.
+- Um padding que nenhuma linha de espaço diz sai como `padding left: 16 → 40`, e um gap assim como `item spacing: -40 → -32`.
+- Um tamanho que nada dentro nem em volta da camada explica sai como `w 100 → 120`. Uma camada que abraça o conteúdo o segue, e uma que preenche segue o contêiner. Numa tela de outra largura, a altura de um texto que quebra fica de fora.
 - Sem Auto Layout, numa camada colocada por posição e numa camada embrulhada em outra caixa, `top` e `left` dizem o deslocamento que nenhum espaço explica.
 - Um quadro ou grupo que não mostra nada, não tem nome próprio e segura uma só camada não é comparado como camada: a de dentro toma o lugar dele.
 - Com outra largura, o topo diz isso uma vez. Uma largura que só acompanha a tela fica de fora.

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { compareCommand } from '../../src/commands/compare.ts';
-import { compare, type Change } from '../../src/compare.ts';
+import { compare, formatComparison, type Change } from '../../src/compare.ts';
 import { readNodes } from '../../src/engine.ts';
 import { bytes, MAX_BYTES } from '../../src/limit.ts';
 import type { DesignNode } from '../../src/node.ts';
 import { respond } from '../../src/reply.ts';
+import { mess, move } from '../mutation.ts';
 
 const SDS = 'samples/simple-design-system.fig';
 
@@ -16,13 +17,13 @@ assert.ok(existsSync(SDS), 'run `npm run samples` first');
 /** A landing page in Auto Layout, and a screen without Auto Layout and without a name. */
 const LANDING = '175:6523';
 const DIALOG = '315:30280';
-const [landing, dialog] = await readNodes(SDS, [LANDING, DIALOG]) as [DesignNode, DesignNode];
-
-/** Without names, Auto Layout and links to components. */
-function mess(node: DesignNode): DesignNode {
-  const { layoutMode: _, component: __, componentKey: ___, componentProperties: ____, children, ...rest } = node;
-  return { ...rest, name: '', type: node.type === 'INSTANCE' ? 'FRAME' : node.type, ...(children ? { children: children.map(mess) } : {}) };
-}
+/** The component set of the header of the landing page. */
+const HEADERS = '2287:22651';
+/** Two dialogs of the file: a mobile one, and a desktop one with another body. */
+const PAIRS = ['321:9427', '321:9718', '227:18235'];
+// One read of the file for the cases that call the module.
+const [landing, dialog, headers, desktop, mobile, other] = await readNodes(SDS, [LANDING, DIALOG, HEADERS, ...PAIRS]) as
+  [DesignNode, DesignNode, DesignNode, DesignNode, DesignNode, DesignNode];
 
 /** The nodes from the root to `id`. */
 function chain(node: DesignNode, id: string): DesignNode[] | undefined {
@@ -40,11 +41,6 @@ function find(root: DesignNode, end: string): DesignNode {
   const found = all(root).find(n => n.id.endsWith(end));
   assert.ok(found, end);
   return found;
-}
-
-function move(node: DesignNode, dx: number, dy: number): void {
-  if (node.absoluteBoundingBox) { node.absoluteBoundingBox.x += dx; node.absoluteBoundingBox.y += dy; }
-  node.children?.forEach(child => move(child, dx, dy));
 }
 
 /**
@@ -205,30 +201,22 @@ test('the same screen twice has no difference', () => {
   for (const screen of [landing, dialog, mess(landing), mess(dialog)]) assert.deepEqual(run(screen, () => {}), []);
 });
 
-test('the command reads the file once and its answer fits the limit', async t => {
-  for (const args of [['321:9427', '321:9718'], ['227:18235', '321:9427']]) {
-    const start = performance.now();
-    const text = await respond(compareCommand, [SDS, ...args]);
-    t.diagnostic(`${args.join(' ')}: ${bytes(text)} bytes, ${Math.round(performance.now() - start)} ms\n${text}`);
+test('two real pairs of screens fit the limit', t => {
+  for (const [base, next] of [[desktop, mobile], [other, desktop]] as const) {
+    const text = formatComparison(compare({ document: base }, [{ document: next }], EMPTY));
+    t.diagnostic(`${base.id} ${next.id}: ${bytes(text)} bytes\n${text}`);
     assert.ok(bytes(text) < MAX_BYTES);
   }
 });
 
-/** The landing page and the component set of its header: variations of one part. */
-const HEADERS = '2287:22651';
-
-test('a component set of headers replaces the header of the page, with its spaces', async t => {
-  const [page, set] = await readNodes(SDS, [LANDING, HEADERS]) as [DesignNode, DesignNode];
-  const answer = compare({ document: page }, [{ document: set }], EMPTY);
+test('a component set of headers replaces the header of the page, with its spaces', () => {
+  const answer = compare({ document: landing }, [{ document: headers }], EMPTY);
   assert.equal(answer.screens.length, 3);
   for (const screen of answer.screens) {
     assert.deepEqual(screen.part && [screen.part.guess, screen.part.candidates.map(c => c.id)], [false, ['175:6347']]);
   }
   assert.equal(answer.screens[0]!.changes, 0);
   assert.ok(answer.changes.every(c => c.kind === 'change'), 'a variant summarizes its inside');
-  const text = await respond(compareCommand, [SDS, LANDING, HEADERS]);
-  t.diagnostic(`${bytes(text)} bytes\n${text}`);
-  assert.ok(bytes(text) < MAX_BYTES);
 });
 
 test('a copy of the header without its component is found as a guess', () => {
@@ -242,11 +230,13 @@ test('the response of two large pages that differ in all fits the limit', async 
   assert.ok(bytes(text) < MAX_BYTES);
 });
 
-test('the examples of the README are what the command says', async () => {
+test('the examples of the README are what the command says, within the limit', async t => {
   const blocks = [...readFileSync('README.md', 'utf8').matchAll(/^```console\n\$ underpeel compare design\.fig (.+)\n([\s\S]*?)```$/gm)];
   assert.equal(blocks.length, 2);
   for (const [, args, shown] of blocks) {
     const output = await respond(compareCommand, [SDS, ...args!.split(' ')]);
+    t.diagnostic(`${args}: ${bytes(output)} bytes`);
+    assert.ok(bytes(output) < MAX_BYTES);
     assert.ok(`${output}\n`.startsWith(shown!), output);
   }
 });

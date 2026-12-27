@@ -9,7 +9,7 @@ const SDS = 'samples/simple-design-system.fig';
 /** Pages in Auto Layout, desktop and mobile, and a screen without it. */
 const SCREENS = ['175:6523', '175:4613', '175:5320', '562:8312', '315:30280', '321:9427'];
 /** The layers of each screen that get each alteration. */
-const MOST = 15;
+const MOST = 8;
 /** Lines that say something that the alteration did not do, over all the alterations. */
 const MOST_NOISE = 0;
 

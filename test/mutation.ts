@@ -36,6 +36,8 @@ export interface Kind {
   apply(place: Place): string[];
   /** What the line about the layer says. */
   says: RegExp;
+  /** A color of a text changes too, on another layer: both have to be said. */
+  paired?: true;
 }
 
 const own = (place: Place): string[] => [place.node.id];
@@ -121,13 +123,49 @@ export const KINDS: Kind[] = [
   },
 ];
 
+const resize = (side: 'width' | 'height'): Pick<Kind, 'fits' | 'apply' | 'says'> => ({
+  // The space between the box and what it holds says it too.
+  says: side === 'width' ? /^w |^space (left|right)/ : /^h |^space (top|bottom)/,
+  // A flat line has no height to change.
+  fits: ({ node }) => (node.absoluteBoundingBox?.[side] ?? 0) > 0.5 && !!(paint(node.fills) ?? paint(node.strokes)),
+  apply: place => { place.node.absoluteBoundingBox![side] += 16; return own(place); },
+});
+
+const restyle = (change: (style: NonNullable<DesignNode['style']>) => void): Pick<Kind, 'fits' | 'apply' | 'says'> => ({
+  says: /^font/,
+  fits: ({ node }) => node.type === 'TEXT' && !!node.style?.fontSize,
+  apply: place => { change(place.node.style!); return own(place); },
+});
+
+KINDS.push(
+  {
+    name: 'gap', says: /^space |^item spacing/,
+    fits: ({ node }) => isAuto(node) && node.primaryAxisAlignItems !== 'SPACE_BETWEEN' && node.layoutWrap !== 'WRAP'
+      && (node.children?.filter(shown).length ?? 0) > 1,
+    apply: ({ node }) => {
+      const axis = node.layoutMode === 'VERTICAL' ? 'y' : 'x';
+      node.itemSpacing = (node.itemSpacing ?? 0) + 8;
+      node.children!.filter(shown).forEach((child, i) => move(child, axis === 'x' ? 8 * i : 0, axis === 'y' ? 8 * i : 0));
+      return [node.id];
+    },
+  },
+  { name: 'width', ...resize('width') },
+  { name: 'height', ...resize('height') },
+  { name: 'font size', ...restyle(style => { style.fontSize! += 2; }) },
+  { name: 'font style', ...restyle(style => { style.fontStyle = 'Condensed'; }) },
+);
+for (const name of ['indent', 'gap', 'width', 'height', 'font style']) {
+  KINDS.push({ ...KINDS.find(kind => kind.name === name)!, name: `color + ${name}`, paired: true });
+}
+
 /** The layers that a person sees, each with its holder. The screen itself is not one. */
 const places = (node: DesignNode): Place[] => (node.children ?? []).filter(shown).flatMap(child => [{ node: child, parent: node }, ...places(child)]);
 
-/** A line that can follow from a change next to it: a space, a place or a size. */
-const EFFECT = /^(space |left |top |w |h |padding |moved: |now clips|no longer clips)/;
+/** A line that can follow from a change next to it: a space, a place or a size. A new order is not one. */
+const EFFECT = /^(space |left |top |w |h |padding |item spacing|now clips|no longer clips)/;
 
-export interface Count { applied: number; lost: string[]; effects: number; noise: string[] }
+/** `locked`: no line says it, and the answer lists the layer as one that differs in what is not read. */
+export interface Count { applied: number; lost: string[]; locked: number; effects: number; noise: string[] }
 
 const EMPTY = { styles: {}, components: {}, variables: {} };
 
@@ -135,7 +173,7 @@ const EMPTY = { styles: {}, components: {}, variables: {} };
 export function mutate(screens: DesignNode[], most: number): Record<string, Count> {
   const counts: Record<string, Count> = {};
   for (const kind of KINDS) {
-    const count: Count = counts[kind.name] = { applied: 0, lost: [], effects: 0, noise: [] };
+    const count: Count = counts[kind.name] = { applied: 0, lost: [], locked: 0, effects: 0, noise: [] };
     for (const screen of screens) {
       const base = kind.free ? mess(screen) : screen;
       const all = places(base).flatMap((place, i) => kind.fits(place) ? [i] : []);
@@ -143,19 +181,32 @@ export function mutate(screens: DesignNode[], most: number): Record<string, Coun
       for (let at = 0; Math.floor(at) < all.length; at += step) {
         const copy = structuredClone(base);
         // The screen of the copy has another id.
-        const targets = kind.apply(places(copy)[all[Math.floor(at)]!]!).map(id => id === base.id ? 'copy' : id);
+        const place = places(copy)[all[Math.floor(at)]!]!;
+        // The color goes on the first text outside the layer that the other alteration changes.
+        const colored = kind.paired ? places(copy).map(p => p.node).find(n => n.type === 'TEXT' && paint(n.fills)?.type === 'SOLID'
+          && !inside(place.node).includes(n)) : undefined;
+        if (kind.paired && !colored) continue;
+        if (colored) paint(colored.fills)!.color = { r: 0.07, g: 0.2, b: 0.33, a: 1 };
+        const targets = kind.apply(place).map(id => id === base.id ? 'copy' : id);
         const answer = compare({ document: base }, [{ document: { ...copy, id: 'copy' } }], EMPTY);
         const named = (c: Change): boolean => (c.ids ?? [c.id]).some(id => targets.includes(id));
         const where = `${screen.id} ${targets[0]}`;
         count.applied++;
-        if (!answer.changes.some(c => named(c) && c.details.some(d => kind.says.test(d)))) {
+        const isColor = (c: Change): boolean => !!colored && (c.ids ?? [c.id]).includes(colored.id);
+        const lined = answer.changes.some(c => named(c) && c.details.some(d => kind.says.test(d)));
+        const locked = !lined && !!answer.screens[0]!.unread?.some(id => targets.includes(id));
+        if (locked) count.locked++;
+        if (!(lined || locked) || (colored && !answer.changes.some(c => isColor(c) && c.details.some(d => d.startsWith('fill '))))) {
           count.lost.push(`${where}: ${JSON.stringify(answer.changes.map(c => [c.id, c.details])).slice(0, 300)}`);
         }
         for (const change of answer.changes) {
           if (named(change) && change.details.some(d => kind.says.test(d))) continue;
+          if (isColor(change) && change.details.every(d => d.startsWith('fill '))) continue;
           if (change.kind === 'change' && change.details.every(d => EFFECT.test(d))) count.effects++;
           else count.noise.push(`${where}: ${change.kind} ${change.id} ${change.details.join('; ').slice(0, 200)}`);
         }
+        const unread = answer.screens[0]!.unread?.filter(id => !targets.includes(id)) ?? [];
+        if (unread.length) count.noise.push(`${where}: unread ${unread.slice(0, 5).join(' ')}`);
       }
     }
   }
@@ -163,4 +214,4 @@ export function mutate(screens: DesignNode[], most: number): Record<string, Coun
 }
 
 export const table = (counts: Record<string, Count>): string => Object.entries(counts)
-  .map(([name, c]) => `${name}: ${c.applied} applied, ${c.lost.length} lost, ${c.noise.length} noise, ${c.effects} effects`).join('\n');
+  .map(([name, c]) => `${name}: ${c.applied} applied, ${c.lost.length} lost, ${c.locked} locked, ${c.noise.length} noise, ${c.effects} effects`).join('\n');

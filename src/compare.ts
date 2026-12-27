@@ -48,16 +48,30 @@ interface Node extends Layer { node: DesignNode; children: Node[] }
 
 const ORIGIN: Box = { x: 0, y: 0, width: 0, height: 0 };
 
-function tree(node: DesignNode): Node {
+/** The same number for the same content: a tree is written once, however deep it is. */
+type Intern = (content: unknown[]) => string;
+
+function interner(): Intern {
+  const known = new Map<string, string>();
+  return content => {
+    const key = JSON.stringify(content);
+    let id = known.get(key);
+    if (id === undefined) known.set(key, id = String(known.size));
+    return id;
+  };
+}
+
+function tree(node: DesignNode, intern: Intern): Node {
   const along = node.layoutMode === 'HORIZONTAL' ? ['x', 'y'] as const : ['y', 'x'] as const;
-  const children = (node.children ?? []).filter(c => !isHidden(c)).map(tree)
+  const children = (node.children ?? []).filter(c => !isHidden(c)).map(c => tree(c, intern))
     .sort((a, b) => a.box[along[0]] - b.box[along[0]] || a.box[along[1]] - b.box[along[1]]);
   return {
     node, id: node.id, type: node.type, box: node.absoluteBoundingBox ?? ORIGIN, children,
     ...(node.type === 'TEXT' ? { text: node.characters ?? '' } : {}),
     ...(node.componentKey === undefined ? {} : { component: node.componentKey }),
     ...(imagesOf(node) === undefined ? {} : { image: imagesOf(node)! }),
-    look: JSON.stringify([paints(node.fills), paints(node.strokes), paints(node.effects), node.cornerRadius, node.rectangleCornerRadii,
+    // The name only tells apart layers of the same content, such as two icons whose drawing the engine does not give.
+    look: intern([meaningful(node.name), paints(node.fills), paints(node.strokes), paints(node.effects), node.cornerRadius, node.rectangleCornerRadii,
       Object.values(node.componentProperties ?? {}).map(property => property.value), children.map(c => c.look)]),
   };
 }
@@ -80,8 +94,17 @@ const short = (text: string): string => {
   return quote(line.length > MAX_NAME ? `${line.slice(0, MAX_NAME)}…` : line);
 };
 
-/** What the output calls a layer: its component, its content, its name or its first text. */
+const names = new WeakMap<Node, string>();
+
+/** The name of a layer, made once: each of its siblings asks for it. */
 function nameOf(n: Node): string {
+  let found = names.get(n);
+  if (found === undefined) names.set(n, found = chosenName(n));
+  return found;
+}
+
+/** What the output calls a layer: its component, its content, its name or its first text. */
+function chosenName(n: Node): string {
   if (n.node.component) return short(n.node.component);
   if (n.text !== undefined) return `text ${short(n.text)}`;
   const own = meaningful(n.node.name);
@@ -107,8 +130,8 @@ interface Side {
   open: Map<string, NodeProps>;
   closed: Map<string, NodeProps>;
   spacings: Spacing[];
-  /** The layers that a box without paint held alone: the box is not in the tree. */
-  wrapped: Set<string>;
+  /** The boxes without paint that held a layer alone, outermost first, by its id: they are not in the tree. */
+  wrapped: Map<string, Node[]>;
 }
 
 function entries(list: NodeProps[], into: Map<string, NodeProps>): Map<string, NodeProps> {
@@ -125,13 +148,17 @@ function entries(list: NodeProps[], into: Map<string, NodeProps>): Map<string, N
  */
 function sideOf(root: Node, context: Context): Side {
   const open = entries(props(root.node, context, true, 0, true).nodes, new Map());
-  const wrapped = new Set<string>();
+  const wrapped = new Map<string, Node[]>();
   const instead = new Map<string, string>();
   const unwrap = (n: Node): Node => {
     let at = n;
-    while (at.component === undefined && meaningful(at.node.name) === undefined && !open.has(at.id) && at.children.length === 1) at = at.children[0]!;
+    const boxes: Node[] = [];
+    while (at.component === undefined && meaningful(at.node.name) === undefined && !open.has(at.id) && at.children.length === 1) {
+      boxes.push(at);
+      at = at.children[0]!;
+    }
     if (at !== n) {
-      wrapped.add(at.id);
+      wrapped.set(at.id, boxes);
       instead.set(n.id, at.id);
     }
     return { ...at, children: at.children.map(unwrap) };
@@ -227,6 +254,10 @@ class Diff {
   /** Layers of the variation whose inside is summarized. */
   private readonly closed = new Set<string>();
   private readonly entered = new Map<string, Change>();
+  /** The containers of the variation that lost a layer. */
+  private readonly lost = new Set<string>();
+  /** The layers that differ in what no line says. */
+  unread: string[] = [];
   private readonly screen: string;
   private readonly a: Side;
   private readonly b: Side;
@@ -244,6 +275,9 @@ class Diff {
     this.spaces();
     this.paddings();
     this.positions();
+    this.sizes();
+    this.clipping();
+    this.unread = this.lock();
     const distinct = new Map<string, Change>();
     for (const one of this.changes) {
       const key = JSON.stringify([one.kind, one.path, one.details, one.props?.map(l => l.replace(/^ *\S+/, ''))]);
@@ -292,6 +326,11 @@ class Diff {
     }
     if (a.text !== undefined && a.text !== b.text && !explained.includes(JSON.stringify([x?.text, y?.text]))) {
       details.push(`text ${quote((x?.text as string | undefined) ?? a.text)} → ${quote((y?.text as string | undefined) ?? b.text ?? '')}`);
+    }
+    // A weight, a family or a slant says its own line: another style name alone is another font, such as a condensed one.
+    const [s, t] = [a.node.style, b.node.style];
+    if (s && t && s.fontStyle !== t.fontStyle && s.fontWeight === t.fontWeight && s.fontFamily === t.fontFamily && s.italic === t.italic) {
+      details.push(`font style ${oneLine(s.fontStyle ?? 'none')} → ${oneLine(t.fontStyle ?? 'none')}`);
     }
     const width = b.box.width - a.box.width;
     const parent = path.length ? this.parentWidths(b.id) : width;
@@ -373,20 +412,22 @@ class Diff {
     }
     for (const n of found.removed) {
       this.left.add(n.id);
+      this.lost.add(b.id);
       this.add('leaves', n.id, [...path, among(n, one)], []);
     }
   }
 
   /** Two layers that cover each other and are now the other way round. */
   private stacking(a: Node, b: Node, path: string[], pairs: [Node, Node][]): void {
-    const index = (holder: Node, n: Node): number => holder.node.children?.indexOf(n.node) ?? -1;
+    const order = (holder: Node): Map<DesignNode, number> => new Map(holder.node.children?.map((n, i) => [n, i]));
+    const [inA, inB] = [order(a), order(b)];
     const covers = (one: Box, two: Box): boolean => Math.min(one.x + one.width, two.x + two.width) > Math.max(one.x, two.x)
       && Math.min(one.y + one.height, two.y + two.height) > Math.max(one.y, two.y);
     for (const [x, y] of pairs) {
       for (const [other, now] of pairs) {
-        const [then, after] = [[index(a, x), index(a, other)], [index(b, y), index(b, now)]];
-        if ([...then, ...after].includes(-1) || !covers(y.box, now.box)) continue;
-        if (then[0]! > then[1]! && after[0]! < after[1]!) {
+        // Most siblings cover nothing: that is asked first.
+        if (!covers(y.box, now.box)) continue;
+        if (inA.get(x.node)! > inA.get(other.node)! && inB.get(y.node)! < inB.get(now.node)!) {
           this.add('change', y.id, [...path, among(y, b.children)], [`layer order: now below ${among(now, b.children)}`]);
         }
       }
@@ -471,6 +512,11 @@ class Diff {
         const then = Math.round((a.node[PADDING[side]] ?? 0) * 10) / 10, now = Math.round((b.node[PADDING[side]] ?? 0) * 10) / 10;
         return then === now || this.said.has(`${b.id} ${side}`) ? [] : [`padding ${side}: ${then} → ${now}`];
       });
+      // A gap that no space line says, such as between layers that cover each other.
+      const [then, now] = [a.node.itemSpacing ?? 0, b.node.itemSpacing ?? 0];
+      const spaced = this.changes.some(c => c.id === b.id && c.details.some(d => d.startsWith('space ')));
+      const spread = [a, b].some(n => n.node.primaryAxisAlignItems === 'SPACE_BETWEEN' || n.children.length < 2);
+      if (then !== now && !spaced && !spread) details.push(`item spacing: ${Math.round(then * 10) / 10} → ${Math.round(now * 10) / 10}`);
       if (details.length) this.addTo(b.id, path, details);
     }
   }
@@ -500,10 +546,14 @@ class Diff {
       if (!holder || this.closed.has(holder.b.id)) continue;
       // In Auto Layout, the line of the new order says where the layer is.
       if (this.moved.has(y.id) && isAuto(holder.b.node)) continue;
-      const absolute = y.node.layoutPositioning === 'ABSOLUTE';
-      const rewrapped = one.real.get(x.id) !== holder.a.id || two.real.get(y.id) !== holder.b.id
-        || this.a.wrapped.has(x.id) !== this.b.wrapped.has(y.id);
-      if (isAuto(holder.b.node) && !absolute && !rewrapped) continue;
+      const [boxA, boxB] = [this.a.wrapped.get(x.id)?.[0], this.b.wrapped.get(y.id)?.[0]];
+      // A box that wraps the layer is what its container places.
+      const absolute = (boxB ?? y).node.layoutPositioning === 'ABSOLUTE';
+      const rewrapped = one.real.get(x.id) !== holder.a.id || two.real.get(y.id) !== holder.b.id || !boxA !== !boxB;
+      // Or the layer moved inside its box.
+      const shifted = !!boxA && !!boxB && (['x', 'y'] as const)
+        .some(axis => Math.round(x.box[axis] - boxA.box[axis]) !== Math.round(y.box[axis] - boxB.box[axis]));
+      if (isAuto(holder.b.node) && !absolute && !rewrapped && !shifted) continue;
       const details = (['x', 'y'] as const).flatMap(axis => {
         const length = axis === 'x' ? 'width' : 'height';
         const then = Math.round(x.box[axis] - holder.a.box[axis]), now = Math.round(y.box[axis] - holder.b.box[axis]);
@@ -527,36 +577,140 @@ class Diff {
       if (details.length) this.addTo(y.id, path, details);
     }
   }
+
+  /**
+   * The size of a layer, when no line says it and nothing inside or around it explains it: a layer that hugs follows
+   * what is inside, and one that fills follows its container and its siblings.
+   */
+  private sizes(): void {
+    const shaping = new Set([...this.lost, ...this.changes
+      .flatMap(c => c.kind === 'enters' || c.details.some(d => !PAINT_ONLY.test(d)) ? [c.id] : [])]);
+    const own = new Map(this.changes.flatMap(c => c.kind === 'change' ? [[c.id, c] as const] : []));
+    // Each layer is asked once for each of its siblings: its answer is kept.
+    const known = new Map<Node, boolean>();
+    const changed = (n: Node): boolean => {
+      let found = known.get(n);
+      if (found === undefined) known.set(n, found = shaping.has(n.id) || n.children.some(changed));
+      return found;
+    };
+    const visit = (n: Node): boolean => {
+      let inside = false;
+      for (const child of n.children) inside = visit(child) || inside;
+      return this.size(n.id, own.get(n.id), inside || shaping.has(n.id), shaping, changed) || inside || shaping.has(n.id);
+    };
+    visit(this.b.root);
+  }
+
+  /** Adds the size line of one layer, and says if it did. */
+  private size(id: string, line: Change | undefined, inside: boolean, shaping: Set<string>, changed: (n: Node) => boolean): boolean {
+    const found = this.matched.get(id);
+    if (!found?.holder || summarizes(found.a.node, found.b.node)) return false;
+    const { a, b, path, holder } = found;
+    const said = line?.details ?? [];
+    const declared = (n: DesignNode): string => JSON.stringify([n.layoutMode, n.itemSpacing, ...SIDES.map(side => n[PADDING[side]])]);
+    const around = (): boolean => declared(holder.a.node) !== declared(holder.b.node) || holder.b.children.some(s => s !== b && changed(s));
+    // In a screen of another width, a text wraps in other lines: its height follows the width.
+    const wraps = this.otherWidth && b.type === 'TEXT' && Math.abs(b.box.width - a.box.width) > 0.5;
+    const details = (['width', 'height'] as const).flatMap(length => {
+      const key = length[0]!;
+      const then = Math.round(a.box[length]), now = Math.round(b.box[length]);
+      if (then === now || (wraps && length === 'height') || said.some(d => d.startsWith(`${key} `))) return [];
+      const holds = holder.b.box[length] - holder.a.box[length];
+      if (length === 'width' && this.otherWidth && Math.abs(b.box.width - a.box.width - holds) <= 1) return [];
+      const sizing = length === 'width' ? b.node.layoutSizingHorizontal : b.node.layoutSizingVertical;
+      if (inside && (sizing === 'HUG' || b.type === 'GROUP' || b.type === 'TEXT')) return [];
+      if (sizing === 'FILL' && (Math.abs(holds) > 0.5 || around())) return [];
+      return [`${key} ${then} → ${now}`];
+    });
+    if (details.length) this.addTo(id, path, details);
+    return details.length > 0 || (wraps && a.box.height !== b.box.height);
+  }
+
+  /** A layer that now cuts something off, or no longer does, also without a line in `props`. */
+  private clipping(): void {
+    for (const [id, { a, b, path }] of this.matched) {
+      if (cuts(a) === cuts(b) || this.changes.some(c => c.id === id && c.details.some(d => d.endsWith(' clips')))) continue;
+      this.addTo(id, path, [cuts(b) ? 'now clips' : 'no longer clips']);
+    }
+  }
+
+  /**
+   * The matched layers that differ in what no line says. A layer with a line is checked only for what lines do not say
+   * at all. Places and sizes are not here: the lines of the spaces, the places and the sizes say them.
+   */
+  private lock(): string[] {
+    const lined = new Set(this.changes.flatMap(c => c.kind === 'change' ? [c.id] : []));
+    return [...this.matched].flatMap(([id, { a, b, holder }]) => {
+      if (summarizes(a.node, b.node)) return [];
+      const [boxesA, boxesB] = [this.a.wrapped.get(a.id) ?? [], this.b.wrapped.get(b.id) ?? []];
+      const sameType = [a.type, b.type].every(t => t === 'INSTANCE' || t === 'COMPONENT');
+      const skip = (key: string): boolean => (!holder && OF_ROOT.has(key)) || (sameType && key === 'type') || (lined.has(id) && BY_LINES.has(key));
+      // Boxes that are on one side only are said by the move of the layer.
+      const all = (n: Node, boxes: Node[]): string =>
+        JSON.stringify([n, ...(boxesA.length === boxesB.length ? boxes : [])].map(one => seenOf(one, skip)));
+      return all(a, boxesA) === all(b, boxesB) ? [] : [id];
+    });
+  }
 }
 
+/** What a line says of a layer that does not change the size of what holds it. */
+const PAINT_ONLY = /^(fill |stroke |radius |effect|opacity |blend |colors |another image|inside not compared|layer order|moved:|left |top |new |no longer |now clips)/;
+
 /**
- * All that the engine gives of a layer and that a person sees, without ids, names and the place of the screen. With
- * `anyWidth`, without the widths too.
+ * All that the engine gives of a layer and that a person sees, without ids, names, places and sizes.
  */
 const UNSEEN = new Set(['id', 'name', 'children', 'absoluteBoundingBox', 'absoluteRenderBounds', 'componentId', 'componentKey', '_figlens',
   'constraints', 'componentPropertyDefinitions', 'boundVariables', 'styles', 'primaryAxisSizingMode', 'counterAxisSizingMode',
-  'layoutAlign', 'layoutGrow']);
+  'layoutAlign', 'layoutGrow', 'clipsContent']);
 
 /** What says how the root sits in what holds it, and what it is called: the lines say what of it matters. */
 const OF_ROOT = new Set(['type', 'component', 'componentProperties', 'layoutSizingHorizontal', 'layoutSizingVertical', 'layoutPositioning']);
 
+/** What a line says when it differs. `style.` is each key of the typography. */
+const BY_LINES = new Set(['type', 'component', 'componentProperties', 'characters', 'characterStyleOverrides', 'styleOverrideTable', 'lineTypes',
+  'fills', 'strokes', 'strokeWeight', 'individualStrokeWeights', 'strokeAlign', 'effects', 'cornerRadius', 'rectangleCornerRadii', 'opacity',
+  'blendMode', 'rotation', 'layoutMode', 'layoutWrap', 'layoutPositioning', 'layoutSizingHorizontal', 'layoutSizingVertical', 'itemSpacing',
+  'primaryAxisAlignItems', 'counterAxisAlignItems', 'counterAxisAlignContent', 'counterAxisSpacing', 'paddingTop', 'paddingRight',
+  'paddingBottom', 'paddingLeft', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'gridColumnCount', 'gridRowCount', 'annotations', 'devStatus',
+  ...['fontFamily', 'fontWeight', 'fontSize', 'italic', 'fontStyle', 'lineHeightPx', 'lineHeightUnit', 'letterSpacing', 'paragraphSpacing',
+    'paragraphIndent', 'textDecoration', 'textCase', 'textAlignHorizontal', 'textAlignVertical', 'textTruncation', 'maxLines', 'hyperlink',
+    'opentypeFlags', 'fills'].map(key => `style.${key}`)]);
+
+/** A layer that clips cuts something only when something passes its box. */
+const cuts = (n: Node): boolean => n.node.clipsContent === true && subtree(n).some(c => c.box.x < n.box.x - 0.5 || c.box.y < n.box.y - 0.5
+  || c.box.x + c.box.width > n.box.x + n.box.width + 0.5 || c.box.y + c.box.height > n.box.y + n.box.height + 0.5);
+
+/** The properties of one layer that show, but for those that `skip` names. */
+function seenOf(n: Node, skip: (key: string) => boolean): unknown[] {
+  const { style, ...node } = n.node;
+  const stroked = !!node.strokes?.some(p => p.visible !== false);
+  const seen = [...Object.entries(node), ...Object.entries(style ?? {}).map(([key, value]): [string, unknown] => [`style.${key}`, value])]
+    .flatMap(([key, value]): [string, unknown][] => {
+      if (UNSEEN.has(key) || skip(key) || (!stroked && ['strokeWeight', 'strokeAlign', 'individualStrokeWeights'].includes(key))) return [];
+      if (key === 'fills' || key === 'strokes' || key === 'effects') {
+        const shown = (value as Paint[]).filter(p => p.visible !== false);
+        return shown.length ? [[key, shown]] : [];
+      }
+      // Component properties of the file end with `#` and an id.
+      return [[key, key === 'componentProperties'
+        ? Object.entries(value as object).map(([name, p]) => [name.replace(/#[\d:]+$/, ''), p]) : value]];
+    });
+  return seen.sort(([a], [b]) => a.localeCompare(b));
+}
+
 function ownOf(n: Node, root: Node, anyWidth: boolean): string {
-  const seen = Object.entries(n.node).filter(([key]) => !UNSEEN.has(key) && !(n === root && OF_ROOT.has(key)))
-    .sort(([a], [b]) => a.localeCompare(b));
   const place = [n.box.x - root.box.x, n.box.y - root.box.y, ...(anyWidth ? [] : [n.box.width]), n.box.height];
-  return JSON.stringify([seen, place.map(Math.round)], (key, value: unknown) => {
+  return JSON.stringify([seenOf(n, key => n === root && OF_ROOT.has(key)), place.map(Math.round)], (key, value: unknown) => {
     if (key === 'boundVariables') return undefined;
-    // Component properties of the file end with `#` and an id.
-    if (key === 'componentProperties') return Object.entries(value as object).map(([name, p]) => [name.replace(/#[\d:]+$/, ''), p]);
     return typeof value === 'number' ? Math.round(value * 100) / 100 : value;
   });
 }
 
 /** The layers that make two trees differ, or none when they are equal. */
-function differing(a: Node, b: Node, anyWidth: boolean): string[] {
+function differing(a: Node, b: Node, anyWidth: boolean, intern: Intern): string[] {
   // The children in the order of painting.
   const painted = (n: Node): Node[] => [...n.children].sort((x, y) => n.node.children!.indexOf(x.node) - n.node.children!.indexOf(y.node));
-  const all = (n: Node, root: Node): string => JSON.stringify([ownOf(n, root, anyWidth), painted(n).map(c => all(c, root))]);
+  const all = (n: Node, root: Node): string => intern([ownOf(n, root, anyWidth), painted(n).map(c => all(c, root))]);
   if (all(a, a) === all(b, b)) return [];
   const extra = (from: Node, to: Node): string[] => {
     const left = new Map<string, number>();
@@ -672,8 +826,8 @@ const titleOf = ({ document, label }: Entry): { title?: string } => {
 };
 
 /** `no difference` is only for two equal trees: else the answer says which layers it did not read. */
-function unread(compared: Compared, a: Node, b: Node, anyWidth: boolean): void {
-  const found = differing(a, b, anyWidth);
+function unread(compared: Compared, diff: Diff, own: Change[], a: Node, b: Node, anyWidth: boolean, intern: Intern): void {
+  const found = diff.unread.length || own.length ? diff.unread : differing(a, b, anyWidth, intern);
   if (found.length) compared.unread = found;
 }
 
@@ -683,7 +837,8 @@ export function compare(base: Entry, others: Entry[], context: Context): Compari
   if (HOLDERS.has(base.document.type)) {
     throw new Error(`the base is one screen, not a ${base.document.type.toLowerCase().replaceAll('_', ' ')}: list its screens with \`underpeel screens\``);
   }
-  const root = tree(base.document);
+  const intern = interner();
+  const root = tree(base.document, intern);
   const side = sideOf(root, context);
   const changes: Change[] = [];
   const screens: Compared[] = [];
@@ -697,9 +852,9 @@ export function compare(base: Entry, others: Entry[], context: Context): Compari
   const distinct = new Map(variations(others, base.document.id).map(v => [v.document.id, v]));
   for (const entry of distinct.values()) {
     // As the variant of its set that a layer of the base can use.
-    const asVariant = tree(entry.set ? variant(entry.document, entry.set) : entry.document);
+    const asVariant = tree(entry.set ? variant(entry.document, entry.set) : entry.document, intern);
     const isOne = isPart(asVariant.box, root.box) || (asVariant.component !== root.component && ofComponent(root, asVariant).length > 0);
-    const other = isOne ? asVariant : tree(entry.document);
+    const other = isOne ? asVariant : tree(entry.document, intern);
     const found = sideOf(other, context);
     read(found);
     const compared: Compared = { id: other.id, ...titleOf(entry), ...size(other.box), changes: 0 };
@@ -720,14 +875,16 @@ export function compare(base: Entry, others: Entry[], context: Context): Compari
       };
       // With one candidate, the part is compared with the layer that it replaces.
       if (layers.length === 1) {
-        own = new Diff(other.id, sideOf(layers[0]!, context), found, false).run();
-        if (!own.length) unread(compared, layers[0]!, other, false);
+        const diff = new Diff(other.id, sideOf(layers[0]!, context), found, false);
+        own = diff.run();
+        unread(compared, diff, own, layers[0]!, other, false, intern);
       }
     } else {
       const otherWidth = Math.abs(other.box.width - root.box.width) > 0.5;
       if (otherWidth) compared.otherWidth = true;
-      own = new Diff(other.id, side, found, otherWidth).run();
-      if (!own.length) unread(compared, root, other, otherWidth);
+      const diff = new Diff(other.id, side, found, otherWidth);
+      own = diff.run();
+      unread(compared, diff, own, root, other, otherWidth, intern);
     }
     compared.changes = own.length;
     changes.push(...own);
@@ -755,7 +912,7 @@ function changeLines({ kind, id, path, details, props: entry, ids }: Change): st
   ];
 }
 
-/** What a variation without a line says. */
+/** What the lines of a variation do not say. */
 function nothing({ unread: found }: Compared): string {
   if (!found) return 'no difference';
   return `differs in what compare does not read: ${found.slice(0, 3).join(' ')}${found.length > 3 ? ` +${found.length - 3}` : ''}`;
@@ -764,14 +921,15 @@ function nothing({ unread: found }: Compared): string {
 function block(s: Compared, changes: Change[]): string[] {
   const own = changes.filter(c => c.screen === s.id);
   const { part } = s;
+  const written = own.length ? [...own.flatMap(changeLines), ...(s.unread ? [`  ${nothing(s)}`] : [])] : [];
   const head = `${titled(s)}:`;
-  if (!part) return [`${head} ${own.length ? `${own.length} difference${own.length === 1 ? '' : 's'}` : nothing(s)}`, ...own.flatMap(changeLines)];
+  if (!part) return [`${head} ${own.length ? `${own.length} difference${own.length === 1 ? '' : 's'}` : nothing(s)}`, ...written];
   const layers = part.candidates.map(c => `  ${part.candidates.length > 1 ? 'candidate' : 'replaces'} ${c.path} [${c.id}]`
     + `${c.spaces.length ? `, spaces around it: ${c.spaces.join(', ')}` : ''}`);
   const why = `${part.reason}${part.guess ? ' (guess)' : ''}`;
   if (!layers.length) return [`${head} a part, ${why}`];
   if (layers.length > 1) return [`${head} a part with ${layers.length} candidates, ${why}: not chosen`, ...layers];
-  return [`${head} a part, ${why}`, ...layers, ...(own.length ? own.flatMap(changeLines) : [`  ${nothing(s)}`])];
+  return [`${head} a part, ${why}`, ...layers, ...(own.length ? written : [`  ${nothing(s)}`])];
 }
 
 /** The first line, `+` enters, `-` leaves, `~` changes from the base to the variation. */

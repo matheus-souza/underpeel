@@ -558,9 +558,11 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
  * `inside` false, only what the lines show: the inside of the closed instances is left out.
  */
 function shape(l: NodeProps, inside = true): string {
-  return JSON.stringify([l.type, l.count, l.instance ? l.name : null, inside ? l.interior : null, l.attributes, l.notes,
-    l.spans !== undefined, l.properties?.map(p => p.text ? p.name : [p.name, p.value]), l.texts !== undefined,
-    l.children.map(child => shape(child, inside))]);
+  // Written once: a string inside a string would double its escapes at each level.
+  const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.attributes,
+    n.notes, n.spans !== undefined, n.properties?.map(p => p.text ? p.name : [p.name, p.value]), n.texts !== undefined,
+    n.children.map(parts)];
+  return JSON.stringify(parts(l));
 }
 
 /**
