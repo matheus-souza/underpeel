@@ -8,6 +8,7 @@ import { measureCommand } from './commands/measure.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { treeCommand } from './commands/tree.ts';
+import { stopEngines } from './engine.ts';
 import { respond } from './reply.ts';
 
 type Input = Record<string, string | number | boolean>;
@@ -128,7 +129,13 @@ export function createServer(): McpServer {
       content: [{ type: 'text', text: await inTurn(async () => {
         // The client can cancel, or leave, while the call waits.
         signal.throwIfAborted();
-        return respond(tool.command, toArgs(tool, input));
+        // Nobody reads the answer of a cancelled call, and only this call runs an engine.
+        signal.addEventListener('abort', stopEngines);
+        try {
+          return await respond(tool.command, toArgs(tool, input));
+        } finally {
+          signal.removeEventListener('abort', stopEngines);
+        }
       }) }],
     }));
   }

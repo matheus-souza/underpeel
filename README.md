@@ -218,7 +218,7 @@ underpeel measure design.fig 373:12778 --all --part
 
 - `--part` measures a node as a part of a larger one: without paint, it has no edges of its own, as in the whole. `--own` keeps only the spaces of the node itself. The parts add up to the whole.
 - A part that is still too large gives its own map.
-- Other long responses, such as `find`, `audit`, `review` and `tree`, come in whole lines. The last line says what to add: `--from N`.
+- Other long responses, such as `find`, `audit`, `review` and `tree`, come in whole lines. The last line says what to add: `--from N`. A line over 4,000 bytes is cut: it shows its start and its size.
 - With `--json`, the response stays valid JSON, with an `incomplete` field.
 - `--out <file>` writes it all to a new file. It never writes over a file that exists. `render` writes its image to its own path, so it has no `--from` or `--out`.
 
@@ -355,6 +355,8 @@ x=310 y=117 91x54 (text): List item [I175:4454;2162:8659;2153:7980;2153:7955], L
 ## Limits
 
 - underpeel reads a saved copy. Save a new one when the design changes.
+- The engine has 120 s for each answer, and then underpeel stops it. `UNDERPEEL_ENGINE_TIMEOUT` sets another number of seconds.
+- The engine stops a search after 15 s. `find` then warns in the first line, or fails when it has no result. Run it again with a free CPU.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.
 - `review` can miss a 1 px shift, such as a gap of 25 where the design says 24.
