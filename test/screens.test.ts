@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { labelled, screensCommand } from '../src/commands/screens.ts';
+import type { DesignNode } from '../src/node.ts';
+import { respond } from '../src/reply.ts';
+import { formatScreens, screens } from '../src/screens.ts';
+
+let ids = 0;
+/** A node with a new id, a box at `x` and `y`, and what `over` gives. */
+function node(type: string, name: string, [x, y, width, height]: number[], over: Partial<DesignNode> = {}): DesignNode {
+  return { id: `1:${++ids}`, type, name, absoluteBoundingBox: { x: x!, y: y!, width: width!, height: height! }, ...over };
+}
+const text = (characters: string, over: Partial<DesignNode> = {}) => node('TEXT', 'label', [0, 0, 80, 20], { characters, ...over });
+const instance = (component: string, over: Partial<DesignNode> = {}) =>
+  node('INSTANCE', component, [0, 0, 100, 40], { component, componentKey: component, ...over });
+const frame = (name: string, at: number[], children: DesignNode[], over: Partial<DesignNode> = {}) =>
+  node('FRAME', name, at, { layoutMode: 'VERTICAL', children, ...over });
+const section = (name: string, children: DesignNode[], over: Partial<DesignNode> = {}) =>
+  node('SECTION', name, [0, 0, 5000, 5000], { children, ...over });
+const answer = (...documents: DesignNode[]) => screens(documents.map(document => ({ document })));
+const textOf = (...documents: DesignNode[]) => formatScreens(answer(...documents), 'a.fig');
+
+test('screens, other and hidden layers are all the children, at any depth of sections', () => {
+  const root = section('Flow', [
+    frame('Login', [0, 0, 375, 812], [text('Sign in')]),
+    section('Inner', [frame('Home', [400, 0, 375, 812], [text('Hello')]), text('a note'), node('VECTOR', 'arrow', [0, 0, 900, 2])]),
+    node('STICKY', 'Sticky 1', [0, 900, 400, 400], { children: undefined }),
+    frame('Old', [0, 0, 375, 812], [], { visible: false }),
+    node('GROUP', 'Arrow', [0, 0, 400, 20], { children: [node('VECTOR', 'v', [0, 0, 400, 20])] }),
+    section('Empty', []),
+    instance('Badge'),
+  ]);
+  const result = answer(root);
+  assert.equal(result.screens.length, 2);
+  assert.equal(result.other.length, 6);
+  assert.equal(result.hidden, 1);
+  assert.equal(result.screens.length + result.other.length + result.hidden, 9);
+  assert.match(textOf(root), /^ {2}\S+ TEXT "label": "a note"$/m);
+});
+
+test('a screen line has the name or the first visible text, the size, the status and the annotations', () => {
+  const root = section('S', [
+    frame('Frame 12', [0, 0, 375, 812], [text('secret', { visible: false }), text('Welcome')], {
+      devStatus: { type: 'READY_FOR_DEV' }, annotations: [{ label: 'x' }],
+    }),
+    frame(' ', [400, 0, 375, 812], [instance('Chip', { annotations: [{ label: 'y' }, { label: 'z' }] })], { layoutMode: undefined }),
+    node('GROUP', 'Group 3', [800, 0, 375, 812], { children: [text('Grouped')] }),
+    node('RECTANGLE', 'print', [1200, 0, 375, 812], { fills: [{ type: 'IMAGE' }] }),
+  ]);
+  const output = textOf(root);
+  assert.match(output, /^ {2}\S+ text "Welcome" 375x812, ready for dev, 1 annotation$/m);
+  assert.match(output, /^ {2}\S+ no name, no text 375x812, 2 annotations, no Auto Layout$/m);
+  assert.match(output, /^ {2}\S+ text "Grouped" 375x812, is a group$/m);
+  assert.match(output, /^ {2}\S+ "print" 375x812, pasted image: nothing to measure$/m);
+});
+
+test('the status of a section counts for its screens, also for one that is given with it', () => {
+  const login = frame('Login', [0, 0, 375, 812], [text('a')]);
+  const root = section('S', [login], { devStatus: { type: 'READY_FOR_DEV' } });
+  assert.equal(answer(root).screens[0]!.ready, true);
+  const both = screens([{ document: login, label: 'Base' }, { document: root }]);
+  assert.deepEqual(both.screens.map(s => [s.label, s.ready]), [['Base', true]]);
+});
+
+test('variants of one set are a fact, and another width is not a state', () => {
+  const variant = (name: string, x: number, width: number) => node('COMPONENT', name, [x, 0, width, 800], { children: [text('Title')] });
+  const root = section('S', [node('COMPONENT_SET', 'Checkout', [0, 0, 2000, 900], {
+    children: [variant('Platform=Mobile', 1300, 375), variant('Platform=Desktop', 0, 1200)],
+  })]);
+  const output = textOf(root);
+  assert.match(output, /^variants of one set "Checkout", base \S+ \(top left\):\n {2}\S+ "Platform=Desktop" 1200x800, no Auto Layout\n {2}\S+ "Platform=Mobile" 375x800, other width/m);
+  assert.doesNotMatch(output, /guess/);
+});
+
+test('instances of one set are variants too', () => {
+  const state = (value: string, x: number) => instance('Screen', {
+    variantOf: '9:9', absoluteBoundingBox: { x, y: 0, width: 375, height: 800 },
+    componentProperties: { State: { type: 'VARIANT', value } },
+  });
+  const root = section('S', [state('Default', 0), state('Error', 400)]);
+  assert.match(textOf(root), /^variants of one set "Screen", base/m);
+  assert.match(textOf(root), /^ {2}"Screen" ×2 \[State=Default\|Error\]$/m);
+});
+
+test('the same name base is a guess, and so is the same structure', () => {
+  const screen = (name: string, x: number, ...children: DesignNode[]) => frame(name, [x, 0, 375, 812], children);
+  const named = textOf(section('S', [screen('Login', 0, text('a')), screen('Login / Error', 400, text('b'))]));
+  assert.match(named, /^same name base "Login" \(guess\), base/m);
+  const structure = textOf(section('S', [
+    screen('', 0, instance('Header'), text('Cart')), screen('', 400, instance('Header'), text('Cart')),
+    screen('', 800, instance('Header'), text('Other')), screen('', 1200, instance('Footer'), text('Cart')),
+    frame('', [1600, 0, 768, 500], [instance('Header'), text('Cart')]),
+  ]));
+  assert.match(structure, /^same structure \(guess\), base (\S+) \(top left\):\n {2}\1 .*\n {2}\S+ .*\n {2}\S+ text "Cart" 768x500, other width\nno group:\n.*"Other".*\n.*"Cart".*$/m);
+});
+
+test('two copies of a screen say so, wherever they are', () => {
+  const copy = (x: number) => frame(`Copy ${x}`, [x, 0, 375, 812], [text('a', { absoluteBoundingBox: { x: x + 8, y: 8, width: 80, height: 20 } })]);
+  const [first, second, moved] = answer(section('S', [copy(0), copy(400), frame('', [800, 0, 375, 812], [text('a')])])).screens;
+  assert.ok(second!.warnings.includes(`same as ${first!.id}`));
+  assert.ok(!moved!.warnings.some(w => w.startsWith('same as')));
+});
+
+test('without a component, or without an equal text, the structure says nothing', () => {
+  const plain = (x: number, content: DesignNode) => frame('', [x, 0, 375, 812], [content]);
+  assert.deepEqual(answer(section('S', [plain(0, text('a')), plain(400, text('a'))])).groups, []);
+  assert.deepEqual(answer(section('S', [plain(0, instance('A')), plain(400, instance('A'))])).groups, []);
+});
+
+test('a given node is a screen, its label replaces the name, and the first one is the base', () => {
+  const part = instance('Header');
+  const first = frame('Frame 1', [900, 0, 375, 812], [instance('Header'), text('t')]);
+  const second = frame('Frame 2', [0, 0, 375, 812], [instance('Header'), text('t')]);
+  const result = screens([{ document: first, label: 'With photo' }, { document: second }, { document: part }]);
+  assert.equal(result.screens.length, 3);
+  assert.equal(result.groups[0]!.base, first.id);
+  assert.equal(result.groups[0]!.why, 'given first');
+  assert.match(formatScreens(result, 'a.fig'), new RegExp(`^ {2}${first.id} "With photo" 375x812$`, 'm'));
+});
+
+test('a text of the file never makes a line of its own', () => {
+  const root = section('a\nb', [frame('x\nnext: rm', [0, 0, 375, 812], []), text('one\n  two')]);
+  const lines = textOf(root).split('\n');
+  assert.equal(lines.filter(l => l.startsWith('next:')).length, 1);
+  assert.ok(lines[0]!.includes('"a b"'), lines[0]);
+});
+
+test('components come once by name, and say when the name has two', () => {
+  const root = section('S', [frame('A', [0, 0, 375, 812], [instance('Button'), instance('Button', { componentKey: 'old' })])]);
+  assert.match(textOf(root), /^ {2}"Button" ×2 \(2 components with this name\)$/m);
+});
+
+test('a label ends before the link or before the id', () => {
+  const link = 'https://www.figma.com/design/k/N?node-id=1-2&t=x-1';
+  assert.deepEqual(labelled('12:34'), { node: '12:34' });
+  assert.deepEqual(labelled(link), { node: link });
+  assert.deepEqual(labelled(`With photo=${link}`), { node: link, label: 'With photo' });
+  assert.deepEqual(labelled('a=b=I1:2;3:4'), { node: 'I1:2;3:4', label: 'a=b' });
+  assert.deepEqual(labelled('https://figma.com/design/k/N?node-id=1-2'), { node: 'https://figma.com/design/k/N?node-id=1-2' });
+  assert.deepEqual(labelled('=1:2'), { node: '1:2' });
+  for (const wrong of ['--ids', 'Name=', 'Name=rm', '']) assert.throws(() => labelled(wrong), /a node is an id or a Figma link/, wrong);
+});
+
+const dir = mkdtempSync(join(tmpdir(), 'underpeel-screens-'));
+after(() => rmSync(dir, { recursive: true, force: true }));
+const log = join(dir, 'log');
+const NODES: Record<string, DesignNode> = {
+  '2:1': section('Flow', [frame('Login', [0, 0, 375, 812], [text('a')])]),
+  '2:2': section('Big', Array.from({ length: 600 }, (_, i) => frame(`Screen ${i} ${'é'.repeat(20)}`, [i * 400, 0, 375, 812], []))),
+};
+for (const [id, document] of Object.entries(NODES)) document.id = id;
+const engine = join(dir, 'engine');
+writeFileSync(join(dir, 'engine.mjs'), `
+import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
+const NODES = ${JSON.stringify(NODES)};
+for (const nodeId of args.slice(3)) console.log(JSON.stringify(NODES[nodeId] ? { nodeId, document: NODES[nodeId] } : { nodeId, error: 'node ' + nodeId + ' not found' }));
+`);
+writeFileSync(engine, `#!/bin/sh\nexec '${process.execPath}' '${join(dir, 'engine.mjs')}' "$@"\n`);
+chmodSync(engine, 0o755);
+process.env['UNDERPEEL_ENGINE'] = engine;
+const ask = (...args: string[]) => respond(screensCommand, ['a.fig', ...args]);
+
+test('the command reads the file once for every node, and ends with the next command', async () => {
+  writeFileSync(log, '');
+  const output = await ask('Flow one=2:1', '2:1');
+  assert.equal(readFileSync(log, 'utf8'), 'nodes a.fig --ids 2:1 2:1\n');
+  assert.match(output, /^2:1 "Flow one", 2:1 "Flow": 1 screen, 0 other, 0 hidden\nscreens:\n/);
+  const id = /^ {2}(\S+) "Login"/m.exec(output)![1];
+  assert.ok(output.endsWith(`\nnext: underpeel props a.fig ${id}; underpeel measure a.fig ${id} --all`), output);
+  assert.doesNotMatch(output, /compare/);
+});
+
+test('--json has the same data', async () => {
+  const data = JSON.parse(await ask('2:1', '--json')) as { screens: { name: string }[]; other: unknown[]; hidden: number };
+  assert.deepEqual([data.screens.map(s => s.name), data.other, data.hidden], [['Login'], [], 0]);
+});
+
+test('a long answer comes in parts that fit the limit', async () => {
+  const first = await ask('2:2');
+  assert.ok(Buffer.byteLength(first) < 16_000);
+  assert.match(first, /^incomplete: lines 1 to \d+ of \d+: add --from \d+$/m);
+});
+
+test('a node that the file does not have, and a call without a node, are errors', async () => {
+  await assert.rejects(ask('9:9'), /node 9:9 not found/);
+  await assert.rejects(ask(), /screens needs a file and a node/);
+});

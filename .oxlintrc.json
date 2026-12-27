@@ -19,7 +19,7 @@
     },
     { "files": ["src/engine.ts"], "rules": { "no-restricted-imports": "off" } },
     {
-      "files": ["src/node.ts", "src/measure.ts", "src/format.ts", "src/audit.ts", "src/text.ts", "src/props.ts"],
+      "files": ["src/node.ts", "src/measure.ts", "src/format.ts", "src/audit.ts", "src/text.ts", "src/props.ts", "src/screens.ts"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [{ "group": ["node:*", "fs", "fs/*", "child_process", "http", "https", "net", "**/engine.ts"], "message": "This module is pure: no file, process or network." }] }]
       }

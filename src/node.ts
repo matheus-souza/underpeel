@@ -50,6 +50,8 @@ export interface DesignNode {
   component?: string | null;
   /** Set with `component`: the same for all variants of a component, different for two components with one name. */
   componentKey?: string;
+  /** Set on an instance of a variant: the id of its component set. */
+  variantOf?: string;
   visible?: boolean;
   opacity?: number;
   absoluteBoundingBox?: Box | null;

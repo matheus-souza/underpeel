@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { test } from 'node:test';
+import { screensCommand } from '../../src/commands/screens.ts';
+import { readNodes } from '../../src/engine.ts';
+import { bytes, MAX_BYTES } from '../../src/limit.ts';
+import type { DesignNode } from '../../src/node.ts';
+import { respond } from '../../src/reply.ts';
+import { screens } from '../../src/screens.ts';
+
+const SDS = 'samples/simple-design-system.fig';
+/** A section with two mobile and two desktop screens, each pair in a section, and one with eleven component sets. */
+const FLOW = '227:17739';
+const EXAMPLES = '192:30011';
+
+assert.ok(existsSync(SDS), 'run `npm run samples` first');
+
+// One read of the file for both sections.
+const [flow, examples] = await readNodes(SDS, [FLOW, EXAMPLES]) as [DesignNode, DesignNode];
+
+/** The screens of a section, as a person finds them: what is not a section or a component set. */
+const leaves = (node: DesignNode): DesignNode[] =>
+  node.type === 'SECTION' || node.type === 'COMPONENT_SET' ? (node.children ?? []).flatMap(leaves) : [node];
+
+/** Without names, sections, sets, Auto Layout and links to components, and with each screen as a group. */
+function mess(root: DesignNode): DesignNode {
+  const strip = (node: DesignNode): DesignNode => {
+    const { layoutMode: _, component: __, componentKey: ___, variantOf: ____, componentProperties: _____, children, ...rest } = node;
+    return { ...rest, name: '', type: node.type === 'INSTANCE' ? 'FRAME' : node.type, ...(children ? { children: children.map(strip) } : {}) };
+  };
+  return { ...root, name: '', children: leaves(root).map(screen => ({ ...strip(screen), type: 'GROUP' })) };
+}
+
+for (const [id, document, expected] of [[FLOW, flow, 4], [EXAMPLES, examples, 22]] as const) {
+  test(`${id}: screens, other and hidden layers are all the children`, () => {
+    const answer = screens([{ document }]);
+    assert.deepEqual(answer.screens.map(s => s.id).sort(), leaves(document).map(n => n.id).sort());
+    assert.equal(answer.screens.length, expected);
+    assert.deepEqual([answer.other, answer.hidden], [[], 0]);
+  });
+
+  test(`${id}: a messy copy has the same number of screens`, () => {
+    const answer = screens([{ document: mess(document) }]);
+    assert.equal(answer.screens.length, expected);
+    assert.ok(answer.screens.every(s => s.name === undefined && s.warnings.includes('is a group')));
+  });
+}
+
+test('the groups of the flow are guesses, and the dialog over another page stays out', () => {
+  const { groups } = screens([{ document: flow }]);
+  assert.deepEqual(groups.map(g => [g.reason, g.guess, [...g.screens].sort()]), [['same structure', true, ['227:18235', '321:9427', '321:9718']]]);
+});
+
+test('each set of examples is one group of variants, and the mobile one is another width', () => {
+  const answer = screens([{ document: examples }]);
+  assert.equal(answer.groups.length, 11);
+  assert.ok(answer.groups.every(g => g.reason === 'variants of one set' && !g.guess && g.screens.length === 2));
+  assert.equal(answer.screens.filter(s => s.otherWidth).length, 11);
+});
+
+test('a link and a label reach the command, and the answers fit the limit', async t => {
+  const link = 'https://www.figma.com/design/abc/x?node-id=227-17739&t=a-1';
+  for (const node of [`Flow=${link}`, EXAMPLES]) {
+    const output = await respond(screensCommand, [SDS, node]);
+    t.diagnostic(`${node}: ${bytes(output)} bytes`);
+    assert.ok(bytes(output) < MAX_BYTES);
+    assert.doesNotMatch(output, /^incomplete/m);
+  }
+});
