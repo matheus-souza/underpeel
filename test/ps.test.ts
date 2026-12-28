@@ -55,13 +55,17 @@ test('a `ps` that fails is said once, and one that finds no process is not', asy
   const watch = async (ps: string): Promise<string[]> => {
     const said: string[] = [];
     const stop = watchMemory(process.pid, 1, () => said.push('over'), why => said.push(why), ps);
-    await sleep(700);
+    await sleep(1500);
     stop();
     return said;
   };
   const refused = writeScript(join(dir, 'refused'), 'echo "ps: not permitted" >&2; exit 1');
   const [none, gone, no, ended] = await Promise.all([denied, join(dir, 'gone'), refused, writeScript(join(dir, 'ended'), 'exit 1')].map(watch));
   assert.deepEqual([none, gone, no, ended], [['EACCES'], ['ENOENT'], ['1'], []]);
+  // Four failures in a row, then an answer: the watch goes on.
+  const count = join(dir, 'count');
+  const busy = writeScript(join(dir, 'busy'), `echo x >> '${count}'\n[ "$(grep -c . '${count}')" -lt 5 ] && { echo busy >&2; exit 1; }\necho 999999`);
+  assert.deepEqual(await watch(busy), ['over']);
   // As with the EPERM of a sandbox, Node throws before there is a process.
   assert.deepEqual(await watch('no\0name'), ['ERR_INVALID_ARG_VALUE']);
 });
