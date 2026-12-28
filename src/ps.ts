@@ -9,6 +9,8 @@ const PS = '/bin/ps';
 const EVERY = 100;
 /** Milliseconds after which `ps` gives no answer. */
 const SLOW = 2000;
+/** Looks that fail one after the other before underpeel gives up. */
+const FAILURES = 5;
 
 /** When a process started, to the second, or undefined when it ended or there is no answer. */
 export function startedAt(pid: number): string | undefined {
@@ -23,11 +25,17 @@ export function startedAt(pid: number): string | undefined {
 
 /**
  * Calls `over` once, when the process uses more than `limit` MB. It looks from time to time, so a short peak can pass.
- * When `ps` itself fails, it calls `blind` once and ends: a sandbox can deny it. The result ends the watch.
+ * When `ps` itself keeps failing, it calls `blind` once and ends: a sandbox can deny it. The result ends the watch.
  */
 export function watchMemory(pid: number, limit: number, over: () => void, blind: (why: string) => void, ps = PS): () => void {
   let ended = false;
+  let failures = 0;
   const fail = (error: Error): void => {
+    // One slow answer is what a computer with little memory gives, when the limit matters most.
+    if (++failures < FAILURES) {
+      timer = setTimeout(look, EVERY);
+      return;
+    }
     ended = true;
     blind((error as NodeJS.ErrnoException).code?.toString() ?? error.message);
   };
@@ -38,7 +46,10 @@ export function watchMemory(pid: number, limit: number, over: () => void, blind:
         // An exit with no words is how `ps` says that the process ended.
         if (error && (typeof error.code !== 'number' || said.trim())) fail(error);
         else if (Number(kb) / 1024 > limit) over();
-        else timer = setTimeout(look, EVERY);
+        else {
+          failures = 0;
+          timer = setTimeout(look, EVERY);
+        }
       });
     } catch (error) {
       // Node throws here when the system denies the program.
