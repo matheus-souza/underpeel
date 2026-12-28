@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
@@ -10,14 +10,20 @@ import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNo
 import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'underpeel-cuts-test-'));
+// The real path, which the engine gets: on macOS the temporary folder is behind a link.
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-cuts-test-')));
 /** The folders of the cuts, apart from those of the other tests. */
 const temp = join(dir, 'tmp');
 mkdirSync(temp);
 Object.assign(process.env, { XDG_CACHE_HOME: dir, TMPDIR: temp });
 delete process.env['UNDERPEEL_CUT'];
 const inherited = { ...process.env };
-after(() => rmSync(dir, { recursive: true, force: true }));
+/** A server that a failed test leaves open keeps this file running with no end. */
+const servers: ChildProcess[] = [];
+after(() => {
+  for (const server of servers) server.kill('SIGKILL');
+  rmSync(dir, { recursive: true, force: true });
+});
 
 /** A canvas.fig large enough to be worth a cut. */
 const PADDING = Buffer.alloc(800_000);
@@ -128,13 +134,15 @@ test('without a cut, for any reason, the engine reads the whole file', async () 
   // A message larger than what the cut can take under the limit of the engine.
   const large = fig('large.fig', Buffer.concat(
     [encode({ nodeChanges: nodes }).subarray(0, -1), Buffer.from([5]), Buffer.alloc(40_000_000, 'x'), Buffer.from([0, 0])]));
+  // Only Linux has the limit.
+  const limited = process.platform === 'linux';
   process.env['UNDERPEEL_MEMORY'] = '128';
-  await readNode(large, '1:1');
+  if (limited) await readNode(large, '1:1');
   delete process.env['UNDERPEEL_MEMORY'];
   // A cut process that cannot start.
   process.env['NODE_OPTIONS'] = '--require=/no/such/module';
   await readNode(file, '1:1');
-  assert.deepEqual(read(), [unknown, unknown, large, file]);
+  assert.deepEqual(read(), [unknown, unknown, ...(limited ? [large] : []), file]);
   await assert.rejects(readNode(join(dir, 'none.fig'), '1:1').then(() => Promise.reject(new Error(read().at(-1)!))), /none\.fig/);
 });
 
@@ -287,6 +295,7 @@ test('after a SIGKILL of underpeel during the cut, the cut keeps the turn until 
 
 test('the MCP server removes the cut after each call', { timeout: 30_000 }, async () => {
   const server = spawn(process.execPath, ['src/cli.ts', 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env } });
+  servers.push(server);
   const closed = new Promise(resolve => server.once('close', resolve));
   let output = '';
   server.stdout.on('data', data => { output += String(data); });

@@ -292,7 +292,7 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
         : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...all]];
       debug(`engine on ${phase === 'cut' ? 'a cut of the file' : 'the whole file'}`);
       return execute(program, programArgs, ran => describe(happened({ ...ran, stderr: words(ownWords(ran.stderr.trim())) }, {
-        phase, limit, asked, file, command, narrow: ids !== undefined, head: headOf(file), given: !!process.env['UNDERPEEL_ENGINE'],
+        phase, limit, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'],
       })), release.engine, limit === undefined ? undefined : 'go\n');
     };
     const made = cutting && ids ? await cutOf(file, ids, limit, release) : undefined;

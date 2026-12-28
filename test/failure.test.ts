@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
@@ -113,6 +113,7 @@ test('memory, time, size and start errors have their own action', () => {
   says(run({ code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }), 'other', /larger than 500 MB/);
   says(run({ said: 'the engine cannot start: /x: not found', given: true }), 'other', /UNDERPEEL_ENGINE/);
   says(run({ code: 'ENOENT' }), 'other', /cannot start: ENOENT/, /underpeel doctor/);
+  says(run({ code: 'EACCES', program: '/x' }), 'other', /cannot start: \/x: EACCES/, /underpeel doctor/);
   says(run({ phase: 'download', said: 'offline' }), 'other', /download of the engine failed: offline/, /network/);
   says(run({ phase: 'download' }), 'other', /download of the engine failed\n/);
   says(run({ phase: 'download', said: "EACCES: permission denied, mkdir '/c/figlens'" }), 'file', /no permission: \/c\/figlens/);
@@ -187,6 +188,18 @@ test('errors of the system never give the path of a temporary folder of underpee
   assert.match(systemError('ENOENT')!.message, /cannot find a file/);
   assert.match(systemError('EISDIR')!.message, /the path is a folder/);
   assert.equal(systemError('EBADF'), undefined);
+});
+
+test('the temporary folder is ours by its real path too, as on macOS, where it is behind a link', () => {
+  const link = join(dir, 'temp-link');
+  symlinkSync(dir, link);
+  process.env['TMPDIR'] = link;
+  for (const root of [link, realpathSync(dir)]) {
+    assert.match(systemError('ENOSPC', join(root, 'underpeel-cut-1-abcdef', 'a.fig'))!.message, /cannot write the temporary folder\./);
+    assert.match(systemError('ENOSPC', join(root, 'a.fig'))!.message, /cannot write .*a\.fig\./);
+  }
+  process.env['TMPDIR'] = join(dir, 'no-such-folder');
+  assert.match(systemError('ENOSPC', join(dir, 'a.fig'))!.message, /cannot write .*a\.fig\./);
 });
 
 test('an error that nobody expected suggests UNDERPEEL_DEBUG, and others stay', () => {
