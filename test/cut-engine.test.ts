@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
 import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
@@ -100,6 +101,105 @@ test('the reads of the whole file that need little of it take a cut, and a searc
   const [pages, variables, search, inside] = read();
   assert.ok(isCut(pages!) && isCut(variables!) && isCut(inside!));
   assert.equal(search, file);
+});
+
+const TOO_MANY = 'echo "figlens: $2: parse budget exceeded: decoded items (limit 16777216)" >&2; exit 1';
+/** A match in a page. The engine sees the same matches in each cut, as when the pages use one another. */
+const match = (page: number, reason: string, name = `P${page}`): object => ({
+  ref: { nodeId: `9:${page}` }, type: 'TEXT', name, matches: [{ field: 'name', reason }],
+  path: [{ id: '0:0', name: 'D' }, { id: `0:${page}`, name: `Page ${page}` }, { id: `9:${page}`, name }],
+});
+/** An engine that cannot read the whole file, with four pages. `cut` runs before the answer to a search in a cut. */
+function fourPages(cut: string, results: object[], hasMore = false): void {
+  const pages = JSON.stringify({ children: [1, 2, 3, 4].map(n => ({ id: `0:${n}`, name: `Page ${n}` })) });
+  engine(`case "$1 $2" in
+  "tree ${file}") ${TOO_MANY} ;;
+  tree*) echo '${pages}'; exit ;;
+  "search ${file}") ${TOO_MANY} ;;
+esac
+${cut}
+echo '${JSON.stringify({ results, hasMore, coverage: { complete: true, excluded: { hidden: 1, internal: 0 } } })}'`);
+}
+const searches = (): string[] => readFileSync(log, 'utf8').split('\n').filter(line => line.startsWith('search'));
+
+test('when the whole file does not fit, the search goes by groups of pages, and gives each match once', async () => {
+  fourPages('', [match(4, 'exact'), match(3, 'terms'), match(2, 'phrase'), match(1, 'terms')]);
+  const found = await findNodes(file, 'a', 10);
+  assert.deepEqual(found.results.map(r => r.id), ['9:4', '9:2', '9:1', '9:3']);
+  assert.equal(found.more, false);
+  assert.equal(found.skipped, undefined);
+  // The whole file, and then two halves.
+  assert.equal(searches().length, 3);
+  assert.ok(searches().slice(1).every(line => isCut(line.slice('search '.length))));
+  const few = await findNodes(file, 'a', 2);
+  assert.deepEqual([few.results.map(r => r.id), few.more], [['9:4', '9:2'], true]);
+});
+
+test('a group that does not fit, or whose matches other pages hide, is halved', async () => {
+  const all = [match(1, 'exact'), match(2, 'exact'), match(3, 'exact'), match(4, 'exact')];
+  fourPages(`case "$*" in *--node*) ;; *) ${TOO_MANY} ;; esac`, all);
+  assert.deepEqual((await findNodes(file, 'a', 10)).results.map(r => r.id), ['9:1', '9:2', '9:3', '9:4']);
+  assert.equal(searches().length, 7);
+  rmSync(log);
+  fourPages('', all, true);
+  assert.equal((await findNodes(file, 'a', 10)).results.length, 4);
+  assert.equal(searches().length, 7);
+});
+
+test('a page that does not fit even alone is said, and it is never "no results"', async () => {
+  const third = `case "$*" in *"--node 0:3"*) ${TOO_MANY} ;; *--node*) ;; *) ${TOO_MANY} ;; esac`;
+  fourPages(third, [match(1, 'exact')]);
+  assert.match(await findCommand.run([file, 'a']) as string, /^warning: 1 page is too large for the engine and not searched: 0:3\n.*9:1 TEXT P1/);
+  const reply = JSON.parse(await findCommand.run([file, 'a', '--json']) as string) as { warning: string; results: object[] };
+  assert.match(reply.warning, /not searched: 0:3/);
+  assert.deepEqual(Object.keys(reply.results[0]!).sort(), ['id', 'name', 'path', 'type']);
+  fourPages(third, []);
+  await assert.rejects(findCommand.run([file, 'a']) as Promise<string>, /^Error: no results, but 1 page is too large .*0:3\.\nSearch inside one screen/);
+  // Each kind of node is a search of its own, and none of them loses the warning.
+  await assert.rejects(findCommand.run([file, 'a', '--type', 'component']) as Promise<string>, /^Error: no results, but 1 page is too large/);
+  // No page fits: the error of the whole file.
+  fourPages(TOO_MANY, []);
+  await assert.rejects(findNodes(file, 'a', 1), /too large for the engine to read whole/);
+});
+
+test('one cut at a time is on the disk while the groups are halved', async () => {
+  const counts = join(dir, 'counts');
+  fourPages(`ls '${temp}' | grep -c . >> '${counts}'\ncase "$*" in *--node*) ;; *) ${TOO_MANY} ;; esac`, [match(1, 'exact')]);
+  await findNodes(file, 'a', 10);
+  assert.deepEqual(readFileSync(counts, 'utf8').trim().split('\n'), Array(6).fill('1'));
+});
+
+test('the screens of the results also come by groups, each page from its own cut', async () => {
+  const page = (n: number): object => ({ id: `0:${n}`, type: 'CANVAS', name: `Page ${n}`,
+    children: [{ id: `8:${n}`, type: 'FRAME', name: 'Home', size: [360, 640], children: [{ id: `9:${n}`, type: 'TEXT', name: `P${n}` }] }] });
+  const inside = (n: number): object => ({ ...match(n, 'exact'), path: [{ id: '0:0', name: 'D' }, { id: `0:${n}`, name: `Page ${n}` },
+    { id: `8:${n}`, name: 'Home' }, { id: `9:${n}`, name: `P${n}` }] });
+  const pages = (...all: object[]): string => `'${JSON.stringify({ children: all })}'`;
+  const part = (n: number): object => ({ id: `0:${n}`, type: 'CANVAS', name: `Page ${n}`,
+    children: [{ id: `8:${n}`, type: 'FRAME', name: 'Home' }] });
+  const outlines = join(dir, 'outlines');
+  // The first outline is the one of page 1, and the second of page 4. Each has a part of the other page.
+  engine(`case "$1 $2 $4" in
+  *" ${file} "*) ${TOO_MANY} ;;
+  tree*6) echo x >> '${outlines}'
+    if [ "$(grep -c . '${outlines}')" = 1 ]; then echo ${pages(page(1), part(4))}; else echo ${pages(part(1), page(4))}; fi ;;
+  tree*) echo ${pages(part(1), part(4))} ;;
+  *) echo '${JSON.stringify({ results: [inside(1), inside(4)] })}' ;;
+esac`);
+  const reply = JSON.parse(await findCommand.run([file, 'P', '--json']) as string) as { warning?: string; results: { screen?: string }[] };
+  assert.equal(reply.warning, undefined);
+  assert.deepEqual(reply.results.map(r => r.screen), ['8:1', '8:4']);
+});
+
+test('a search that is not about room, and UNDERPEEL_CUT=off, do not go by pages', async () => {
+  engine('echo "figlens: broken" >&2; exit 1');
+  await assert.rejects(findNodes(file, 'a', 1), /broken/);
+  assert.equal(read().length, 1);
+  fourPages('', []);
+  process.env['UNDERPEEL_CUT'] = 'off';
+  rmSync(log);
+  await assert.rejects(findNodes(file, 'a', 1), /too large for the engine to read whole/);
+  assert.equal(read().length, 1);
 });
 
 test('a small file, and UNDERPEEL_CUT=off, give the engine the whole file', async () => {

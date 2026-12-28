@@ -28,9 +28,18 @@ test('with the same limit, the cut lets the engine measure the node', linux, asy
   assert.match((await measure({ UNDERPEEL_MEMORY: '250' })).stdout, /28 = 16 padding in Title \+ 12 gap/);
 });
 
-test('a search of the whole file that runs out of memory says to search one screen', async () => {
-  const search = run(process.execPath, ['src/cli.ts', 'find', SAMPLE, 'Title'], { env: { ...process.env, UNDERPEEL_MEMORY: '250' } });
-  await assert.rejects(search, /ran out of memory[^]*A search inside one screen needs much less memory/);
+test('a search that does not fit in memory goes by groups of pages, and gives the matches of the whole file', async () => {
+  const find = async (query: string, env: Record<string, string>) => {
+    const { stdout, stderr } = await run(process.execPath, ['src/cli.ts', 'find', SAMPLE, query, '--limit', '200', '--json'],
+      { env: { ...process.env, UNDERPEEL_DEBUG: '1', ...env } });
+    const { results, more } = JSON.parse(stdout) as { results: { id: string }[]; more: boolean };
+    return { results: results.sort((a, b) => a.id < b.id ? -1 : 1), more, grouped: stderr.includes('searching by groups of pages') };
+  };
+  for (const query of ['cookie', 'text content']) {
+    const whole = await find(query, {});
+    assert.ok(whole.results.length > 10 && !whole.grouped);
+    assert.deepEqual(await find(query, { UNDERPEEL_MEMORY: '250' }), { ...whole, grouped: true });
+  }
 });
 
 test('the limit that underpeel sets reads the sample', async () => {

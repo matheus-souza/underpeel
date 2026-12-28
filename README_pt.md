@@ -569,7 +569,7 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
-- `find` lê o arquivo inteiro. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando essa leitura falha, por falta de memória, por exemplo, os resultados vêm com um aviso que diz o motivo.
+- `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando essa leitura falha, por falta de memória, por exemplo, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
@@ -738,7 +738,7 @@ Um erro diz primeiro a causa, e depois o que fazer. As mensagens saem em inglês
 
 | Situação | O que fazer |
 |---|---|
-| O arquivo é grande demais para ler inteiro: itens demais | Dê o link ou o id do nó de uma tela. No `find`, use `--node`. Mais memória não ajuda |
+| O arquivo é grande demais para ler inteiro: itens demais | Dê o link ou o id do nó de uma tela. O `find` busca sozinho em grupos de páginas e diz qual página não cabe. Mais memória não ajuda |
 | O recorte não coube na memória | Defina `UNDERPEEL_MEMORY` acima do número da mensagem, ou feche outros programas |
 | O motor ficou sem memória | Peça um nó menor, ou um `--scale` menor no `render`. Ou feche outros programas |
 | O motor não respondeu no prazo | Defina `UNDERPEEL_ENGINE_TIMEOUT` com mais segundos |
