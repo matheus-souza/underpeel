@@ -10,7 +10,12 @@ import { isFigmaLink, target } from '../target.ts';
 const DEFAULT_LIMIT = 10;
 
 /** What to say about a search that stopped early. With no result, it is an error: it never reads as "no results". */
-function warningOf({ results, complete, deadline }: Found): string | undefined {
+function warningOf({ results, complete, deadline, skipped }: Found): string | undefined {
+  if (skipped) {
+    const what = `${skipped.length} ${skipped.length === 1 ? 'page is' : 'pages are'} too large for the engine and not searched: ${skipped.join(', ')}`;
+    if (!results.length) throw new Error(`no results, but ${what}.\nSearch inside one screen: give its link, or its id with find --node.`);
+    return what;
+  }
   if (complete) return undefined;
   if (!results.length) {
     throw new Error(deadline ? `the search stopped after ${deadline} s: run it again`
@@ -24,7 +29,7 @@ function warningOf({ results, complete, deadline }: Found): string | undefined {
 async function screensOf(file: string, results: FoundNode[]): Promise<Map<string, DesignNode>> {
   const found = new Map<string, DesignNode>();
   if (!results.some(r => r.chain)) return found;
-  const byId = await readOutline(file);
+  const byId = await readOutline(file, [...new Set(results.flatMap(r => r.page ?? []))]);
   // The ids that the outline has: what is deeper than it is inside a screen, or in no screen.
   const chainOf = ({ chain = [] }: FoundNode): DesignNode[] => {
     const end = chain.findIndex(id => !byId.has(id));
@@ -138,10 +143,10 @@ export const findCommand: Command<string> = {
     const { screens, unsaid } = await tryScreensOf(file, found.results);
     if (!values.json) return formatFound(query, found, limit, node, screens, unsaid);
     const warning = [warningOf(found), unsaid].filter(Boolean).join('; ');
-    const { deadline: _, results, ...reply } = found;
+    const { deadline: _, skipped: _skipped, results, ...reply } = found;
     return JSON.stringify({
       ...(warning && { warning }), ...(node !== undefined && { node }),
-      results: results.map(({ chain: _chain, ...result }) => {
+      results: results.map(({ chain: _chain, page: _page, rank: _rank, ...result }) => {
         const screen = screens.get(result.id)?.id;
         return { ...result, ...(screen !== undefined && { screen }) };
       }),

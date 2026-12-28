@@ -264,9 +264,10 @@ let swept = false;
 
 /**
  * The second argument is always the .fig file. `ids` are the nodes that the answer is about: then the engine can read a
- * cut of the file. `words` puts our names in place of those of the engine.
+ * cut of the file. `words` puts our names in place of those of the engine. With `onlyCut`, a cut that fails is an error:
+ * the whole file failed before.
  */
-async function run(args: string[], ids?: string[], words = (said: string): string => said): Promise<string> {
+async function run(args: string[], ids?: string[], words = (said: string): string => said, onlyCut = false): Promise<string> {
   const [command, file] = args as [string, string];
   assertLocal(file);
   const before = stops;
@@ -334,6 +335,7 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
         if (stops !== before) cancel();
       }
     }
+    if (onlyCut && ofTheCut) throw ofTheCut.error;
     try {
       return await read(args, 'whole');
     } catch (error) {
@@ -445,6 +447,10 @@ export interface FoundNode {
   chain?: string[];
   /** The part of the text that matched, when the text did. */
   text?: string;
+  /** The id of the page. */
+  page?: string | undefined;
+  /** The kind of match, from 0 for a name that is the query. */
+  rank?: number;
 }
 export interface Found {
   results: FoundNode[];
@@ -453,6 +459,8 @@ export interface Found {
   excluded: number;
   /** False when the engine stopped before it read everything. */
   complete: boolean;
+  /** Pages that do not fit in the engine even alone, so nothing in them was searched. */
+  skipped?: string[];
   /** Seconds after which the engine stopped the search, when its time was the reason. */
   deadline?: number;
 }
@@ -460,7 +468,7 @@ export interface Found {
 /** The highest limit that `findNodes` takes. */
 export const MAX_RESULTS = 200;
 
-interface Match { field?: string; span?: { start?: number }; snippet?: { text?: string; sourceStart?: number; truncatedStart?: boolean; truncatedEnd?: boolean } }
+interface Match { field?: string; reason?: string; span?: { start?: number }; snippet?: { text?: string; sourceStart?: number; truncatedStart?: boolean; truncatedEnd?: boolean } }
 
 /** Characters of a text before and after the start of what matched. */
 const BEFORE = 30, SHOWN = 80;
@@ -476,8 +484,80 @@ function matched(matches: Match[] = []): string | undefined {
   return `${from || truncatedStart ? '…' : ''}${text.slice(from, to)}${to < text.length || truncatedEnd ? '…' : ''}`;
 }
 
-/** `types` is a list of node types, as the engine takes it. */
+/** The engine puts a name that is the query first, then a name with it, a text with it, and the other matches. */
+function rankOf(matches: Match[] = []): number {
+  const has = (field: string, ...reasons: string[]): boolean => matches.some(m => m.field === field && reasons.includes(m.reason ?? ''));
+  return has('name', 'exact') ? 0 : has('name', 'phrase') ? 1 : has('text', 'exact', 'phrase') ? 2 : 3;
+}
+
+/** The whole file does not fit in the engine, and a part of it can. */
+const tooLarge = (error: unknown): boolean => error instanceof EngineError && ['items', 'memory', 'killed'].includes(error.kind);
+
+/**
+ * `types` is a list of node types, as the engine takes it. When the whole file does not fit in the engine, the search
+ * goes by groups of pages.
+ */
 async function search(file: string, query: string, limit: number, types?: string, node?: string): Promise<Found> {
+  try {
+    return await searchIn(file, query, limit, types, node);
+  } catch (error) {
+    if (node !== undefined || !cutEnabled() || !tooLarge(error)) throw error;
+    debug('the whole file does not fit: searching by groups of pages');
+    return searchPages(file, query, limit, types, error as EngineError);
+  }
+}
+
+/**
+ * Searches a group of pages in one cut, and halves the group when it does not fit. The matches of all groups are the
+ * ones of the whole file. Their order is the one of the engine by kind of match, and then the one of the pages: the
+ * engine also compares how rare a word is in the file, which no group knows.
+ */
+async function searchPages(file: string, query: string, limit: number, types: string | undefined, whole: EngineError): Promise<Found> {
+  const pages = await listPages(file).catch((error: unknown) => {
+    throw tooLarge(error) ? whole : error;
+  });
+  const groups: { found: Found; at: number }[] = [];
+  const skipped: string[] = [];
+  const add = async (from: number, to: number): Promise<void> => {
+    const halve = async (): Promise<void> => {
+      const middle = Math.ceil((from + to) / 2);
+      await add(from, middle);
+      await add(middle, to);
+    };
+    const asked = pages.slice(from, to).map(page => page.id);
+    try {
+      const found = await searchIn(file, query, limit, types, asked.length === 1 ? asked[0] : undefined, asked);
+      // What the asked pages use comes from other pages, and it can take the place of their matches.
+      if (asked.length > 1 && found.more && found.results.length < limit) return await halve();
+      groups.push({ found, at: from });
+    } catch (error) {
+      if (!tooLarge(error)) throw error;
+      if (asked.length > 1) return await halve();
+      skipped.push(asked[0]!);
+    } finally {
+      // Each cut has every image of the file: they do not add up on the disk.
+      removeCuts();
+    }
+  };
+  // The whole file did not fit, so the first groups are its halves.
+  const middle = Math.ceil(pages.length / 2);
+  if (middle) await add(0, middle);
+  if (middle < pages.length) await add(middle, pages.length);
+  if (!groups.length) throw whole;
+  const results = groups.flatMap(({ found }) => found.results).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const deadline = groups.find(({ found }) => found.deadline !== undefined)?.found.deadline;
+  return {
+    results: results.slice(0, limit),
+    more: results.length > limit || groups.some(({ found }) => found.more),
+    excluded: groups.reduce((sum, { found }) => sum + found.excluded, 0),
+    complete: groups.every(({ found }) => found.complete),
+    ...(deadline !== undefined && { deadline }),
+    ...(skipped.length && { skipped }),
+  };
+}
+
+/** One search. With `pages`, it reads a cut with only these pages, and gives only the matches in them. */
+async function searchIn(file: string, query: string, limit: number, types?: string, node?: string, pages?: string[]): Promise<Found> {
   // The engine reads a query that starts with a dash as an option. It ignores spaces around the query.
   const text = query.startsWith('-') ? ` ${query}` : query;
   const args = ['search', file, text, ...(node ? ['--node', node] : []), ...(types ? ['--type', types] : []), '--limit', String(limit)];
@@ -488,15 +568,15 @@ async function search(file: string, query: string, limit: number, types?: string
       complete?: boolean; excluded?: { hidden?: number; internal?: number };
       reasons?: { code: string }[]; limits?: { deadlineMs?: number };
     };
-  }>(await run(args, node ? [node] : undefined));
+  }>(await run(args, pages ?? (node ? [node] : undefined), undefined, pages !== undefined));
   if (!reply.results) throw badAnswer('the engine returned no search results');
   return {
     // The engine path goes from the document to the node itself.
-    results: reply.results.map(r => {
+    results: reply.results.filter(r => !pages || pages.includes(r.path[1]?.id ?? '')).map(r => {
       const chain = r.path.slice(2).flatMap(p => p.id ?? []);
       const said = matched(r.matches);
       return {
-        id: r.ref.nodeId, type: r.type, name: r.name, path: r.path.slice(1, -1).map(p => p.name),
+        id: r.ref.nodeId, type: r.type, name: r.name, path: r.path.slice(1, -1).map(p => p.name), page: r.path[1]?.id, rank: rankOf(r.matches),
         ...(chain.length && { chain }), ...(said !== undefined && { text: said }),
       };
     }),
@@ -534,10 +614,14 @@ interface OutlineNode { id: string; type: string; name: string; size?: [number, 
 
 /**
  * The first levels of the whole file, by id, with types and sizes, and without places and fills. It takes a fraction of
- * the time of a search.
+ * the time of a search. When the whole file does not fit in the engine, only `pages` are complete.
  */
-export async function readOutline(file: string): Promise<Map<string, DesignNode>> {
-  const reply = parsed<{ children?: OutlineNode[] }>(await run(['tree', file, '--depth', String(OUTLINE_DEPTH), '--json']));
+export async function readOutline(file: string, pages: string[] = []): Promise<Map<string, DesignNode>> {
+  const args = ['tree', file, '--depth', String(OUTLINE_DEPTH), '--json'];
+  const reply = parsed<{ children?: OutlineNode[] }>(await run(args).catch((error: unknown) => {
+    if (!pages.length || !cutEnabled() || !tooLarge(error)) throw error;
+    return run(args, pages, undefined, true);
+  }));
   const byId = new Map<string, DesignNode>();
   const read = ({ size, children, ...node }: OutlineNode): DesignNode => {
     const one: DesignNode = {

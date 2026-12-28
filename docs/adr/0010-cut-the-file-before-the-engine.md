@@ -14,9 +14,20 @@ Never a partial answer without a word. The engine reads the whole file when ther
 
 A run removes the cuts of processes that are gone. From another PID namespace with the same `/tmp`, it can remove a cut in use: that read then takes the fallback.
 
+## Search by groups of pages
+
+`find` without a node reads the whole file, and a file with too many layers does not fit in the engine. Only then, underpeel searches the two halves of the pages, each one in a cut. A half that does not fit is halved again.
+
+- The matches are the ones of the whole file, with the same paths and screens. This was compared on two public files.
+- The order is the one of the engine by kind of match: the exact name, the name, the text and the rest. Inside a kind, it is the order of the pages. The engine also weighs how rare a word is in the file, which no group knows.
+- A cut has layers of other pages that the asked ones use. Their matches are left out. When they can hide a match, the group is halved, and a page alone is searched with its id.
+- A page that does not fit even alone is said in a warning. Without other results, it is an error, never "no results".
+- One group at a time is on the disk.
+
+One page at a time was simpler, but took 34 reads in a file of 33 pages.
+
 ## Left out
 
-- The search without a node, and the outline that gives `find` the screen of each result, read the whole file.
 - The cut reads the Kiwi format, but it does not resolve instances. Only the engine does (ADR 0001).
 
 ## Alternatives
