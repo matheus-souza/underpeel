@@ -8,7 +8,7 @@ import { UsageError, type Command } from '../command.ts';
 import { cutEnabled } from '../cuts.ts';
 import { engineState } from '../engine.ts';
 import { listAgents, loads } from '../kiro.ts';
-import { memoryLimit, readMemory } from '../memory.ts';
+import { memoryLimit, readMemory, watchedLimit } from '../memory.ts';
 import { mcpConfigs, read } from '../mcp-config.ts';
 import { oneLine } from '../text.ts';
 import { AGENTS, exists, INSIDE, isIntact, NAMES, packagedSkill, type Agent } from './init.ts';
@@ -142,7 +142,7 @@ export async function doctor(system: System, names = false): Promise<{ text: str
     lines.push(mcp.configured ? line : stop(line));
   }
   try {
-    const limit = memoryLimit(platform);
+    const limit = memoryLimit(platform) ?? watchedLimit(platform);
     const memory = platform === 'linux' ? readMemory() : undefined;
     lines.push(limit === undefined ? 'ok memory: underpeel sets no limit for the engine on this system'
       : `ok memory: ${memory ? `${memory.free} MB free, ` : ''}the engine can use ${limit} MB`);

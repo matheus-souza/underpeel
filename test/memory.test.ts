@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
-import { floor, groupOf, inheritedLimit, limitFor, memoryFrom, memoryLimit, MINIMUM, overhead, reserve } from '../src/memory.ts';
+import { floor, groupOf, inheritedLimit, limitFor, memoryFrom, memoryLimit, MINIMUM, overhead, reserve, watchedLimit } from '../src/memory.ts';
 
 const GB = 1024 ** 3;
 const inherited = process.env['UNDERPEEL_MEMORY'];
@@ -74,7 +74,18 @@ test('a UNDERPEEL_MEMORY above the memory of the computer, or of its container, 
     ['underpeel: UNDERPEEL_MEMORY is 3000 MB, and the computer or its container has 2048 MB']);
 });
 
-test('macOS has no limit, and Linux has one from its free memory', () => {
+test('on macOS, underpeel watches a limit: UNDERPEEL_MEMORY, or half of the memory', () => {
+  delete process.env['UNDERPEEL_MEMORY'];
+  assert.equal(watchedLimit('linux', 16_384), undefined);
+  assert.equal(watchedLimit('darwin', 16_384), 8192);
+  assert.equal(watchedLimit('darwin', 512), 512);
+  process.env['UNDERPEEL_MEMORY'] = '700';
+  assert.equal(watchedLimit('darwin', 16_384), 700);
+  process.env['UNDERPEEL_MEMORY'] = '2GB';
+  assert.throws(() => watchedLimit('darwin'), /UNDERPEEL_MEMORY takes a whole number/);
+});
+
+test('macOS applies no limit, and Linux has one from its free memory', () => {
   delete process.env['UNDERPEEL_MEMORY'];
   assert.equal(memoryLimit('darwin'), undefined);
   if (process.platform === 'linux') assert.ok(memoryLimit()! >= floor(1));

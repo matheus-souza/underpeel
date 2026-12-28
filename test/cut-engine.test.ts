@@ -134,15 +134,13 @@ test('without a cut, for any reason, the engine reads the whole file', async () 
   // A message larger than what the cut can take under the limit of the engine.
   const large = fig('large.fig', Buffer.concat(
     [encode({ nodeChanges: nodes }).subarray(0, -1), Buffer.from([5]), Buffer.alloc(40_000_000, 'x'), Buffer.from([0, 0])]));
-  // Only Linux has the limit.
-  const limited = process.platform === 'linux';
   process.env['UNDERPEEL_MEMORY'] = '128';
-  if (limited) await readNode(large, '1:1');
+  await readNode(large, '1:1');
   delete process.env['UNDERPEEL_MEMORY'];
   // A cut process that cannot start.
   process.env['NODE_OPTIONS'] = '--require=/no/such/module';
   await readNode(file, '1:1');
-  assert.deepEqual(read(), [unknown, unknown, ...(limited ? [large] : []), file]);
+  assert.deepEqual(read(), [unknown, unknown, large, file]);
   await assert.rejects(readNode(join(dir, 'none.fig'), '1:1').then(() => Promise.reject(new Error(read().at(-1)!))), /none\.fig/);
 });
 
@@ -202,7 +200,7 @@ test('the cut and the engine have one turn, and a cut that is late gives the who
   assert.deepEqual(read(), [file]);
 });
 
-test('a whole search that runs out of memory also says to search one screen', { skip: process.platform !== 'linux' }, async () => {
+test('a whole search that runs out of memory also says to search one screen', async () => {
   engine('echo "memory allocation of 8 bytes failed" >&2; exit 134');
   const narrow = /give its link or id \(find --node\)/;
   await assert.rejects(findNodes(file, 'a', 1), narrow);
@@ -264,7 +262,7 @@ const alive = (pid: number): boolean => {
   }
 };
 
-test('after a SIGKILL of underpeel during the cut, the cut keeps the turn until its time limit', { timeout: 30_000, skip: process.platform !== 'linux' }, async () => {
+test('after a SIGKILL of underpeel during the cut, the cut keeps the turn until its time limit', { timeout: 30_000 }, async () => {
   const hang = "if (process.argv[1]?.endsWith('main.ts')) { setInterval(() => {}, 1000); await new Promise(() => {}); }";
   const run = spawn(process.execPath, ['src/cli.ts', 'measure', file, '1:1'],
     { stdio: 'ignore', env: { ...process.env, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(hang)}` } });

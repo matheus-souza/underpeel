@@ -1,6 +1,7 @@
 import { linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { startedAt } from './ps.ts';
 
 /**
  * One turn at a time among all the processes that use one folder. The turn is the file with the highest number. It
@@ -21,7 +22,7 @@ const CREATING = 10_000;
 /** A process, as the file of the turn names it. */
 interface Owner {
   pid: number;
-  /** When the process started, from /proc: the same id with another start is another process. */
+  /** When the process started, from /proc or, for an engine on macOS, from `ps`: the same id with another start is another process. */
   start?: string | undefined;
   /** When the turn ends for a process whose start cannot be checked, in milliseconds since 1970. */
   until: number;
@@ -51,6 +52,10 @@ function startOf(pid: number, proc: string): string | undefined {
     return undefined;
   }
 }
+
+/** As `startOf`, and on macOS from `ps`. It costs a process, so only the engine has it: not each look at the turn. */
+const engineStart = (pid: number, proc: string): string | undefined =>
+  startOf(pid, proc) ?? (process.platform === 'darwin' ? startedAt(pid) : undefined);
 
 function namespaceOf(proc: string): string | undefined {
   try {
@@ -89,6 +94,26 @@ function ownersIn(content: string): Owner[] {
   }
 }
 
+/** No process has this id, or another process has it now. Without a start time, only the first is sure. */
+function gone({ pid, start }: Owner, proc: string): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EPERM') return true;
+  }
+  const now = startOf(pid, proc);
+  return now === 'Z' || (now !== undefined && start !== undefined && now !== start);
+}
+
+/**
+ * An engine past its time limit, of an underpeel that was killed. Its start time and namespace say that the id is still
+ * the one of that engine.
+ */
+function stuckOf([owner, engine]: Owner[], proc: string): Owner | undefined {
+  return owner && engine?.start && Date.now() >= engine.until && engine.ns === namespaceOf(proc) && gone(owner, proc)
+    && engineStart(engine.pid, proc) === engine.start ? engine : undefined;
+}
+
 /** The engine of an underpeel that was killed. Nothing else stops it. */
 function orphanOf([owner, engine]: Owner[], proc: string): Owner | undefined {
   return owner && engine && !alive(owner, proc) && alive(engine, proc) ? engine : undefined;
@@ -98,11 +123,10 @@ function busy(file: string, proc: string): boolean {
   const content = readFileSync(file, 'utf8');
   if (!content) return Date.now() - statSync(file).mtimeMs < CREATING;
   const owners = ownersIn(content);
-  const orphan = orphanOf(owners, proc);
-  // Past its time limit, it is stuck. Its start time and namespace say that the id is still the one of that engine.
-  if (orphan?.start && Date.now() >= orphan.until && orphan.ns === namespaceOf(proc) && startOf(orphan.pid, proc) === orphan.start) {
+  const stuck = stuckOf(owners, proc);
+  if (stuck) {
     try {
-      process.kill(orphan.pid, 'SIGKILL');
+      process.kill(stuck.pid, 'SIGKILL');
     } catch {
       // It ended by itself.
     }
@@ -231,7 +255,7 @@ export async function acquire(
       }, {
         engine(pid: number): void {
           // When it fails, the turn keeps only its owner.
-          replace(folder, file, JSON.stringify([owner, describe(pid, seconds, proc)]));
+          replace(folder, file, JSON.stringify([owner, { ...describe(pid, seconds, proc), start: engineStart(pid, proc) }]));
         },
       });
       held.add(release);
