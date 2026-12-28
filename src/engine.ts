@@ -468,8 +468,8 @@ export interface Found {
   more: boolean;
   /** Matches left out because the layer is hidden or is on an internal page. */
   excluded: number;
-  /** Two groups of pages can use one hidden layer, which then counts twice in `excluded`. */
-  excludedAtMost?: true;
+  /** By groups of pages, `excluded` is not exact: a layer can count twice, and one that no page uses does not count. */
+  excludedAbout?: true;
   /** False when the engine stopped before it read everything. */
   complete: boolean;
   /** Pages that do not fit in the engine even alone, so nothing in them was searched. */
@@ -573,7 +573,7 @@ async function searchPages(file: string, query: string, limit: number, types: st
     more: results.length > limit || groups.some(found => found.more),
     excluded,
     complete: groups.every(found => found.complete),
-    ...(excluded && { excludedAtMost: true as const }),
+    ...(excluded && { excludedAbout: true as const }),
     ...(deadline !== undefined && { deadline }),
     ...(skipped.length && { skipped }),
   };
@@ -627,7 +627,7 @@ export async function findNodes(file: string, query: string, limit: number, type
     more: definitions.more || instances.more || results.length > limit,
     excluded: definitions.excluded + instances.excluded,
     complete: definitions.complete && instances.complete,
-    ...((definitions.excludedAtMost || instances.excludedAtMost) && { excludedAtMost: true as const }),
+    ...((definitions.excludedAbout || instances.excludedAbout) && { excludedAbout: true as const }),
     ...(skipped.length && { skipped }),
     ...((definitions.deadline ?? instances.deadline) !== undefined && { deadline: definitions.deadline ?? instances.deadline }),
   };

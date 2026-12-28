@@ -89,10 +89,10 @@ function grouped(results: FoundNode[], screens: Map<string, DesignNode>): string
 
 /** One line per result, after the warning of an incomplete search. The last line says how to see more. */
 export function formatFound(query: string, found: Found, limit: number, node?: string, screens = new Map<string, DesignNode>(), unsaid?: string): string {
-  const { results, more, excluded, excludedAtMost } = found;
+  const { results, more, excluded, excludedAbout } = found;
   const warning = warningOf(found);
   if (results.length === 0) {
-    return `no results for "${oneLine(query)}"${node === undefined ? '' : ` inside ${node}`}${excluded ? ` (${excludedAtMost ? 'up to ' : ''}${excluded} in hidden layers or internal pages)` : ''}`;
+    return `no results for "${oneLine(query)}"${node === undefined ? '' : ` inside ${node}`}${excluded ? ` (${excludedAbout ? 'about ' : ''}${excluded} in hidden layers or internal pages)` : ''}`;
   }
   const lines = grouped(results, screens);
   if (more) lines.push(`more results: use ${limit < MAX_RESULTS ? `--limit ${Math.min(limit * 4, MAX_RESULTS)}` : 'a longer query'}`);
