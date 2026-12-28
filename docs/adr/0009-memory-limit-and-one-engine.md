@@ -21,7 +21,7 @@ The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Withou
 
 ## What it does not cover
 
-- On macOS, a peak of less than 100 ms can pass the limit. On a Linux without `/proc/meminfo`, only the turn protects. On both, underpeel starts the engine with no shell. An underpeel killed in the moment before the turn names the engine leaves an engine outside the turn.
+- On macOS, a peak of less than 100 ms can pass the limit. Where the system denies `ps`, as a sandbox can, there is no limit, and underpeel says so when `UNDERPEEL_MEMORY` is set. On a Linux without `/proc/meminfo`, only the turn protects. On both, underpeel starts the engine with no shell. An underpeel killed in the moment before the turn names the engine leaves an engine outside the turn.
 - `systemd-oomd` watches the memory pressure of a whole group, such as a terminal. It can still end the group, when the other programs of the group use most of the memory.
 - An underpeel that is killed with `SIGKILL` leaves its engine alive, with no time limit. The engine keeps the turn until it ends. Past the time limit, the next underpeel stops it, when `/proc` or `ps` proves that the process is still that engine. Before that, the error gives its process id.
 - A process of another PID namespace, such as a container that shares the cache folder, cannot be checked. Its turn holds until it gives it back, or until the time limit of the engine and 30 s. In that time, a turn of a live owner is never taken.

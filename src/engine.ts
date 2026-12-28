@@ -76,6 +76,16 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   });
 }
 
+let told = false;
+
+/** A limit that the person asked for never goes away in silence. */
+function noLimit(why: string): void {
+  const said = `underpeel cannot read the memory of the engine (/bin/ps: ${why}), so no limit applies`;
+  if (process.env['UNDERPEEL_MEMORY'] && !told) console.error(`warning: ${said}`);
+  else debug(said);
+  told = true;
+}
+
 type Failure = { code?: unknown; signal?: unknown };
 
 interface Ran extends Failure { late?: number | undefined; stderr: string }
@@ -109,7 +119,7 @@ function execute(
         unwatch = watchMemory(child.pid, most, () => {
           over = true;
           child.kill('SIGKILL');
-        });
+        }, noLimit);
       }
     }
     if (input !== undefined) {
@@ -302,7 +312,8 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
     const most = limit ?? watched;
     debug(`${command}: canvas.fig ${canvasSize(file) ?? 'not read'} bytes, memory limit ${most === undefined ? 'none' : `${most} MB`}, `
       + `time limit ${seconds} s`);
-    const asked = !!process.env['UNDERPEEL_MEMORY'];
+    // Free memory does not change the limit of macOS: only UNDERPEEL_MEMORY does.
+    const asked = !!process.env['UNDERPEEL_MEMORY'] || watched !== undefined;
     const read = (all: string[], phase: 'cut' | 'whole'): Promise<string> => {
       const [program, programArgs] = limit === undefined
         ? [engine, all]
