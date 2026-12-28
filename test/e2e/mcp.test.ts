@@ -43,8 +43,9 @@ test('a usage error and a missing file are errors of the tool, and the server st
   assert.equal((await measureFooter()).isError, false);
 });
 
-test('only the protocol goes to stdout, and the server ends with its input', { timeout: 30_000 }, async () => {
+test('only the protocol goes to stdout, and the server ends with its input', { timeout: 30_000 }, async t => {
   const server = spawn(process.execPath, ['src/cli.ts', 'mcp'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => server.kill('SIGKILL'));
   const output = text(server.stdout);
   server.stdin.write(`${JSON.stringify({
     jsonrpc: '2.0', id: 1, method: 'initialize',

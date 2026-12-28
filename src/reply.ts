@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, usageOf, type Command } from './command.ts';
 import { assertLocal } from './engine.ts';
-import { explain } from './failure.ts';
+import { explain, PRIVACY } from './failure.ts';
 import { bytes, clip, fit } from './limit.ts';
 
 interface Common { rest: string[]; help?: boolean; from?: number; out?: string }
@@ -42,6 +42,7 @@ const WHY: Record<string, string> = {
   ENOSPC: 'the disk is full.\nFree space on that disk, or use another path.',
   ENOENT: 'the folder does not exist.\nCreate the folder, or use another path.',
   EACCES: 'no permission.\nUse another folder.',
+  EPERM: `no permission.\nUse another folder.${process.platform === 'darwin' ? PRIVACY : ''}`,
   EROFS: 'the disk is read-only.\nUse another folder.',
 };
 

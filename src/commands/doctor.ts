@@ -10,6 +10,7 @@ import { engineState } from '../engine.ts';
 import { listAgents, loads } from '../kiro.ts';
 import { memoryLimit, readMemory, watchedLimit } from '../memory.ts';
 import { mcpConfigs, read } from '../mcp-config.ts';
+import { startedAt } from '../ps.ts';
 import { oneLine } from '../text.ts';
 import { AGENTS, exists, INSIDE, isIntact, NAMES, packagedSkill, type Agent } from './init.ts';
 
@@ -144,7 +145,9 @@ export async function doctor(system: System, names = false): Promise<{ text: str
   try {
     const limit = memoryLimit(platform) ?? watchedLimit(platform);
     const memory = platform === 'linux' ? readMemory() : undefined;
-    lines.push(limit === undefined ? 'ok memory: underpeel sets no limit for the engine on this system'
+    if (process.platform === 'darwin' && startedAt(process.pid) === undefined) {
+      lines.push('ok memory: /bin/ps gives no answer here, so underpeel sets no limit for the engine');
+    } else lines.push(limit === undefined ? 'ok memory: underpeel sets no limit for the engine on this system'
       : `ok memory: ${memory ? `${memory.free} MB free, ` : ''}the engine can use ${limit} MB`);
   } catch (e) {
     lines.push(stop(`memory: ${(e as Error).message}`));
