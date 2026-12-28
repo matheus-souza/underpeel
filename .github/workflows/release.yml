@@ -35,7 +35,7 @@ jobs:
         include:
           - { runner: ubuntu-latest, target: linux-x64 }
           - { runner: ubuntu-24.04-arm, target: linux-arm64 }
-          - { runner: macos-latest, target: darwin-arm64 }
+          - { runner: macos-15, target: darwin-arm64 }
           - { runner: macos-15-intel, target: darwin-x64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -135,3 +135,28 @@ jobs:
           test "$(wc -l <packages/checksums.txt)" -eq 4
           gh release create "$GITHUB_REF_NAME" packages/underpeel-*.tar.gz packages/checksums.txt install.sh \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  # npm trusts this workflow (trusted publishing), so there is no token. It takes that setting only for a package that
+  # exists: a person publishes the first version by hand.
+  npm:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, registry-url: 'https://registry.npmjs.org' }
+      - run: npm ci --ignore-scripts
+      - name: Publish on npm
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          published=$(npm view underpeel versions --json) || case $published in *'"code": "E404"'*) ;; *) exit 1 ;; esac
+          case $published in
+            *'"code": "E404"'*) echo "::notice::underpeel is not on npm yet: publish $version by hand" ;;
+            *"\"$version\""*) echo "::notice::$version is on npm already" ;;
+            *) npm publish ;;
+          esac
