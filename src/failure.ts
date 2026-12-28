@@ -1,8 +1,10 @@
 /**
  * What to say when something failed: first the cause, then the action that solves that cause, in three lines at most.
- * It reads no file and runs no process: the caller gives the facts.
+ * It reads no file and runs no process: the caller gives the facts. It only asks the system for the real path of the
+ * temporary folder.
  */
-import { tmpdir } from 'node:os';
+import { realpathSync } from 'node:fs';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { oneLine } from './text.ts';
 
@@ -42,6 +44,8 @@ export interface Happened {
   narrow: boolean;
   /** The person set the memory limit, so the other programs do not change it. */
   asked?: boolean;
+  /** The path of the engine, for one that cannot start. A shell says it, and Node does not. */
+  program?: string;
   /** The engine is the one of UNDERPEEL_ENGINE. */
   given?: boolean;
 }
@@ -61,25 +65,40 @@ const where = (phase: Phase): string => phase === 'cut' ? 'a cut of the file' : 
 /** The temporary folders that underpeel makes: a message does not give their paths. */
 const OWN_FOLDERS = ['underpeel-cut-', 'underpeel-review-'];
 
+/** On macOS the temporary folder is behind a link, and the engine gets the real path of the cut. */
+function inOwnFolder(path: string): boolean {
+  const roots = [tmpdir()];
+  try {
+    roots.push(realpathSync(tmpdir()));
+  } catch {
+    // Without the folder, there is nothing of ours in it.
+  }
+  return roots.some(root => OWN_FOLDERS.some(name => path.startsWith(join(root, name))));
+}
+
+/** macOS denies Desktop, Documents and Downloads to an application, whatever the permissions of the file say. */
+export const PRIVACY = '\nmacOS can also deny the folder to your terminal or editor: see System Settings > Privacy & Security > Files and Folders.';
+
 /** Errors of the system, by their code or by the words of the engine. Undefined for another one. */
-export function systemError(code: string, path?: string): EngineError | undefined {
+export function systemError(code: string, path?: string, platform: string = process.platform): EngineError | undefined {
   const at = path === undefined ? undefined
-    : OWN_FOLDERS.some(name => path.startsWith(join(tmpdir(), name))) ? 'the temporary folder' : oneLine(path);
+    : inOwnFolder(path) ? 'the temporary folder' : oneLine(path);
   if (code === 'ENOSPC' || code === 'EDQUOT') {
     return new EngineError('disk', `the disk is full${at === undefined ? '' : `: cannot write ${at}`}.\n`
       + 'Free space on that disk, or write to another one (--out, TMPDIR).');
   }
   if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
     return new EngineError('file', `${code === 'EROFS' ? 'the disk is read-only' : 'no permission'}${at === undefined ? '' : `: ${at}`}.\n`
-      + 'Change the permission, or use another file or folder.');
+      + `Change the permission, or use another file or folder.${code === 'EPERM' && platform === 'darwin' ? PRIVACY : ''}`);
   }
   if (code === 'ENOENT') return new EngineError('file', `cannot find ${at ?? 'a file'}.\nCheck the path.`);
   if (code === 'EISDIR') return new EngineError('file', `${at ?? 'the path'} is a folder.\nGive the path of a file.`);
   return undefined;
 }
 
-/** The words of the system in the messages of the engine, and their codes. */
-const OS_ERRORS: Record<string, string> = { 2: 'ENOENT', 13: 'EACCES', 21: 'EISDIR', 28: 'ENOSPC', 30: 'EROFS', 122: 'EDQUOT' };
+/** The numbers of the system in the messages of the engine, and their codes. Some differ between Linux and macOS. */
+const OS_ERRORS = new Map((['ENOENT', 'EPERM', 'EACCES', 'EISDIR', 'ENOSPC', 'EROFS', 'EDQUOT'] as const)
+  .map(code => [constants.errno[code], code]));
 
 function tooMany(said: string, { command, narrow }: Happened): EngineError | undefined {
   const [, what, limit] = /parse budget exceeded: (.+?) \(limit (\d+)\)/.exec(said) ?? [];
@@ -127,7 +146,7 @@ function known(happened: Happened): EngineError | undefined {
   if (said === 'invalid PNG screenshot') return new EngineError('file', 'the capture is a damaged PNG.\nCapture the screen again.');
   if (/output is read-only$/.test(said)) return new EngineError('file', 'the output file is read-only.\nAllow writes to it, or give another path.');
   const system = /^(?:(.*): )?[^:]*\(os error (\d+)\)$/.exec(said);
-  if (system) return systemError(OS_ERRORS[system[2]!] ?? '', system[1]);
+  if (system) return systemError(OS_ERRORS.get(Number(system[2])) ?? '', system[1]);
   return tooMany(said, happened);
 }
 
@@ -149,7 +168,7 @@ function noMemory({ limit, asked, signal, command, narrow }: Happened): EngineEr
 
 /** The error of a program that underpeel ran. */
 export function describe(happened: Happened): EngineError {
-  const { phase, said, late, signal, code, given } = happened;
+  const { phase, said, late, signal, code, given, program } = happened;
   if (late !== undefined) {
     const longer = 'UNDERPEEL_ENGINE_TIMEOUT to a larger number of seconds';
     if (phase === 'download') {
@@ -169,7 +188,8 @@ export function describe(happened: Happened): EngineError {
   }
   if (signal === 'SIGKILL' || NO_MEMORY.test(said)) return noMemory(happened);
   if (said.startsWith('the engine cannot start') || code === 'ENOENT' || code === 'EACCES') {
-    const cause = said.startsWith('the engine cannot start') ? said : `the engine cannot start: ${String(code)}`;
+    const cause = said.startsWith('the engine cannot start') ? said
+      : `the engine cannot start: ${program === undefined ? '' : `${oneLine(program)}: `}${String(code)}`;
     return new EngineError('other', `${cause}\n${given ? 'Check UNDERPEEL_ENGINE, or unset it.' : 'Run underpeel doctor.'}`);
   }
   const translated = known(happened);

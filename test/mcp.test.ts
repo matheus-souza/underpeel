@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { mcpCommand } from '../src/commands/mcp.ts';
 import { createServer } from '../src/mcp.ts';
+import { writeScript } from './script.ts';
 
 /**
  * The list stays in the context of the agent all the time. Raise this only with a good reason. It went from 2500 to
@@ -283,8 +284,7 @@ test('mcp takes no argument', async () => {
 
 test('an engine that does not answer does not block the queue', { timeout: 30_000 }, async () => {
   const stuck = join(dir, 'stuck');
-  writeFileSync(stuck, `#!/bin/sh\n[ "$3" = 1:1 ] && exec sleep 60\necho answered >&2\nexit 1\n`);
-  chmodSync(stuck, 0o755);
+  writeScript(stuck, '[ "$3" = 1:1 ] && exec sleep 60\necho answered >&2\nexit 1');
   process.env['UNDERPEEL_ENGINE'] = stuck;
   process.env['UNDERPEEL_ENGINE_TIMEOUT'] = '0.5';
   const [first, second] = await Promise.all(['1:1', '1:2'].map(node => call('measure', { file: 'a.fig', node })));

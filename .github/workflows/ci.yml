@@ -17,7 +17,12 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: check${{ matrix.os == 'macos-latest' && ' (macOS)' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
