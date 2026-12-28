@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -69,6 +69,8 @@ test('the errors of the system in the words of the engine are said in ours', () 
   says(run({ said: 'Is a directory (os error 21)' }), 'file', /is a folder/);
   says(run({ said: 'Read-only file system (os error 30)' }), 'file', /read-only/);
   says(run({ said: 'Something (os error 5)' }), 'other', /^figlens: Something/);
+  says(run({ said: 'a.fig: Operation not permitted (os error 1)' }), 'file', /no permission: a\.fig/);
+  says(run({ said: `Disk quota exceeded (os error ${constants.errno.EDQUOT})` }), 'disk', /disk is full/);
   says(run({ said: 'screenshot must be a PNG' }), 'file', /capture is not a PNG/);
   says(run({ said: 'invalid PNG screenshot' }), 'file', /damaged PNG/, /Capture the screen again/);
   says(run({ said: 'output is read-only' }), 'file', /output file is read-only/, /another path/);
@@ -200,6 +202,14 @@ test('the temporary folder is ours by its real path too, as on macOS, where it i
   }
   process.env['TMPDIR'] = join(dir, 'no-such-folder');
   assert.match(systemError('ENOSPC', join(dir, 'a.fig'))!.message, /cannot write .*a\.fig\./);
+});
+
+test('on macOS, a denied operation also says where the system gives access to a folder', () => {
+  const settings = /System Settings > Privacy & Security > Files and Folders/;
+  const denied = systemError('EPERM', 'a.fig', 'darwin')!;
+  says(denied, 'file', /^no permission: a\.fig\./, settings);
+  assert.doesNotMatch(systemError('EPERM', 'a.fig', 'linux')!.message, settings);
+  assert.doesNotMatch(systemError('EACCES', 'a.fig', 'darwin')!.message, settings);
 });
 
 test('an error that nobody expected suggests UNDERPEEL_DEBUG, and others stay', () => {

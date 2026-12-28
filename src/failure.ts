@@ -4,7 +4,7 @@
  * temporary folder.
  */
 import { realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { oneLine } from './text.ts';
 
@@ -76,8 +76,11 @@ function inOwnFolder(path: string): boolean {
   return roots.some(root => OWN_FOLDERS.some(name => path.startsWith(join(root, name))));
 }
 
+/** macOS denies Desktop, Documents and Downloads to an application, whatever the permissions of the file say. */
+const PRIVACY = '\nmacOS can also deny the folder to your terminal or editor: see System Settings > Privacy & Security > Files and Folders.';
+
 /** Errors of the system, by their code or by the words of the engine. Undefined for another one. */
-export function systemError(code: string, path?: string): EngineError | undefined {
+export function systemError(code: string, path?: string, platform: string = process.platform): EngineError | undefined {
   const at = path === undefined ? undefined
     : inOwnFolder(path) ? 'the temporary folder' : oneLine(path);
   if (code === 'ENOSPC' || code === 'EDQUOT') {
@@ -86,15 +89,16 @@ export function systemError(code: string, path?: string): EngineError | undefine
   }
   if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
     return new EngineError('file', `${code === 'EROFS' ? 'the disk is read-only' : 'no permission'}${at === undefined ? '' : `: ${at}`}.\n`
-      + 'Change the permission, or use another file or folder.');
+      + `Change the permission, or use another file or folder.${code === 'EPERM' && platform === 'darwin' ? PRIVACY : ''}`);
   }
   if (code === 'ENOENT') return new EngineError('file', `cannot find ${at ?? 'a file'}.\nCheck the path.`);
   if (code === 'EISDIR') return new EngineError('file', `${at ?? 'the path'} is a folder.\nGive the path of a file.`);
   return undefined;
 }
 
-/** The words of the system in the messages of the engine, and their codes. */
-const OS_ERRORS: Record<string, string> = { 2: 'ENOENT', 13: 'EACCES', 21: 'EISDIR', 28: 'ENOSPC', 30: 'EROFS', 122: 'EDQUOT' };
+/** The numbers of the system in the messages of the engine, and their codes. Some differ between Linux and macOS. */
+const OS_ERRORS = new Map((['ENOENT', 'EPERM', 'EACCES', 'EISDIR', 'ENOSPC', 'EROFS', 'EDQUOT'] as const)
+  .map(code => [constants.errno[code], code]));
 
 function tooMany(said: string, { command, narrow }: Happened): EngineError | undefined {
   const [, what, limit] = /parse budget exceeded: (.+?) \(limit (\d+)\)/.exec(said) ?? [];
@@ -142,7 +146,7 @@ function known(happened: Happened): EngineError | undefined {
   if (said === 'invalid PNG screenshot') return new EngineError('file', 'the capture is a damaged PNG.\nCapture the screen again.');
   if (/output is read-only$/.test(said)) return new EngineError('file', 'the output file is read-only.\nAllow writes to it, or give another path.');
   const system = /^(?:(.*): )?[^:]*\(os error (\d+)\)$/.exec(said);
-  if (system) return systemError(OS_ERRORS[system[2]!] ?? '', system[1]);
+  if (system) return systemError(OS_ERRORS.get(Number(system[2])) ?? '', system[1]);
   return tooMany(said, happened);
 }
 
