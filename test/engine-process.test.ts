@@ -297,7 +297,7 @@ test('the turn is free after a time limit, a signal and a failure', { timeout: 6
 
 test('an engine that cannot start is an error that names it', async () => {
   process.env['UNDERPEEL_ENGINE'] = '/no/engine';
-  await assert.rejects(readNode('a.fig', '1:2'), /^Error: (the engine cannot start: \/no\/engine|spawn \/no\/engine ENOENT)/);
+  await assert.rejects(readNode('a.fig', '1:2'), /^Error: the engine cannot start: \/no\/engine/);
 });
 
 test('the engine starts only after the turn names it', linux, async () => {

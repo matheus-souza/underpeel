@@ -77,7 +77,7 @@ function inOwnFolder(path: string): boolean {
 }
 
 /** macOS denies Desktop, Documents and Downloads to an application, whatever the permissions of the file say. */
-const PRIVACY = '\nmacOS can also deny the folder to your terminal or editor: see System Settings > Privacy & Security > Files and Folders.';
+export const PRIVACY = '\nmacOS can also deny the folder to your terminal or editor: see System Settings > Privacy & Security > Files and Folders.';
 
 /** Errors of the system, by their code or by the words of the engine. Undefined for another one. */
 export function systemError(code: string, path?: string, platform: string = process.platform): EngineError | undefined {
