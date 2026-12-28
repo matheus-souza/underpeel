@@ -197,7 +197,17 @@ test('an argument reaches the engine as it is, and is never text of the shell', 
   assert.deepEqual(readFileSync(log, 'utf8').split('\0'), ['export', file, '$1', 'out "$@".png', '']);
 });
 
-test('an engine that ends for lack of memory says how much it could use and what to do', linux, async () => {
+test('on macOS, an engine above the limit is stopped, and one below it answers', { skip: process.platform !== 'darwin' }, async () => {
+  const taking = (mb: number, then: string): string => `exec '${process.execPath}' -e 'globalThis.a=Buffer.alloc(${mb}*1024*1024,1);${then}'`;
+  process.env['UNDERPEEL_MEMORY'] = '700';
+  process.env['UNDERPEEL_ENGINE'] = writeScript(join(dir, 'large'), taking(900, 'setInterval(()=>{},1000)'));
+  await assert.rejects(readNode('a.fig', '1:2'), { message: `the engine ran out of memory (it could use 700 MB).\n${ADVICE}` });
+  process.env['UNDERPEEL_ENGINE'] = writeScript(join(dir, 'small'),
+    taking(100, 'setTimeout(()=>console.log(JSON.stringify({document:{id:"1:2",name:"A",type:"FRAME"}})),500)'));
+  assert.equal((await readNode('a.fig', '1:2')).id, '1:2');
+});
+
+test('an engine that ends for lack of memory says how much it could use and what to do', async () => {
   process.env['UNDERPEEL_MEMORY'] = '700';
   const failing = (body: string) => {
     process.env['UNDERPEEL_ENGINE'] = writeScript(join(dir, 'failing'), body);
@@ -308,7 +318,7 @@ test('the engine starts only after the turn names it', linux, async () => {
   assert.equal((JSON.parse(said.slice(0, end)) as { pid: number }[])[1]!.pid, Number(said.slice(end)));
 });
 
-test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped after its time limit', { timeout: 60_000, ...linux }, async () => {
+test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped after its time limit', { timeout: 60_000 }, async () => {
   const log = join(dir, 'orphan.log');
   const engine = writeScript(join(dir, 'orphan'), stuck(log));
   const cli = spawn(process.execPath, ['src/cli.ts', 'tree', 'a.fig'],

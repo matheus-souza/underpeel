@@ -15,8 +15,9 @@ import {
   type Happened,
 } from './failure.ts';
 import { acquire, orphanIn, releaseAll, type Turn } from './lock.ts';
-import { memoryLimit, readMemory } from './memory.ts';
+import { memoryLimit, readMemory, watchedLimit } from './memory.ts';
 import type { DesignNode } from './node.ts';
+import { watchMemory } from './ps.ts';
 
 const MAX_OUTPUT = MAX_ANSWER_MB * 1024 * 1024;
 
@@ -75,29 +76,52 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   });
 }
 
+let told = false;
+
+/** A limit that the person asked for never goes away in silence. */
+function noLimit(why: string): void {
+  const said = `underpeel cannot read the memory of the engine (/bin/ps: ${why}), so no limit applies`;
+  if (process.env['UNDERPEEL_MEMORY'] && !told) console.error(`warning: ${said}`);
+  else debug(said);
+  told = true;
+}
+
 type Failure = { code?: unknown; signal?: unknown };
 
 interface Ran extends Failure { late?: number | undefined; stderr: string }
 
-/** Runs one program within the time limit. `explain` turns what happened to it into the error. */
+/** Runs one program within the time limit, and below `most` MB. `explain` turns what happened to it into the error. */
 function execute(
-  file: string, args: string[], explain: (ran: Ran) => Error, started?: (pid: number) => void, input?: string,
+  file: string, args: string[], explain: (ran: Ran) => Error, started?: (pid: number) => void, input?: string, most?: number,
 ): Promise<string> {
   const seconds = timeLimit();
   const since = Date.now();
   return new Promise((resolve, reject) => {
     const options = { maxBuffer: MAX_OUTPUT, timeout: Math.ceil(seconds * 1000), killSignal: 'SIGKILL' } as const;
+    let over = false;
+    let unwatch = (): void => {};
     const child = execFile(file, args, options, (error, stdout, stderr) => {
       running.delete(child);
+      unwatch();
       const ended = error ? error.signal ? `signal ${error.signal}` : `code ${String(error.code)}` : 'code 0';
       debug(`process ended with ${ended} after ${Date.now() - since} ms`);
       if (!error) resolve(stdout);
       else if (cancelled.has(child)) reject(new Cancelled('the call was cancelled'));
+      // The same words as an allocation that fails under a limit of the system.
+      else if (over) reject(explain({ stderr: 'out of memory' }));
       // `killed` is also true for too much output, which has a code.
       else reject(explain({ code: error.code, signal: error.signal, late: error.killed && error.code === null ? seconds : undefined, stderr }));
     });
     running.add(child);
-    if (child.pid !== undefined) started?.(child.pid);
+    if (child.pid !== undefined) {
+      started?.(child.pid);
+      if (most !== undefined) {
+        unwatch = watchMemory(child.pid, most, () => {
+          over = true;
+          child.kill('SIGKILL');
+        }, noLimit);
+      }
+    }
     if (input !== undefined) {
       // A child that ended before it read says why by its exit.
       child.stdin?.on('error', () => {});
@@ -283,19 +307,23 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
     if (stops !== before) cancel();
     // The limit comes from the memory that is free now, after the engine before this one.
     const limit = memoryLimit();
-    debug(`${command}: canvas.fig ${canvasSize(file) ?? 'not read'} bytes, memory limit ${limit === undefined ? 'none' : `${limit} MB`}, `
+    const watched = watchedLimit();
+    /** The limit, whoever applies it. */
+    const most = limit ?? watched;
+    debug(`${command}: canvas.fig ${canvasSize(file) ?? 'not read'} bytes, memory limit ${most === undefined ? 'none' : `${most} MB`}, `
       + `time limit ${seconds} s`);
-    const asked = !!process.env['UNDERPEEL_MEMORY'];
+    // Free memory does not change the limit of macOS: only UNDERPEEL_MEMORY does.
+    const asked = !!process.env['UNDERPEEL_MEMORY'] || watched !== undefined;
     const read = (all: string[], phase: 'cut' | 'whole'): Promise<string> => {
       const [program, programArgs] = limit === undefined
         ? [engine, all]
         : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...all]];
       debug(`engine on ${phase === 'cut' ? 'a cut of the file' : 'the whole file'}`);
       return execute(program, programArgs, ran => describe(happened({ ...ran, stderr: words(ownWords(ran.stderr.trim())) }, {
-        phase, limit, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'],
-      })), release.engine, limit === undefined ? undefined : 'go\n');
+        phase, limit: most, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'],
+      })), release.engine, limit === undefined ? undefined : 'go\n', watched);
     };
-    const made = cutting && ids ? await cutOf(file, ids, limit, release) : undefined;
+    const made = cutting && ids ? await cutOf(file, ids, most, release) : undefined;
     if (stops !== before) cancel();
     // Why the cut gave no answer, when the whole file does not either.
     let ofTheCut: CutFailure | undefined;
@@ -321,7 +349,7 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
       return await read(args, 'whole');
     } catch (error) {
       if (!(error instanceof EngineError)) throw error;
-      if (ofTheCut) throw both(error, ofTheCut, { limit, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 });
+      if (ofTheCut) throw both(error, ofTheCut, { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 });
       throw !cutting && ids && (canvasSize(file) ?? 0) >= WORTH_CUTTING ? withoutCut(error) : error;
     }
   } finally {

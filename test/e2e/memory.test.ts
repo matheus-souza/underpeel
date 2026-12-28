@@ -9,7 +9,7 @@ const run = promisify(execFile);
 
 assert.ok(existsSync(SAMPLE), 'run `npm run samples` first');
 
-/** macOS applies no memory limit. */
+/** The peak of these is too short for macOS, where underpeel looks at the memory from time to time. */
 const linux = { skip: process.platform !== 'linux' };
 const measure = (env: Record<string, string>) =>
   run(process.execPath, ['src/cli.ts', 'measure', SAMPLE, '175:4454'], { env: { ...process.env, ...env } });
@@ -28,7 +28,7 @@ test('with the same limit, the cut lets the engine measure the node', linux, asy
   assert.match((await measure({ UNDERPEEL_MEMORY: '250' })).stdout, /28 = 16 padding in Title \+ 12 gap/);
 });
 
-test('a search of the whole file that runs out of memory says to search one screen', linux, async () => {
+test('a search of the whole file that runs out of memory says to search one screen', async () => {
   const search = run(process.execPath, ['src/cli.ts', 'find', SAMPLE, 'Title'], { env: { ...process.env, UNDERPEEL_MEMORY: '250' } });
   await assert.rejects(search, /ran out of memory[^]*A search inside one screen needs much less memory/);
 });

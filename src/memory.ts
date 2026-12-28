@@ -116,7 +116,7 @@ function given(): number | undefined {
 let warned = false;
 
 /**
- * The address space that the engine gets, or undefined where underpeel sets no limit: macOS does not apply one, and a
+ * The address space that the engine gets, or undefined where the system sets no limit: macOS does not apply one, and a
  * Linux without /proc/meminfo gives no number to start from.
  */
 export function memoryLimit(platform: string = process.platform, memory: Memory | undefined = readMemory()): number | undefined {
@@ -130,4 +130,13 @@ export function memoryLimit(platform: string = process.platform, memory: Memory 
   if (platform !== 'linux') return undefined;
   const own = asked ?? (memory && limitFor(memory, availableParallelism()));
   return own === undefined ? undefined : Math.min(own, inheritedLimit(read('/proc/self/limits')));
+}
+
+/**
+ * The memory in use above which underpeel stops the engine, or undefined where the system applies `memoryLimit`. macOS
+ * says no amount of free memory that holds: it compresses and swaps. So without UNDERPEEL_MEMORY it is half of all.
+ */
+export function watchedLimit(platform: string = process.platform, total = Math.floor(totalmem() / MB)): number | undefined {
+  if (platform !== 'darwin') return undefined;
+  return given() ?? Math.max(Math.min(floor(availableParallelism()), total), Math.floor(total / 2));
 }

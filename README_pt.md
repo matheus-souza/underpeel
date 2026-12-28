@@ -586,7 +586,7 @@ Por isso o underpeel protege o resto do computador:
 - Um arquivo que precisa de mais dá um erro, e só o motor para. Feche outros programas, salve uma cópia só com a página que você precisa (`File > Save local copy` no Figma) ou aumente o teto.
 - `UNDERPEEL_MEMORY` define o teto, em MB. O teto conta o espaço de endereços, que é uns 130 MB maior que a memória em uso, e mais com mais núcleos. O menor valor é 128, e um valor abaixo de 650 não roda todos os comandos num arquivo de 8 MB.
 - `underpeel doctor` mostra a memória livre e o teto.
-- O macOS não aplica esse teto. Lá vale só a primeira regra.
+- O macOS não aplica esse teto. Lá, o underpeel olha a memória do motor dez vezes por segundo e o encerra acima de `UNDERPEEL_MEMORY`, ou acima da metade da memória do computador. Um pico mais curto pode passar.
 
 ## Como ler a saída
 
