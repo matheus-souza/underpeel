@@ -62,3 +62,10 @@ test('the image shows path, size and every engine warning', () => {
   assert.equal(formatRendered(image), '/tmp/a.png 1200x468\nwarning: shadow is approximated\nwarning: no font');
   assert.equal(formatRendered({ ...image, warnings: [] }), '/tmp/a.png 1200x468');
 });
+
+test('a search by groups of pages says every reason why it is not complete, and an upper number of hidden matches', () => {
+  assert.match(formatFound('a', { ...stopped, results: [footer], skipped: ['0:3'] }, 10),
+    /^warning: 1 page is too large for the engine and not searched: 0:3; the search stopped after 15 s/);
+  assert.equal(formatFound('Hint', { results: [], more: false, excluded: 4, excludedAtMost: true, complete: true }, 10),
+    'no results for "Hint" (up to 4 in hidden layers or internal pages)');
+});

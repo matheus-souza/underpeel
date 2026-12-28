@@ -468,6 +468,8 @@ export interface Found {
   more: boolean;
   /** Matches left out because the layer is hidden or is on an internal page. */
   excluded: number;
+  /** Two groups of pages can use one hidden layer, which then counts twice in `excluded`. */
+  excludedAtMost?: true;
   /** False when the engine stopped before it read everything. */
   complete: boolean;
   /** Pages that do not fit in the engine even alone, so nothing in them was searched. */
@@ -519,49 +521,59 @@ async function search(file: string, query: string, limit: number, types?: string
 }
 
 /**
- * Searches a group of pages in one cut, and halves the group when it does not fit. The matches of all groups are the
- * ones of the whole file. Their order is the one of the engine by kind of match, and then the one of the pages: the
- * engine also compares how rare a word is in the file, which no group knows.
+ * Calls `read` with groups of pages, the halves first. A group that does not fit, or that `read` refuses with false, is
+ * halved. `alone` gets the page that does not fit by itself.
+ */
+async function byGroups(pages: string[], read: (asked: string[]) => Promise<boolean>, alone: (page: string, error: unknown) => void): Promise<void> {
+  // The whole file did not fit, so the first groups are its halves.
+  const groups = halves(pages);
+  for (let asked = groups.shift(); asked; asked = groups.shift()) {
+    // Each cut has every image of the file: they do not add up on the disk.
+    removeCuts();
+    try {
+      if (!await read(asked)) groups.unshift(...halves(asked));
+    } catch (error) {
+      if (!tooLarge(error)) throw error;
+      if (asked.length > 1) groups.unshift(...halves(asked));
+      else alone(asked[0]!, error);
+    }
+  }
+  removeCuts();
+}
+
+const halves = (pages: string[]): string[][] => {
+  const middle = Math.ceil(pages.length / 2);
+  return [pages.slice(0, middle), pages.slice(middle)].filter(half => half.length);
+};
+
+/**
+ * Searches each group of pages in one cut. The matches of all groups are the ones of the whole file. Their order is the
+ * one of the engine by kind of match, and then the one of the pages: the engine also compares how rare a word is in the
+ * file, which no group knows.
  */
 async function searchPages(file: string, query: string, limit: number, types: string | undefined, whole: EngineError): Promise<Found> {
   const pages = await listPages(file).catch((error: unknown) => {
     throw tooLarge(error) ? whole : error;
   });
-  const groups: { found: Found; at: number }[] = [];
+  const groups: Found[] = [];
   const skipped: string[] = [];
-  const add = async (from: number, to: number): Promise<void> => {
-    const halve = async (): Promise<void> => {
-      const middle = Math.ceil((from + to) / 2);
-      await add(from, middle);
-      await add(middle, to);
-    };
-    const asked = pages.slice(from, to).map(page => page.id);
-    try {
-      const found = await searchIn(file, query, limit, types, asked.length === 1 ? asked[0] : undefined, asked);
-      // What the asked pages use comes from other pages, and it can take the place of their matches.
-      if (asked.length > 1 && found.more && found.results.length < limit) return await halve();
-      groups.push({ found, at: from });
-    } catch (error) {
-      if (!tooLarge(error)) throw error;
-      if (asked.length > 1) return await halve();
-      skipped.push(asked[0]!);
-    } finally {
-      // Each cut has every image of the file: they do not add up on the disk.
-      removeCuts();
-    }
-  };
-  // The whole file did not fit, so the first groups are its halves.
-  const middle = Math.ceil(pages.length / 2);
-  if (middle) await add(0, middle);
-  if (middle < pages.length) await add(middle, pages.length);
+  await byGroups(pages.map(page => page.id), async asked => {
+    const found = await searchIn(file, query, limit, types, asked.length === 1 ? asked[0] : undefined, asked);
+    // What the asked pages use comes from other pages, and it can take the place of their matches.
+    if (asked.length > 1 && found.more && found.results.length < limit) return false;
+    groups.push(found);
+    return true;
+  }, page => skipped.push(page));
   if (!groups.length) throw whole;
-  const results = groups.flatMap(({ found }) => found.results).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
-  const deadline = groups.find(({ found }) => found.deadline !== undefined)?.found.deadline;
+  const results = groups.flatMap(found => found.results).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const deadline = groups.find(found => found.deadline !== undefined)?.deadline;
+  const excluded = groups.reduce((sum, found) => sum + found.excluded, 0);
   return {
     results: results.slice(0, limit),
-    more: results.length > limit || groups.some(({ found }) => found.more),
-    excluded: groups.reduce((sum, { found }) => sum + found.excluded, 0),
-    complete: groups.every(({ found }) => found.complete),
+    more: results.length > limit || groups.some(found => found.more),
+    excluded,
+    complete: groups.every(found => found.complete),
+    ...(excluded && { excludedAtMost: true as const }),
     ...(deadline !== undefined && { deadline }),
     ...(skipped.length && { skipped }),
   };
@@ -609,11 +621,14 @@ export async function findNodes(file: string, query: string, limit: number, type
   const definitions = await search(file, query, limit, 'COMPONENT,COMPONENT_SET', node);
   const instances = await search(file, query, limit, 'INSTANCE', node);
   const results = [...definitions.results, ...instances.results];
+  const skipped = [...new Set([...definitions.skipped ?? [], ...instances.skipped ?? []])];
   return {
     results: results.slice(0, limit),
     more: definitions.more || instances.more || results.length > limit,
     excluded: definitions.excluded + instances.excluded,
     complete: definitions.complete && instances.complete,
+    ...((definitions.excludedAtMost || instances.excludedAtMost) && { excludedAtMost: true as const }),
+    ...(skipped.length && { skipped }),
     ...((definitions.deadline ?? instances.deadline) !== undefined && { deadline: definitions.deadline ?? instances.deadline }),
   };
 }
@@ -625,14 +640,22 @@ interface OutlineNode { id: string; type: string; name: string; size?: [number, 
 
 /**
  * The first levels of the whole file, by id, with types and sizes, and without places and fills. It takes a fraction of
- * the time of a search. When the whole file does not fit in the engine, only `pages` are complete.
+ * the time of a search. When the whole file does not fit in the engine, it has only `pages`.
  */
 export async function readOutline(file: string, pages: string[] = []): Promise<Map<string, DesignNode>> {
   const args = ['tree', file, '--depth', String(OUTLINE_DEPTH), '--json'];
-  const reply = parsed<{ children?: OutlineNode[] }>(await run(args).catch((error: unknown) => {
+  const outline = async (asked?: string[]): Promise<OutlineNode[]> =>
+    parsed<{ children?: OutlineNode[] }>(await run(args, asked, undefined, asked !== undefined)).children ?? [];
+  const found = await outline().catch(async (error: unknown) => {
     if (!pages.length || !cutEnabled() || !tooLarge(error)) throw error;
-    return run(args, pages, undefined, true);
-  }));
+    const all: OutlineNode[] = [];
+    await byGroups(pages, async asked => {
+      // A cut also has parts of other pages.
+      all.push(...(await outline(asked)).filter(page => asked.includes(page.id)));
+      return true;
+    }, (_, alone) => { throw alone; });
+    return all;
+  });
   const byId = new Map<string, DesignNode>();
   const read = ({ size, children, ...node }: OutlineNode): DesignNode => {
     const one: DesignNode = {
@@ -643,7 +666,7 @@ export async function readOutline(file: string, pages: string[] = []): Promise<M
     byId.set(one.id, one);
     return one;
   };
-  reply.children?.forEach(read);
+  found.forEach(read);
   return byId;
 }
 

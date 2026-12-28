@@ -22,7 +22,9 @@ A run removes the cuts of processes that are gone. From another PID namespace wi
 - The order is the one of the engine by kind of match: the exact name, the name, the text and the rest. Inside a kind, it is the order of the pages. The engine also weighs how rare a word is in the file, which no group knows.
 - A cut has layers of other pages that the asked ones use. Their matches are left out. When they can hide a match, the group is halved, and a page alone is searched with its id.
 - A page that does not fit even alone is said in a warning. Without other results, it is an error, never "no results".
+- The number of matches in hidden layers can count one layer twice, so it says "up to".
 - One group at a time is on the disk.
+- The outline that gives the screen of each result goes by the same groups.
 
 One page at a time was simpler, but took 34 reads in a file of 33 pages.
 

@@ -10,11 +10,13 @@ import { isFigmaLink, target } from '../target.ts';
 const DEFAULT_LIMIT = 10;
 
 /** What to say about a search that stopped early. With no result, it is an error: it never reads as "no results". */
-function warningOf({ results, complete, deadline, skipped }: Found): string | undefined {
+function warningOf(found: Found): string | undefined {
+  const { results, complete, deadline, skipped } = found;
   if (skipped) {
     const what = `${skipped.length} ${skipped.length === 1 ? 'page is' : 'pages are'} too large for the engine and not searched: ${skipped.join(', ')}`;
     if (!results.length) throw new Error(`no results, but ${what}.\nSearch inside one screen: give its link, or its id with find --node.`);
-    return what;
+    const { skipped: _, ...rest } = found;
+    return [what, warningOf(rest)].filter(Boolean).join('; ');
   }
   if (complete) return undefined;
   if (!results.length) {
@@ -87,10 +89,10 @@ function grouped(results: FoundNode[], screens: Map<string, DesignNode>): string
 
 /** One line per result, after the warning of an incomplete search. The last line says how to see more. */
 export function formatFound(query: string, found: Found, limit: number, node?: string, screens = new Map<string, DesignNode>(), unsaid?: string): string {
-  const { results, more, excluded } = found;
+  const { results, more, excluded, excludedAtMost } = found;
   const warning = warningOf(found);
   if (results.length === 0) {
-    return `no results for "${oneLine(query)}"${node === undefined ? '' : ` inside ${node}`}${excluded ? ` (${excluded} in hidden layers or internal pages)` : ''}`;
+    return `no results for "${oneLine(query)}"${node === undefined ? '' : ` inside ${node}`}${excluded ? ` (${excludedAtMost ? 'up to ' : ''}${excluded} in hidden layers or internal pages)` : ''}`;
   }
   const lines = grouped(results, screens);
   if (more) lines.push(`more results: use ${limit < MAX_RESULTS ? `--limit ${Math.min(limit * 4, MAX_RESULTS)}` : 'a longer query'}`);

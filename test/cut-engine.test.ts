@@ -155,9 +155,40 @@ test('a page that does not fit even alone is said, and it is never "no results"'
   assert.deepEqual(Object.keys(reply.results[0]!).sort(), ['id', 'name', 'path', 'type']);
   fourPages(third, []);
   await assert.rejects(findCommand.run([file, 'a']) as Promise<string>, /^Error: no results, but 1 page is too large .*0:3\.\nSearch inside one screen/);
+  // Each kind of node is a search of its own, and none of them loses the warning.
+  await assert.rejects(findCommand.run([file, 'a', '--type', 'component']) as Promise<string>, /^Error: no results, but 1 page is too large/);
   // No page fits: the error of the whole file.
   fourPages(TOO_MANY, []);
   await assert.rejects(findNodes(file, 'a', 1), /too large for the engine to read whole/);
+});
+
+test('one cut at a time is on the disk while the groups are halved', async () => {
+  const counts = join(dir, 'counts');
+  fourPages(`ls '${temp}' | grep -c . >> '${counts}'\ncase "$*" in *--node*) ;; *) ${TOO_MANY} ;; esac`, [match(1, 'exact')]);
+  await findNodes(file, 'a', 10);
+  assert.deepEqual(readFileSync(counts, 'utf8').trim().split('\n'), Array(6).fill('1'));
+});
+
+test('the screens of the results also come by groups, each page from its own cut', async () => {
+  const page = (n: number): object => ({ id: `0:${n}`, type: 'CANVAS', name: `Page ${n}`,
+    children: [{ id: `8:${n}`, type: 'FRAME', name: 'Home', size: [360, 640], children: [{ id: `9:${n}`, type: 'TEXT', name: `P${n}` }] }] });
+  const inside = (n: number): object => ({ ...match(n, 'exact'), path: [{ id: '0:0', name: 'D' }, { id: `0:${n}`, name: `Page ${n}` },
+    { id: `8:${n}`, name: 'Home' }, { id: `9:${n}`, name: `P${n}` }] });
+  const pages = (...all: object[]): string => `'${JSON.stringify({ children: all })}'`;
+  const part = (n: number): object => ({ id: `0:${n}`, type: 'CANVAS', name: `Page ${n}`,
+    children: [{ id: `8:${n}`, type: 'FRAME', name: 'Home' }] });
+  const outlines = join(dir, 'outlines');
+  // The first outline is the one of page 1, and the second of page 4. Each has a part of the other page.
+  engine(`case "$1 $2 $4" in
+  *" ${file} "*) ${TOO_MANY} ;;
+  tree*6) echo x >> '${outlines}'
+    if [ "$(grep -c . '${outlines}')" = 1 ]; then echo ${pages(page(1), part(4))}; else echo ${pages(part(1), page(4))}; fi ;;
+  tree*) echo ${pages(part(1), part(4))} ;;
+  *) echo '${JSON.stringify({ results: [inside(1), inside(4)] })}' ;;
+esac`);
+  const reply = JSON.parse(await findCommand.run([file, 'P', '--json']) as string) as { warning?: string; results: { screen?: string }[] };
+  assert.equal(reply.warning, undefined);
+  assert.deepEqual(reply.results.map(r => r.screen), ['8:1', '8:4']);
 });
 
 test('a search that is not about room, and UNDERPEEL_CUT=off, do not go by pages', async () => {
