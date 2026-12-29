@@ -2,7 +2,7 @@
 
 `npm run release` opens a pull request with the new version and its notes in `CHANGELOG.md`. A person edits the notes there. When the pull request enters `main`, the release workflow sees a version without a tag. It builds and tests the four packages, checks that CI passed on the same commit, and waits. A person approves in the `release` environment of GitHub. Then the workflow creates the tag, the GitHub release and the npm version, and installs the public version on Linux and macOS.
 
-npm trusts the workflow (trusted publishing), so the repository keeps no npm token.
+npm trusts the workflow only from that environment (trusted publishing). So the repository keeps no npm token, and a workflow of another branch cannot publish.
 
 ## Alternatives
 
@@ -13,5 +13,8 @@ npm trusts the workflow (trusted publishing), so the repository keeps no npm tok
 ## Consequences
 
 - The workflow stops if the `release` environment has no required reviewer.
+- A release that stopped in the middle: run the failed jobs again, and approve again. What is public already is skipped.
+- A version that was refused, or that needs a fix: merge the fix and run `npm run release` again. It takes a new number, and its notes replace the ones that never became a release.
+- Do not merge a change of `.github/workflows` while a release waits. GitHub then refuses the tag, and the version needs a new number.
 - npm accepts a trusted publisher only for a package that exists. A person publishes the first version by hand.
 - `retry.yml` runs a job again only when GitHub had no computer for it. A job that ran and failed stays failed.

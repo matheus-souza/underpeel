@@ -13,33 +13,38 @@ import { fileURLToPath } from 'node:url';
 const VERSION = /^\d+\.\d+\.\d+$/;
 const TITLE = /^(\w+)(?:\([^)]*\))?(!)?: (.+)$/;
 
+const numbersOf = (version: string) => version.split('.').map(Number) as [number, number, number];
+
 /** Before 1.0.0, a feature or a change that breaks something raises the second number. */
-export function nextVersion(current: string, titles: string[]): string {
-  const [major, minor, patch] = current.split('.').map(Number) as [number, number, number];
+export function nextVersion(published: string, titles: string[], current = published): string {
+  const [major, minor, patch] = numbersOf(published);
   const kinds = titles.map(title => TITLE.exec(title));
   const breaks = kinds.some(kind => kind?.[2]), adds = kinds.some(kind => kind?.[1] === 'feat');
-  if (breaks && major > 0) return `${major + 1}.0.0`;
-  return breaks || adds ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
+  const next = breaks && major > 0 ? `${major + 1}.0.0` : breaks || adds ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
+  // `current` never became a release: its number is not used again.
+  const [a, b, c] = numbersOf(current), [x, y, z] = numbersOf(next);
+  return (x - a || y - b || z - c) > 0 ? next : `${a}.${b}.${c + 1}`;
 }
 
-const HEADINGS: [string, string][] = [['feat', 'New'], ['fix', 'Fixed'], ['perf', 'Faster']];
+const HEADINGS: [string, string][] = [['!', 'Breaking'], ['feat', 'New'], ['fix', 'Fixed'], ['perf', 'Faster']];
 
 /** The section of a version. Only what changes for a person who uses underpeel has a line. */
 export function sectionOf(version: string, date: string, titles: string[]): string {
   const parts = HEADINGS.flatMap(([kind, heading]) => {
     const lines = titles.flatMap(title => {
       const [, type, breaks, text] = TITLE.exec(title) ?? [];
-      return type === kind ? [`- ${breaks ? '**Breaking:** ' : ''}${text!.charAt(0).toUpperCase()}${text!.slice(1)}`] : [];
+      return (breaks ?? type) === kind ? [`- ${text!.charAt(0).toUpperCase()}${text!.slice(1)}`] : [];
     });
     return lines.length ? [`**${heading}**\n${lines.join('\n')}`] : [];
   });
   return `## ${version} (${date})\n\n${parts.join('\n\n') || 'Internal changes only.'}\n`;
 }
 
-/** The new section goes before the newest one. */
-export function addSection(changelog: string, section: string): string {
-  const at = changelog.search(/^## /m);
-  return at < 0 ? `${changelog.trimEnd()}\n\n${section}` : `${changelog.slice(0, at)}${section}\n${changelog.slice(at)}`;
+/** The new section goes before the published one. It replaces the sections of versions that never became a release. */
+export function addSection(changelog: string, section: string, published: string): string {
+  const first = changelog.search(/^## /m), kept = changelog.indexOf(`\n## ${published} `) + 1;
+  if (!kept) throw new Error(`CHANGELOG.md has no notes for ${published}`);
+  return `${changelog.slice(0, first)}${section}\n${changelog.slice(kept)}`;
 }
 
 export function notesOf(changelog: string, version: string): string {
@@ -63,17 +68,18 @@ function main(args: string[]): void {
   if (rest.length || (asked !== undefined && !VERSION.test(asked))) throw new Error('usage: npm run release -- [X.Y.Z] [--dry-run]');
   if (!dry && run('git', 'status', '--porcelain')) throw new Error('there are changes without a commit');
   run('git', 'fetch', '--quiet', '--tags', 'origin', 'main');
-  const { version: current } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
-  const titles = run('git', 'log', '--format=%s', `v${current}..origin/main`).split('\n').filter(Boolean);
-  if (!titles.length) throw new Error(`nothing new after ${current}`);
-  const version = asked ?? nextVersion(current, titles);
+  const { version: current } = JSON.parse(run('git', 'show', 'origin/main:package.json')) as { version: string };
+  const published = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'v*', 'origin/main').slice(1);
+  const titles = run('git', 'log', '--format=%s', `v${published}..origin/main`).split('\n').filter(Boolean);
+  if (!titles.length) throw new Error(`nothing new after ${published}`);
+  const version = asked ?? nextVersion(published, titles, current);
   const section = sectionOf(version, new Date().toISOString().slice(0, 10), titles);
   console.log(section);
   if (dry) return;
   const branch = `chore/version-${version}`;
   run('git', 'switch', '--quiet', '--create', branch, 'origin/main');
   run('npm', 'version', version, '--no-git-tag-version');
-  writeFileSync('CHANGELOG.md', addSection(readFileSync('CHANGELOG.md', 'utf8'), section));
+  writeFileSync('CHANGELOG.md', addSection(readFileSync('CHANGELOG.md', 'utf8'), section, published));
   for (const file of ['README.md', 'README_pt.md']) {
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll(`UNDERPEEL_VERSION=${current} `, `UNDERPEEL_VERSION=${version} `));
   }

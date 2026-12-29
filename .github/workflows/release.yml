@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -48,9 +48,11 @@ jobs:
         run: |
           version=$(node -p 'require("./package.json").version')
           node scripts/release.ts --notes "$version"
-          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[] | "\(.ref) \(.object.sha)"')
+          tagged=$(printf '%s\n' "$tags" | sed -n "s|^refs/tags/v$version ||p")
           release=false
-          if [ "$EVENT" = push ] && ! printf '%s\n' "$tags" | grep -qx "refs/tags/v$version"; then release=true; fi
+          # With the tag on this same commit, it is a new attempt of a release that stopped in the middle.
+          if [ "$EVENT" = push ] && { [ -z "$tagged" ] || [ "$tagged" = "$GITHUB_SHA" ]; }; then release=true; fi
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "release=$release" >>"$GITHUB_OUTPUT"
           echo "::notice::$version, release: $release"
@@ -165,42 +167,61 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '.protection_rules[].type' | grep -qx required_reviewers \
             || { echo "::error::The environment 'release' needs a required reviewer"; exit 1; }
 
-  approve:
+  # The approval covers GitHub and npm: npm accepts this workflow only from the `release` environment (trusted
+  # publishing), so there is no token. A new attempt skips what is public already.
+  publish:
     needs: [plan, tested]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
     environment:
       name: release
       url: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.plan.outputs.version }}
-    steps:
-      - run: echo "approved"
-
-  publish:
-    needs: [plan, approve]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24 }
+        with: { node-version: 24, registry-url: 'https://registry.npmjs.org' }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: 'package-*', path: packages, merge-multiple: true }
       # The release creates the tag, on the commit that was tested.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.plan.outputs.version }}
+          GH_REPO: ${{ github.repository }}
         run: |
           (cd packages && sha256sum underpeel-*.tar.gz >checksums.txt)
           test "$(wc -l <packages/checksums.txt)" -eq 4
           test "$(ls packages/underpeel-"$VERSION"-*.tar.gz | wc -l)" -eq 4
           node scripts/release.ts --notes "$VERSION" >notes.md
+          drafts=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | "\(.tagName) \(.isDraft)"')
+          if printf '%s\n' "$drafts" | grep -qx "v$VERSION false"; then
+            echo "::notice::the release is public already"
+            exit 0
+          fi
+          # A draft is an attempt that stopped before all the files were there.
+          if printf '%s\n' "$drafts" | grep -qx "v$VERSION true"; then gh release delete "v$VERSION" --yes; fi
+          # GitHub does not let this token create a tag on a commit whose workflows are not the ones of main.
+          workflows() { gh api "repos/$GH_REPO/contents/.github?ref=$1" --jq '.[] | select(.name == "workflows") | .sha'; }
+          if [ "$(workflows "$GITHUB_SHA")" != "$(workflows main)" ]; then
+            echo "::error::.github/workflows changed on main after this version. Run 'npm run release' for a new one"
+            exit 1
+          fi
           gh release create "v$VERSION" packages/underpeel-*.tar.gz packages/checksums.txt install.sh \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
+      - run: npm ci --ignore-scripts
+      - name: Publish on npm
+        run: |
+          published=$(npm view underpeel versions --json) || case $published in *'"code": "E404"'*) ;; *) exit 1 ;; esac
+          case $published in
+            *'"code": "E404"'*) echo "::notice::underpeel is not on npm yet: publish $VERSION by hand" ;;
+            *"\"$VERSION\""*) echo "::notice::$VERSION is on npm already" ;;
+            *) npm publish ;;
+          esac
 
   # What a person gets, on systems that have no underpeel.
   verify:
@@ -220,29 +241,3 @@ jobs:
           curl -fsSL --retry 5 "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh" | sh
           test "$("$HOME/.local/bin/underpeel" --version)" = "$VERSION"
           "$HOME/.local/bin/underpeel" doctor | grep -F 'engine: ready'
-
-  # npm trusts this workflow (trusted publishing), so there is no token. It takes that setting only for a package that
-  # exists: a person publishes the first version by hand.
-  npm:
-    needs: [plan, publish]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24, registry-url: 'https://registry.npmjs.org' }
-      - run: npm ci --ignore-scripts
-      - name: Publish on npm
-        env:
-          version: ${{ needs.plan.outputs.version }}
-        run: |
-          published=$(npm view underpeel versions --json) || case $published in *'"code": "E404"'*) ;; *) exit 1 ;; esac
-          case $published in
-            *'"code": "E404"'*) echo "::notice::underpeel is not on npm yet: publish $version by hand" ;;
-            *"\"$version\""*) echo "::notice::$version is on npm already" ;;
-            *) npm publish ;;
-          esac
