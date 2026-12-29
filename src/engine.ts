@@ -558,8 +558,9 @@ async function searchPages(file: string, query: string, limit: number, types: st
   const groups: Found[] = [];
   const skipped: string[] = [];
   await byGroups(pages.map(page => page.id), async asked => {
-    const found = await searchIn(file, query, limit, types, asked.length === 1 ? asked[0] : undefined, asked);
-    // What the asked pages use comes from other pages, and it can take the place of their matches.
+    // What the asked pages use comes from other pages, and it can take the place of their matches. So the list is long,
+    // and the group is halved only when it has fewer matches than the person asked for.
+    const found = await searchIn(file, query, MAX_RESULTS, types, asked.length === 1 ? asked[0] : undefined, asked);
     if (asked.length > 1 && found.more && found.results.length < limit) return false;
     groups.push(found);
     return true;

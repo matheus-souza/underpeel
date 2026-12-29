@@ -146,6 +146,16 @@ test('a group that does not fit, or whose matches other pages hide, is halved', 
   assert.equal(searches().length, 7);
 });
 
+test('a group is not halved when it has the results that the person asked for, past the matches of other pages', async () => {
+  // The matches of other pages come first, and take every place of a short list.
+  const none = JSON.stringify({ results: [], hasMore: true });
+  fourPages(`case "$*" in *"--limit 200"*) ;; *) echo '${none}'; exit ;; esac`, [match(1, 'exact'), match(2, 'exact'), match(3, 'exact'), match(4, 'exact')], true);
+  const found = await findNodes(file, 'a', 2);
+  assert.deepEqual([found.results.map(r => r.id), found.more], [['9:1', '9:2'], true]);
+  // The whole file, and then two halves.
+  assert.equal(searches().length, 3);
+});
+
 test('a page that does not fit even alone is said, and it is never "no results"', async () => {
   const third = `case "$*" in *"--node 0:3"*) ${TOO_MANY} ;; *--node*) ;; *) ${TOO_MANY} ;; esac`;
   fourPages(third, [match(1, 'exact')]);
