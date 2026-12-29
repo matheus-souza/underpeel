@@ -24,17 +24,16 @@ export function startedAt(pid: number): string | undefined {
   }
 }
 
-let told = false;
-
 /** The programs that say the memory of a process. */
 const READERS = { footprint: '/usr/bin/footprint', ps: PS };
 
 /**
  * Gives the memory that a process uses, in MB, or undefined when it ended. With an error, there is no answer.
  * `footprint` counts what macOS compressed, and takes about 25 ms. `ps` does not: with little free memory, a process of
- * 913 MB had 447 MB. So `ps` answers only when `footprint` does not. A sandbox always denies `ps`, which runs as root.
+ * 913 MB had 447 MB. So `ps` answers only when `footprint` does not, and then `partial` is true. A sandbox always denies
+ * `ps`, which runs as root.
  */
-export function memoryOf(pid: number, answer: (mb: number | undefined, error?: Error) => void, { footprint, ps } = READERS): void {
+export function memoryOf(pid: number, answer: (mb: number | undefined, error?: Error, partial?: boolean) => void, { footprint, ps } = READERS): void {
   ask(footprint, ['-p', String(pid), '-f', 'bytes'], (_, said) => {
     // For an id that ended, it looks for a program with the number in its name: the answer has to name the id.
     const bytes = new RegExp(`\\[${pid}\\]:.*Footprint: (\\d+) B`).exec(said)?.[1];
@@ -42,15 +41,8 @@ export function memoryOf(pid: number, answer: (mb: number | undefined, error?: E
     ask(ps, ['-o', 'rss=', '-p', String(pid)], (error, kb, problem) => {
       // An exit with no words is how `ps` says that the process ended.
       if (error && (typeof error.code !== 'number' || problem.trim())) answer(undefined, error);
-      else {
-        // A process that is ending has 0.
-        const mb = Number(kb) / 1024 || undefined;
-        if (mb !== undefined && !told) {
-          told = true;
-          debug('footprint gives no answer: the memory comes from ps, without the part that macOS compressed');
-        }
-        answer(mb);
-      }
+      // A process that is ending has 0.
+      else answer(Number(kb) / 1024 || undefined, undefined, true);
     });
   });
 }
@@ -72,8 +64,13 @@ function ask(program: string, args: string[], answer: (error: ExecFileException 
 export function watchMemory(pid: number, limit: number, over: () => void, blind: (why: string) => void, readers = READERS): () => void {
   let ended = false;
   let failures = 0;
-  const look = (): void => memoryOf(pid, (mb, error) => {
+  let told = false;
+  const look = (): void => memoryOf(pid, (mb, error, partial) => {
     if (ended) return;
+    if (partial && mb !== undefined && !told) {
+      told = true;
+      debug('footprint gives no answer: the memory comes from ps, without the part that macOS compressed');
+    }
     // One slow answer is what a computer with little memory gives, when the limit matters most.
     failures = error ? failures + 1 : 0;
     if (error && failures === FAILURES) blind((error as NodeJS.ErrnoException).code?.toString() ?? error.message);

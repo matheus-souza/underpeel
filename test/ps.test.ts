@@ -62,14 +62,16 @@ test('a `ps` that fails is said once, and one that finds no process is not', asy
   const refused = writeScript(join(dir, 'refused'), 'echo "ps: not permitted" >&2; exit 1');
   const [none, gone, no, ended] = await Promise.all([denied, join(dir, 'gone'), refused, writeScript(join(dir, 'ended'), 'exit 1')].map(watch));
   assert.deepEqual([none, gone, no, ended], [['EACCES'], ['ENOENT'], ['1'], []]);
-  // Four failures in a row, then an answer: the watch goes on. The debug lines say once that `ps` gave it.
+  // Four failures in a row, then an answer: the watch goes on. The debug lines say once for each watch that `ps` gave it.
   const lines = t.mock.method(console, 'error', () => {});
   process.env['UNDERPEEL_DEBUG'] = '1';
   t.after(() => { delete process.env['UNDERPEEL_DEBUG']; });
   const count = join(dir, 'count');
   const busy = writeScript(join(dir, 'busy'), `echo x >> '${count}'\n[ "$(grep -c . '${count}')" -lt 5 ] && { echo busy >&2; exit 1; }\necho 999999`);
   assert.deepEqual(await watch(busy), ['over']);
-  assert.deepEqual(await watch(busy), ['over']);
+  lines.mock.resetCalls();
+  // Many looks below the limit.
+  assert.deepEqual(await watch(writeScript(join(dir, 'small'), 'echo 1')), []);
   assert.equal(lines.mock.calls.filter(({ arguments: [text] }) => String(text).includes('the memory comes from ps')).length, 1);
   // As with the EPERM of a sandbox, Node throws before there is a process.
   assert.deepEqual(await watch('no\0name'), ['ERR_INVALID_ARG_VALUE']);
