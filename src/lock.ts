@@ -135,10 +135,15 @@ function busy(file: string, proc: string): boolean {
   return owners.some(owner => alive(owner, proc));
 }
 
-/** The process id of the engine that holds the turn after its underpeel was killed. */
+/**
+ * The process id of the engine that holds the turn after its underpeel was killed. On macOS, `alive` has no start time:
+ * without this look, an error could name another program that has the id now.
+ */
 export function orphanIn(folder: string, proc = '/proc'): number | undefined {
   try {
-    return orphanOf(ownersIn(readFileSync(join(folder, `turn.${Math.max(...numbers(folder))}`), 'utf8')), proc)?.pid;
+    const orphan = orphanOf(ownersIn(readFileSync(join(folder, `turn.${Math.max(...numbers(folder))}`), 'utf8')), proc);
+    const now = orphan?.start && process.platform === 'darwin' ? startedAt(orphan.pid) : undefined;
+    return now !== undefined && now !== orphan?.start ? undefined : orphan?.pid;
   } catch {
     return undefined;
   }

@@ -10,7 +10,7 @@ The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Withou
 - The turn is a file in `<cache>/underpeel`. It names its owner and the engine, with their process ids and start times. It is free when both ended. A process takes the turn when it creates the file with the next number. No process removes the turn of a live one.
 - Without `/proc`, as on macOS, a look at the turn has no start time, and another program can get the id. So the turn also ends after the time limit of the engine and 30 s.
 - On macOS, `ps` gives what `/proc` gives on Linux, in about 5 ms. The turn has the start time of the engine from `ps`. An engine past its time limit, of an underpeel that ended, is stopped when its start time is still the same.
-- macOS does not apply `ulimit -v`. There, underpeel reads the memory in use of the engine with `ps` every 100 ms, and stops the engine above the limit. Without `UNDERPEEL_MEMORY`, the limit is half of the memory of the computer: macOS compresses and swaps, so its free memory says little.
+- macOS does not apply `ulimit -v`. There, underpeel reads the memory in use of the engine, waits 100 ms and reads again, and stops the engine above the limit. It asks `footprint`, which counts the memory that macOS compressed and takes about 25 ms. `ps` does not count it: on a Mac with little free memory, a process of 913 MB had 447 MB for `ps`, and passed a limit of 700 MB. When `footprint` gives no answer, `ps` does. A sandbox always denies `ps`, which runs as root, so there only `footprint` answers. Without `UNDERPEEL_MEMORY`, the limit is half of the memory of the computer: macOS compresses and swaps, so its free memory says little.
 - The file is created by a hard link. On a file system without hard links, it is created with `wx`, and an empty file holds the turn for 10 s.
 
 ## Alternatives
@@ -21,7 +21,7 @@ The engine holds the whole `.fig` in memory, up to 4 GB for a large file. Withou
 
 ## What it does not cover
 
-- On macOS, a peak of less than 100 ms can pass the limit. Where the system denies `ps`, as a sandbox can, there is no limit, and underpeel says so when `UNDERPEEL_MEMORY` is set. On a Linux without `/proc/meminfo`, only the turn protects. On both, underpeel starts the engine with no shell. An underpeel killed in the moment before the turn names the engine leaves an engine outside the turn.
+- On macOS, a peak between two reads, about 125 ms, can pass the limit. In a sandbox that also denies `footprint`, there is no limit, and underpeel says so when `UNDERPEEL_MEMORY` is set. On a Linux without `/proc/meminfo`, only the turn protects. On both, underpeel starts the engine with no shell. An underpeel killed in the moment before the turn names the engine leaves an engine outside the turn.
 - `systemd-oomd` watches the memory pressure of a whole group, such as a terminal. It can still end the group, when the other programs of the group use most of the memory.
 - An underpeel that is killed with `SIGKILL` leaves its engine alive, with no time limit. The engine keeps the turn until it ends. Past the time limit, the next underpeel stops it, when `/proc` or `ps` proves that the process is still that engine. Before that, the error gives its process id.
 - A process of another PID namespace, such as a container that shares the cache folder, cannot be checked. Its turn holds until it gives it back, or until the time limit of the engine and 30 s. In that time, a turn of a live owner is never taken.
