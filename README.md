@@ -586,7 +586,7 @@ So underpeel protects the rest of the computer:
 - A file that needs more gives an error, and only the engine stops. Close other programs, save a copy with only the page that you need (`File > Save local copy` in Figma), or raise the limit.
 - `UNDERPEEL_MEMORY` sets the limit, in MB. The limit counts address space, which is about 130 MB more than the memory in use, and more with more cores. The smallest value is 128, and a value below 650 does not run every command on a file of 8 MB.
 - `underpeel doctor` shows the free memory and the limit.
-- macOS does not apply that limit. There, underpeel looks at the memory of the engine ten times a second, and stops it above `UNDERPEEL_MEMORY`, or above half of the memory of the computer. A shorter peak can pass.
+- macOS does not apply that limit. There, underpeel looks at the memory of the engine several times a second, with the part that macOS compressed, and stops it above `UNDERPEEL_MEMORY`, or above half of the memory of the computer. A shorter peak can pass.
 
 ## How to read the output
 

@@ -80,7 +80,7 @@ let told = false;
 
 /** A limit that the person asked for never goes away in silence. */
 function noLimit(why: string): void {
-  const said = `underpeel cannot read the memory of the engine (/bin/ps: ${why}), so no limit applies`;
+  const said = `underpeel cannot read the memory of the engine (${why}), so no limit applies`;
   if (process.env['UNDERPEEL_MEMORY'] && !told) console.error(`warning: ${said}`);
   else debug(said);
   told = true;
