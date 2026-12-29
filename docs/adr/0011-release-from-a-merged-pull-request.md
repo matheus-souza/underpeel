@@ -12,9 +12,10 @@ npm trusts the workflow only from that environment (trusted publishing). So the 
 
 ## Consequences
 
-- The workflow stops if the `release` environment has no required reviewer.
+- The `release` environment needs a required reviewer and accepts only `main`. The workflow checks the reviewer, and stops without one. It does not check the branch rule.
 - A release that stopped in the middle: run the failed jobs again, and approve again. What is public already is skipped.
 - A version that was refused, or that needs a fix: merge the fix and run `npm run release` again. It takes a new number, and its notes replace the ones that never became a release.
+- Approve or refuse a release that waits before you run `npm run release` again. The new notes replace the ones of a version without a tag.
 - Do not merge a change of `.github/workflows` while a release waits. GitHub then refuses the tag, and the version needs a new number.
 - npm accepts a trusted publisher only for a package that exists. A person publishes the first version by hand.
 - `retry.yml` runs a job again only when GitHub had no computer for it. A job that ran and failed stays failed.
