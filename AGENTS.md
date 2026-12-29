@@ -20,6 +20,7 @@ CLI that measures the real visual spacing in local `.fig` files, for AI agents. 
 - `npm run samples && npm run test:e2e` when the change touches the engine, the measure or the CLI.
 - `npm run test:package` when the change touches `install.sh`, `scripts/package.sh` or the launcher. It needs the sample.
 - `npm run test:install`, the npm path, when the change touches the scripts or the files of `package.json`.
+- `npm run release` opens the pull request of a new version (ADR 0011). A person merges it and approves the release. Never create a tag or publish by hand. The only exception is the first version on npm.
 
 ## Limits
 
