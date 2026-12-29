@@ -1,0 +1,42 @@
+name: Retry
+
+# GitHub sometimes has no macOS computer free: it cancels the job after 20 minutes, before the first step. Only that
+# runs again. A job with a step that failed never does.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    # At most six attempts.
+    if: >-
+      contains(fromJSON('["failure","cancelled"]'), github.event.workflow_run.conclusion)
+      && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Run again the jobs that got no computer
+        run: |
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "\(.id) \(.steps | length)"')
+          waiting=0
+          while read -r id steps; do
+            [ -n "$id" ] || continue
+            [ "$steps" -eq 0 ] || { echo "::notice::job $id ran and did not pass"; exit 0; }
+            if gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+              waiting=$((waiting + 1))
+            fi
+          done <<<"$jobs"
+          [ "$waiting" -gt 0 ] || { echo "::notice::no job waited for a computer"; exit 0; }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
+          echo "::notice::attempt $((ATTEMPT + 1)): $waiting job(s) had no computer"

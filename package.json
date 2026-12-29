@@ -33,7 +33,8 @@
     "images": "sh scripts/readme-images.sh",
     "lint": "oxlint --deny-warnings",
     "test:install": "sh scripts/test-install.sh",
-    "test:package": "sh scripts/test-package.sh"
+    "test:package": "sh scripts/test-package.sh",
+    "release": "node scripts/release.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
