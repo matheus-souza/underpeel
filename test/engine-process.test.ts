@@ -207,6 +207,25 @@ test('on macOS, an engine above the limit is stopped, and one below it answers',
   assert.equal((await readNode('a.fig', '1:2')).id, '1:2');
 });
 
+test('on macOS, the limit applies in a sandbox, and one that denies `footprint` is said once when the person set a limit', { skip: process.platform !== 'darwin' }, async () => {
+  const engine = writeScript(join(dir, 'slow'), `sleep 2\n${DOCUMENT}`);
+  // Each sandbox denies `ps`, because it runs as root.
+  const run = async (rule: string, more: Record<string, string>): Promise<string> => {
+    const profile = `(version 1)(allow default)${rule}`;
+    const cli = spawn('/usr/bin/sandbox-exec', ['-p', profile, process.execPath, 'src/cli.ts', 'tree', 'a.fig'],
+      { stdio: ['ignore', 'ignore', 'pipe'], env: { ...inherited, UNDERPEEL_ENGINE: engine, ...more } });
+    let said = '';
+    cli.stderr.on('data', data => { said += data; });
+    await new Promise(resolve => cli.once('close', resolve));
+    return said;
+  };
+  const denied = '(deny process-exec (literal "/usr/bin/footprint"))';
+  assert.equal((await run(denied, { UNDERPEEL_MEMORY: '700' })).match(/warning: underpeel cannot read the memory of the engine/g)?.length, 1);
+  assert.doesNotMatch(await run(denied, {}), /cannot read the memory/);
+  const large = writeScript(join(dir, 'large-in-sandbox'), `exec '${process.execPath}' -e 'globalThis.a=Buffer.alloc(900*1024*1024,1);setInterval(()=>{},1000)'`);
+  assert.match(await run('', { UNDERPEEL_MEMORY: '700', UNDERPEEL_ENGINE: large }), /ran out of memory \(it could use 700 MB\)/);
+});
+
 test('an engine that ends for lack of memory says how much it could use and what to do', async () => {
   process.env['UNDERPEEL_MEMORY'] = '700';
   const failing = (body: string) => {
@@ -340,7 +359,9 @@ test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped af
   const names = JSON.parse(readFileSync(turn, 'utf8')) as { start: string; until: number }[];
   const past = (start: string): void =>
     writeFileSync(turn, JSON.stringify([names[0], { ...names[1], start, until: Date.now() - 1 }]));
-  // The same id with another start is another program: it is never stopped.
+  // The same id with another start is another program: no error names it, and it is never stopped.
+  writeFileSync(turn, JSON.stringify([names[0], { ...names[1], start: '1' }]));
+  assert.equal(orphanIn(folder), undefined);
   past('1');
   const other = await acquire(folder, 5, () => false);
   assert.ok(typeof other === 'function');

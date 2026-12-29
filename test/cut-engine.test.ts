@@ -150,8 +150,9 @@ test('a page that does not fit even alone is said, and it is never "no results"'
   const third = `case "$*" in *"--node 0:3"*) ${TOO_MANY} ;; *--node*) ;; *) ${TOO_MANY} ;; esac`;
   fourPages(third, [match(1, 'exact')]);
   assert.match(await findCommand.run([file, 'a']) as string, /^warning: 1 page is too large for the engine and not searched: 0:3\n.*9:1 TEXT P1/);
-  const reply = JSON.parse(await findCommand.run([file, 'a', '--json']) as string) as { warning: string; results: object[] };
-  assert.match(reply.warning, /not searched: 0:3/);
+  const reply = JSON.parse(await findCommand.run([file, 'a', '--json']) as string) as { warning: string; complete: boolean; results: object[] };
+  assert.match(reply.warning, /not searched: 0:3$/);
+  assert.equal(reply.complete, false);
   assert.deepEqual(Object.keys(reply.results[0]!).sort(), ['id', 'name', 'path', 'type']);
   fourPages(third, []);
   await assert.rejects(findCommand.run([file, 'a']) as Promise<string>, /^Error: no results, but 1 page is too large .*0:3\.\nSearch inside one screen/);

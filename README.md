@@ -580,7 +580,7 @@ For most reads, underpeel does not give the whole file to the engine. It gives a
 These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` and `tree` read a cut.
-- `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that read fails, such as for lack of memory, the results come with a warning that says why.
+- `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that does not fit in the engine, they come from a cut of the page. If that also fails, the results come with a warning that says why.
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
@@ -597,7 +597,7 @@ So underpeel protects the rest of the computer:
 - A file that needs more gives an error, and only the engine stops. Close other programs, save a copy with only the page that you need (`File > Save local copy` in Figma), or raise the limit.
 - `UNDERPEEL_MEMORY` sets the limit, in MB. The limit counts address space, which is about 130 MB more than the memory in use, and more with more cores. The smallest value is 128, and a value below 650 does not run every command on a file of 8 MB.
 - `underpeel doctor` shows the free memory and the limit.
-- macOS does not apply that limit. There, underpeel looks at the memory of the engine ten times a second, and stops it above `UNDERPEEL_MEMORY`, or above half of the memory of the computer. A shorter peak can pass.
+- macOS does not apply that limit. There, underpeel looks at the memory of the engine several times a second, with the part that macOS compressed, and stops it above `UNDERPEEL_MEMORY`, or above half of the memory of the computer. A shorter peak can pass.
 
 ## How to read the output
 
