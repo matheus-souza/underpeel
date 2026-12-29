@@ -283,7 +283,7 @@ MCP, with the Copilot harness, is in `~/.copilot/mcp-config.json`, the file of C
 
 ## MCP
 
-Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. The error for an argument that a tool does not take names it, and those that the tool takes. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
+Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a task with a `.fig` or a Figma link, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. The error for an argument that a tool does not take names it, and those that the tool takes. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
 
 A relative path starts at the folder where the client starts the server. Use absolute paths when you are not sure.
 
@@ -580,7 +580,7 @@ For most reads, underpeel does not give the whole file to the engine. It gives a
 These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` and `tree` read a cut.
-- `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that read fails, such as for lack of memory, the results come with a warning that says why.
+- `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that read fails, such as for lack of memory, the results come with a warning that says why.
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.

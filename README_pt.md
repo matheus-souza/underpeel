@@ -283,7 +283,7 @@ O MCP, com o harness do Copilot, fica no `~/.copilot/mcp-config.json`, o arquivo
 
 ## MCP
 
-Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa de espaçamento, e a lista de ferramentas do MCP fica lá o tempo todo. Para um agente que não executa comandos, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede. O erro de um argumento que a ferramenta não aceita diz o nome dele e os que ela aceita. As instruções dele dão o fluxo a um agente sem a skill: `screens`, depois `props` e `measure`, depois `compare`, depois `review`. A configuração de cada agente está em [Agentes](#agentes).
+Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa com um `.fig` ou um link do Figma, e a lista de ferramentas do MCP fica lá o tempo todo. Para um agente que não executa comandos, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede. O erro de um argumento que a ferramenta não aceita diz o nome dele e os que ela aceita. As instruções dele dão o fluxo a um agente sem a skill: `screens`, depois `props` e `measure`, depois `compare`, depois `review`. A configuração de cada agente está em [Agentes](#agentes).
 
 Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúvida, use caminhos absolutos.
 
@@ -580,7 +580,7 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
-- `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando essa leitura falha, por falta de memória, por exemplo, os resultados vêm com um aviso que diz o motivo.
+- `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB, e minutos para uma palavra comum com um `--limit` alto. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando essa leitura falha, por falta de memória, por exemplo, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
