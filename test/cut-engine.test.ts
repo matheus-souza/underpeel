@@ -303,7 +303,7 @@ test('a name with the marks of a replacement stays as it is', async () => {
   }
 });
 
-test('a copy that cannot be written says the folder, and leaves nothing', async () => {
+test('a copy that cannot be written says the folder', async () => {
   const old = bare('old.fig', Buffer.alloc(1));
   process.env['TMPDIR'] = join(dir, 'gone');
   await assert.rejects(readNode(old, '1:1'), (error: Error) => /cannot find .*gone/.test(error.message));
