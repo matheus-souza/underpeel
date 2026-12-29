@@ -145,7 +145,7 @@ export const findCommand: Command<string> = {
     const { screens, unsaid } = await tryScreensOf(file, found.results);
     if (!values.json) return formatFound(query, found, limit, node, screens, unsaid);
     const warning = [warningOf(found), unsaid].filter(Boolean).join('; ');
-    const { deadline: _, skipped: _skipped, results, ...reply } = found;
+    const { deadline: _, skipped, results, ...reply } = found;
     return JSON.stringify({
       ...(warning && { warning }), ...(node !== undefined && { node }),
       results: results.map(({ chain: _chain, page: _page, rank: _rank, ...result }) => {
@@ -153,6 +153,7 @@ export const findCommand: Command<string> = {
         return { ...result, ...(screen !== undefined && { screen }) };
       }),
       ...reply,
+      complete: reply.complete && !skipped,
     });
   },
 };
