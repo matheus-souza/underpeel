@@ -2,6 +2,15 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the titles of the merged pull requests. Edit it in the pull request of the version.
 
+## 0.1.2 (2026-12-29)
+
+**Fixed**
+- The memory limit on macOS counts compressed memory (#37)
+- Find --json does not say complete when a page was not searched (#34)
+
+**Faster**
+- Search a large file for a common word in fewer reads (#38)
+
 ## 0.1.1 (2026-12-28)
 
 This version makes large files and macOS work better.
