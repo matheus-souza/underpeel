@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>O espaço real dos seus arquivos do Figma, para agentes de IA.</strong>
+  <strong>Seus arquivos do Figma para agentes de IA: componentes, propriedades e o espaço real.</strong>
   <br>
   Entra um <code>.fig</code> local, saem poucas linhas exatas. Sem API do Figma, sem token e sem Dev Mode.
 </p>
@@ -289,7 +289,18 @@ Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúv
 
 ## Por que usar
 
-Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
+Um agente que constrói uma tela precisa do que uma pessoa lê no Figma. O underpeel entrega isso a partir do arquivo local, uma tela ou um componente por vez:
+
+- **Telas**: as telas de uma section, as variações e o que muda entre elas.
+- **Componentes**: componente, variante, propriedades em uso, e todas as variantes de um conjunto com o estilo de cada uma.
+- **Propriedades**: tamanho, cor, borda, raio, sombra, tipografia, texto, e os nomes das variáveis e dos estilos.
+- **Espaços**: o espaço que a pessoa vê, e do que ele é feito.
+- **Imagens**: qualquer nó em png, jpg, webp ou svg.
+- **Revisão**: uma captura da tela construída contra o design.
+
+Ele ainda não lê: todos os tokens do arquivo com seus modos, os links de protótipo e os arquivos originais das imagens.
+
+O espaço é fácil de errar. Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
 
 <p align="center">
   <img src="docs/brand/readme/compare-pt.png" alt="À esquerda, camada a camada: padding 16 e gap 12, e a tela sai com 12. À direita, com o underpeel: 28 = 16 padding + 12 gap, e a tela sai com 28.">

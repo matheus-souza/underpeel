@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>The real spacing in your Figma files, for AI coding agents.</strong>
+  <strong>Your Figma files for AI coding agents: components, properties and the real spacing.</strong>
   <br>
   Local <code>.fig</code> in, a few exact lines out. No Figma API, no token, no Dev Mode.
 </p>
@@ -289,7 +289,18 @@ A relative path starts at the folder where the client starts the server. Use abs
 
 ## Why
 
-A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
+An agent that builds a screen needs what a person reads in Figma. underpeel gives it from the local file, one screen or component at a time:
+
+- **Screens**: the screens of a section, their variations and what changes between them.
+- **Components**: component, variant, properties in use, and every variant of a set with its style.
+- **Properties**: size, color, border, radius, shadow, type, text, and the names of the variables and styles.
+- **Spacing**: the space that a person sees, and what it is made of.
+- **Images**: any node as png, jpg, webp or svg.
+- **Review**: a capture of the built screen against the design.
+
+It does not read these yet: all the tokens of the file with their modes, prototype links, and the original image files.
+
+Spacing is easy to get wrong. A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
 
 <p align="center">
   <img src="docs/brand/readme/compare-en.png" alt="On the left, layer by layer: padding 16 and gap 12, and the screen gets 12. On the right, with underpeel: 28 = 16 padding + 12 gap, and the screen gets 28.">

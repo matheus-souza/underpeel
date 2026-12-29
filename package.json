@@ -1,7 +1,7 @@
 {
   "name": "underpeel",
   "version": "0.1.1",
-  "description": "Measures the real visual spacing in local .fig files for coding agents.",
+  "description": "Reads local .fig files for coding agents: screens, components, properties and the real visual spacing.",
   "license": "MIT",
   "repository": {
     "type": "git",
