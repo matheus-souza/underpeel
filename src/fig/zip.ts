@@ -9,7 +9,8 @@ const LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50;
 const LOCAL_SIZE = 30, CENTRAL_SIZE = 46, END_SIZE = 22;
 /** The comment after the end record takes at most this. */
 const MAX_COMMENT = 0xffff;
-const COPY = 1024 * 1024;
+/** The bytes that a copy holds in memory. */
+export const COPY = 1024 * 1024;
 export const STORED = 0, DEFLATED = 8;
 /** Bit 0 and bit 6 say that the entry is encrypted. Bit 3 says that the sizes come after the data. */
 const ENCRYPTED = 0x41, DESCRIPTOR = 0x08;

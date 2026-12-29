@@ -28,6 +28,14 @@ A run removes the cuts of processes that are gone. From another PID namespace wi
 
 One page at a time was simpler, but took 34 reads in a file of 33 pages.
 
+## A .fig with no ZIP
+
+An old Figma saved the `canvas.fig` itself as the `.fig`. The engine reads only a ZIP.
+
+- The cut reads both formats and always writes a ZIP. So most reads need no other copy.
+- For the whole file, the engine reads a copy in a ZIP, in the folder of a cut. It lasts as long as a cut.
+- The sizes are where the engine looks, also inside instances. The shapes of the letters and the images are not: `render` and `review` warn. To move them means to write the message again, which is not worth it for a file that Figma can save again.
+
 ## Left out
 
 - The cut reads the Kiwi format, but it does not resolve instances. Only the engine does (ADR 0001).

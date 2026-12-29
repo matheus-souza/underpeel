@@ -584,6 +584,7 @@ These are the time and the peak of memory on the Simple Design System, a file of
 - `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that does not fit in the engine, they come from a cut of the page. If that also fails, the results come with a warning that says why.
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
+- A `.fig` of an old format, with no ZIP inside, also works. When the engine needs the whole file, it reads a temporary copy in a ZIP. `render` and `review` can leave out the texts and images of such a file, and they warn. To solve it, open the file in Figma and save a new local copy.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
 - `UNDERPEEL_CUT=off` turns the cut off.
 

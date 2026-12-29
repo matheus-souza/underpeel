@@ -127,7 +127,7 @@ function known(happened: Happened): EngineError | undefined {
     }
     return new EngineError('file', `${file} is not a .fig file.\nGive the file that Figma saves (${SAVE}).`);
   }
-  if (/Invalid checksum|corrupt deflate stream|Failed to parse block header/.test(said)) return damaged(file);
+  if (/Invalid checksum|corrupt deflate stream|Failed to parse block header|chunk at byte \d+ claims/.test(said)) return damaged(file);
   if (said.includes('no canvas.fig')) {
     return new EngineError('file', `${file} is a ZIP with no canvas.fig, so it is not a .fig.\nGive the file that Figma saves (${SAVE}).`);
   }
