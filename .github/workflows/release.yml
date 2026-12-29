@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths: [package.json]
-  # These two build and test the four packages. They publish nothing.
+  # These two build and test the packages, and publish nothing: Linux on a pull request, the four systems by hand.
   workflow_dispatch:
   pull_request:
     paths:
@@ -63,12 +63,13 @@ jobs:
     strategy:
       fail-fast: false
       # One runner for each package: each one runs what it builds.
+      # A pull request does not wait for macOS, where runners are scarce. A release always tests the four.
       matrix:
-        include:
-          - { runner: ubuntu-latest, target: linux-x64 }
-          - { runner: ubuntu-24.04-arm, target: linux-arm64 }
-          - { runner: macos-15, target: darwin-arm64 }
-          - { runner: macos-15-intel, target: darwin-x64 }
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"runner":"ubuntu-latest","target":"linux-x64"},{"runner":"ubuntu-24.04-arm","target":"linux-arm64"}]'
+          || '[{"runner":"ubuntu-latest","target":"linux-x64"},{"runner":"ubuntu-24.04-arm","target":"linux-arm64"},
+          {"runner":"macos-15","target":"darwin-arm64"},{"runner":"macos-15-intel","target":"darwin-x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
