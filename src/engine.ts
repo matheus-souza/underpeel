@@ -2,7 +2,7 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { closeSync, constants, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir, totalmem } from 'node:os';
+import { homedir, tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cutEnabled, cuts, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
@@ -269,7 +269,7 @@ function wholeOf(file: string): string {
   } catch (error) {
     if (dir !== undefined) removeCutDir(dir);
     const e = error as NodeJS.ErrnoException;
-    throw systemError(e.code ?? '', dir) ?? e;
+    throw systemError(e.code ?? '', dir ?? tmpdir()) ?? e;
   }
 }
 
@@ -277,6 +277,16 @@ function wholeOf(file: string): string {
 async function sameFile(a: string, b: string): Promise<boolean> {
   const [first, second] = await Promise.all([a, b].map(path => stat(path).catch(() => undefined)));
   return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
+}
+
+/**
+ * True when the output is the .fig itself. Then the engine must read that file, because only so it does not write over
+ * it. It never reads an old .fig itself, so that is an error.
+ */
+async function isSource(out: string, file: string): Promise<boolean> {
+  if (!await sameFile(out, file)) return false;
+  if (isBare(file)) throw new Error(`${out} is the .fig file itself.\nUse another path.`);
+  return true;
 }
 
 /** The size of the .fig and whether it starts as a ZIP, for the error of a file that the engine cannot open. */
@@ -351,8 +361,10 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
     };
     /** The text of the engine with our file in place of a copy: as the JSON of an answer has a path, and then as a plain text. */
     const said = (text: string, copy: string): string => {
+      if (copy === file) return text;
       const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
-      return text.replaceAll(inJson(copy), inJson(file)).replaceAll(copy, file);
+      // A function, because a name can have the marks of a replacement, such as `$&`.
+      return text.replaceAll(inJson(copy), () => inJson(file)).replaceAll(copy, () => file);
     };
     const made = cutting && ids ? await cutOf(file, ids, most, release) : undefined;
     if (stops !== before) cancel();
@@ -702,7 +714,7 @@ export async function readOutline(file: string, pages: string[] = []): Promise<M
 
 /** An old .fig keeps the shapes of its letters and its images in places where the engine does not look. */
 const undrawn = (file: string): string[] => isBare(file)
-  ? ['this .fig has an old format, and the engine can leave out its texts and images. Open it in Figma and save a new local copy']
+  ? ['this .fig has an old format, and the engine usually leaves out its texts and images. Open it in Figma and save a new local copy']
   : [];
 
 export interface RenderedImage { path: string; width: number; height: number; warnings: string[] }
@@ -725,8 +737,7 @@ export async function renderNode(file: string, node: string, out: string, scale?
   await assertWritable(out);
   const args = ['export', file, node, out, ...(scale === undefined ? [] : ['--scale', String(scale)]),
     ...(layout ? ['--bounds', 'layout'] : [])];
-  // An output that is the .fig itself: only the engine that reads that file can protect it.
-  const ids = await sameFile(out, file) ? undefined : [node];
+  const ids = await isSource(out, file) ? undefined : [node];
   const { path, width, height, warnings = [] } = parsed<Partial<RenderedImage>>(await run(args, ids));
   if (!path || !width || !height) throw badAnswer('the engine returned no image');
   return { path, width, height, warnings: [...undrawn(file), ...warnings] };
@@ -785,7 +796,7 @@ export async function compareImage(file: string, node: string, capture: string, 
     ...(strict ? ['--threshold', String(STRICT_THRESHOLD)] : []),
     ...(diff === undefined ? [] : ['--out', diff])];
   const layers = ignore.join(',').split(',').map(id => id.trim()).filter(Boolean);
-  const ids = diff !== undefined && await sameFile(diff, file) ? undefined : [node, ...layers];
+  const ids = diff !== undefined && await isSource(diff, file) ? undefined : [node, ...layers];
   const output = await run(args, ids, ownOptions);
   const reply = parsed<Partial<Omit<Comparison, 'regions'>> & {
     screenshot?: Size; frame?: Size; regionCount?: number; path?: string;

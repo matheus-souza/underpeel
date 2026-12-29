@@ -281,6 +281,34 @@ test('an output that is the .fig itself has no cut', async () => {
   rmSync(linked);
 });
 
+test('an output that is an old .fig is refused: the engine reads a copy, and would write over the file', async () => {
+  const old = bare('old.fig', PADDING), before = readFileSync(old);
+  const linked = join(dir, 'old.png');
+  symlinkSync(old, linked);
+  await assert.rejects(renderNode(old, '1:1', linked), /old\.png is the \.fig file itself/);
+  await assert.rejects(compareImage(old, '1:1', 'capture.png', { limit: 1, diff: linked }), /old\.png is the \.fig file itself/);
+  assert.deepEqual(read(), []);
+  assert.deepEqual(readFileSync(old), before);
+  rmSync(linked);
+});
+
+test('a name with the marks of a replacement stays as it is', async () => {
+  engine(`echo '{"path":"'"$2"'.png","width":1,"height":1}'`);
+  for (const name of ['$5 $$.fig', 'x$&y.fig']) {
+    const own = fig(name), old = bare(`old ${name}`, PADDING);
+    for (const cut of ['', 'off']) {
+      process.env['UNDERPEEL_CUT'] = cut;
+      for (const path of [own, old]) assert.equal((await renderNode(path, '1:1', join(dir, 'a.png'))).path, `${path}.png`);
+    }
+  }
+});
+
+test('a copy that cannot be written says the folder, and leaves nothing', async () => {
+  const old = bare('old.fig', Buffer.alloc(1));
+  process.env['TMPDIR'] = join(dir, 'gone');
+  await assert.rejects(readNode(old, '1:1'), (error: Error) => /cannot find .*gone/.test(error.message));
+});
+
 test('without a cut, for any reason, the engine reads the whole file', async () => {
   const unknown = fig('unknown.fig', encode({ sessionID: 1 }));
   await readNode(unknown, '1:1');
