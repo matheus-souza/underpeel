@@ -34,7 +34,7 @@ const COMMANDS: Record<string, Command> = {
 };
 
 const usage = (): string => [
-  'underpeel: the real visual spacing in local .fig files',
+  'underpeel: screens, components, properties and the real spacing of local .fig files',
   '',
   ...Object.values(COMMANDS).flatMap(c => c.usage.map(line => `  underpeel ${line}`)),
   '',

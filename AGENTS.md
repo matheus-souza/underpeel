@@ -1,6 +1,6 @@
 # underpeel
 
-CLI that measures the real visual spacing in local `.fig` files, for AI agents. Read `GLOSSARY.md` before you name something, and the ADRs in `docs/adr/` before you change the architecture.
+CLI and MCP server that read local `.fig` files for AI agents: screens, components, properties and the real visual spacing. Read `GLOSSARY.md` before you name something, and the ADRs in `docs/adr/` before you change the architecture.
 
 ## Conventions
 

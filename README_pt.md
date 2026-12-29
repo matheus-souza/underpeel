@@ -3,12 +3,13 @@
 </p>
 
 <p align="center">
-  <strong>O espaço real dos seus arquivos do Figma, para agentes de IA.</strong>
+  <strong>Seus arquivos do Figma para agentes de IA: componentes, propriedades e o espaço real.</strong>
   <br>
   Entra um <code>.fig</code> local, saem poucas linhas exatas. Sem API do Figma, sem token e sem Dev Mode.
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/underpeel"><img src="https://img.shields.io/npm/v/underpeel?color=e63e5c&label=npm" alt="npm"></a>
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/leitura-100%25%20local-e63e5c" alt="Leitura local">
   <img src="https://img.shields.io/badge/status-alpha-6a4b6e" alt="Alpha">
@@ -283,13 +284,24 @@ O MCP, com o harness do Copilot, fica no `~/.copilot/mcp-config.json`, o arquivo
 
 ## MCP
 
-Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa de espaçamento, e a lista de ferramentas do MCP fica lá o tempo todo. Para um agente que não executa comandos, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede. O erro de um argumento que a ferramenta não aceita diz o nome dele e os que ela aceita. As instruções dele dão o fluxo a um agente sem a skill: `screens`, depois `props` e `measure`, depois `compare`, depois `review`. A configuração de cada agente está em [Agentes](#agentes).
+Prefira a skill com o CLI quando o seu agente executa comandos: a skill entra no contexto só em uma tarefa com um `.fig` ou um link do Figma, e a lista de ferramentas do MCP fica lá o tempo todo. Para um agente que não executa comandos, `underpeel mcp` é um servidor local em stdio. Ele devolve o mesmo texto do CLI e não abre porta de rede. O erro de um argumento que a ferramenta não aceita diz o nome dele e os que ela aceita. As instruções dele dão o fluxo a um agente sem a skill: `screens`, depois `props` e `measure`, depois `compare`, depois `review`. A configuração de cada agente está em [Agentes](#agentes).
 
 Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúvida, use caminhos absolutos.
 
 ## Por que usar
 
-Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
+Um agente que constrói uma tela precisa do que uma pessoa lê no Figma. O underpeel entrega isso a partir do arquivo local, uma tela ou um componente por vez:
+
+- **Telas**: as telas de uma section, as variações e o que muda entre elas.
+- **Componentes**: componente, variante, propriedades em uso, e todas as variantes de um conjunto com o estilo de cada uma.
+- **Propriedades**: tamanho, cor, borda, raio, sombra, tipografia, texto, e os nomes das variáveis e dos estilos.
+- **Espaços**: o espaço que a pessoa vê, e do que ele é feito.
+- **Imagens**: qualquer nó em png, jpg, webp ou svg.
+- **Revisão**: uma captura da tela construída contra o design.
+
+Ele ainda não lê: todos os tokens do arquivo com seus modos, os links de protótipo e os arquivos originais das imagens.
+
+O espaço é fácil de errar. Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
 
 <p align="center">
   <img src="docs/brand/readme/compare-pt.png" alt="À esquerda, camada a camada: padding 16 e gap 12, e a tela sai com 12. À direita, com o underpeel: 28 = 16 padding + 12 gap, e a tela sai com 28.">
@@ -569,7 +581,7 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
-- `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando ele não cabe no motor, os nomes vêm de um recorte da página. Se isso também falha, os resultados vêm com um aviso que diz o motivo.
+- `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB, e minutos para uma palavra comum com um `--limit` alto. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando ele não cabe no motor, os nomes vêm de um recorte da página. Se isso também falha, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.

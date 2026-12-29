@@ -3,12 +3,13 @@
 </p>
 
 <p align="center">
-  <strong>The real spacing in your Figma files, for AI coding agents.</strong>
+  <strong>Your Figma files for AI coding agents: components, properties and the real spacing.</strong>
   <br>
   Local <code>.fig</code> in, a few exact lines out. No Figma API, no token, no Dev Mode.
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/underpeel"><img src="https://img.shields.io/npm/v/underpeel?color=e63e5c&label=npm" alt="npm"></a>
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/reads-100%25%20local-e63e5c" alt="Local reading">
   <img src="https://img.shields.io/badge/status-alpha-6a4b6e" alt="Alpha">
@@ -283,13 +284,24 @@ MCP, with the Copilot harness, is in `~/.copilot/mcp-config.json`, the file of C
 
 ## MCP
 
-Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a spacing task, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. The error for an argument that a tool does not take names it, and those that the tool takes. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
+Prefer the skill with the CLI when your agent runs commands: the skill enters the context only for a task with a `.fig` or a Figma link, and the MCP tool list stays there all the time. For an agent that runs no commands, `underpeel mcp` is a local server on stdio. It gives the same text as the CLI and opens no network port. The error for an argument that a tool does not take names it, and those that the tool takes. Its instructions give the flow to an agent without the skill: `screens`, then `props` and `measure`, then `compare`, then `review`. The configuration of each agent is in [Agents](#agents).
 
 A relative path starts at the folder where the client starts the server. Use absolute paths when you are not sure.
 
 ## Why
 
-A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
+An agent that builds a screen needs what a person reads in Figma. underpeel gives it from the local file, one screen or component at a time:
+
+- **Screens**: the screens of a section, their variations and what changes between them.
+- **Components**: component, variant, properties in use, and every variant of a set with its style.
+- **Properties**: size, color, border, radius, shadow, type, text, and the names of the variables and styles.
+- **Spacing**: the space that a person sees, and what it is made of.
+- **Images**: any node as png, jpg, webp or svg.
+- **Review**: a capture of the built screen against the design.
+
+It does not read these yet: all the tokens of the file with their modes, prototype links, and the original image files.
+
+Spacing is easy to get wrong. A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
 
 <p align="center">
   <img src="docs/brand/readme/compare-en.png" alt="On the left, layer by layer: padding 16 and gap 12, and the screen gets 12. On the right, with underpeel: 28 = 16 padding + 12 gap, and the screen gets 28.">
@@ -569,7 +581,7 @@ For most reads, underpeel does not give the whole file to the engine. It gives a
 These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` and `tree` read a cut.
-- `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that does not fit in the engine, they come from a cut of the page. If that also fails, the results come with a warning that says why.
+- `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that does not fit in the engine, they come from a cut of the page. If that also fails, the results come with a warning that says why.
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
