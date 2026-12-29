@@ -3,6 +3,7 @@
  * of the system.
  */
 import { execFile, execFileSync, type ExecFileException } from 'node:child_process';
+import { debug } from './debug.ts';
 
 const PS = '/bin/ps';
 /** Milliseconds between two looks at the memory of a process. */
@@ -23,6 +24,8 @@ export function startedAt(pid: number): string | undefined {
   }
 }
 
+let told = false;
+
 /** The programs that say the memory of a process. */
 const READERS = { footprint: '/usr/bin/footprint', ps: PS };
 
@@ -39,7 +42,15 @@ export function memoryOf(pid: number, answer: (mb: number | undefined, error?: E
     ask(ps, ['-o', 'rss=', '-p', String(pid)], (error, kb, problem) => {
       // An exit with no words is how `ps` says that the process ended.
       if (error && (typeof error.code !== 'number' || problem.trim())) answer(undefined, error);
-      else answer(kb.trim() ? Number(kb) / 1024 : undefined);
+      else {
+        // A process that is ending has 0.
+        const mb = Number(kb) / 1024 || undefined;
+        if (mb !== undefined && !told) {
+          told = true;
+          debug('footprint gives no answer: the memory comes from ps, without the part that macOS compressed');
+        }
+        answer(mb);
+      }
     });
   });
 }
