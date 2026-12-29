@@ -2,6 +2,15 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the titles of the merged pull requests. Edit it in the pull request of the version.
 
+## 0.1.2 (2026-12-29)
+
+**Fixed**
+- On macOS, the memory limit counts compressed memory. Before, the engine could pass the limit when the memory of the Mac was full (#37)
+- `find --json` says `complete: false` when a page was not searched (#34)
+
+**Faster**
+- `find` with a common word in a large file reads less: 29 seconds in place of 340 in one test. A high `--limit` still takes longer (#38)
+
 ## 0.1.1 (2026-12-28)
 
 This version makes large files and macOS work better.
