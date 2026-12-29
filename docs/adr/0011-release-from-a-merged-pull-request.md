@@ -18,4 +18,5 @@ npm trusts the workflow only from that environment (trusted publishing). So the 
 - Approve or refuse a release that waits before you run `npm run release` again. The new notes replace the ones of a version without a tag.
 - Do not merge a change of `.github/workflows` while a release waits. GitHub then refuses the tag, and the version needs a new number.
 - npm accepts a trusted publisher only for a package that exists. A person publishes the first version by hand.
+- A pull request builds and tests the packages only on Linux, because macOS runners are scarce and it waited for hours. A release tests the four systems before the approval, so a macOS error appears there, and needs a new version. For a change that can break macOS, run the Release workflow by hand on the branch first: `gh workflow run release.yml --ref <branch>`. It publishes nothing.
 - `retry.yml` runs a job again only when GitHub had no computer for it. A job that ran and failed stays failed.
