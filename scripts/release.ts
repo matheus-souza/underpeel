@@ -58,9 +58,8 @@ export function notesOf(changelog: string, version: string): string {
 const run = (command: string, ...args: string[]): string => execFileSync(command, args, { encoding: 'utf8' }).trim();
 
 function main(args: string[]): void {
-  const changelog = readFileSync('CHANGELOG.md', 'utf8');
   if (args[0] === '--notes') {
-    console.log(notesOf(changelog, args[1] ?? ''));
+    console.log(notesOf(readFileSync('CHANGELOG.md', 'utf8'), args[1] ?? ''));
     return;
   }
   const dry = args.includes('--dry-run');
