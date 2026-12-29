@@ -2,6 +2,21 @@
   "name": "underpeel",
   "version": "0.1.1",
   "description": "Reads local .fig files for coding agents: screens, components, properties and the real visual spacing.",
+  "keywords": [
+    "figma",
+    "fig",
+    "design",
+    "design-to-code",
+    "design-system",
+    "design-review",
+    "spacing",
+    "components",
+    "ai-agents",
+    "coding-agent",
+    "mcp",
+    "mcp-server",
+    "cli"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

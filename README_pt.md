@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/underpeel"><img src="https://img.shields.io/npm/v/underpeel?color=e63e5c&label=npm" alt="npm"></a>
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL-CLI-8a4a93" alt="macOS, Linux, WSL">
   <img src="https://img.shields.io/badge/leitura-100%25%20local-e63e5c" alt="Leitura local">
   <img src="https://img.shields.io/badge/status-alpha-6a4b6e" alt="Alpha">
