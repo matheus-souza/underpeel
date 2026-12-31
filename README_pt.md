@@ -589,7 +589,7 @@ images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
 - Sem uma pasta, ele lista as imagens e não grava nada.
 - Uma imagem aparece uma vez, com as camadas que a usam. Camadas de mesmo nome têm um id só, e `+62` conta as outras.
 - O nome de um arquivo vem do seu conteúdo. Ele nunca grava por cima de outro arquivo.
-- Uma imagem de biblioteca pode estar fora do arquivo: `not in the file`.
+- Uma imagem de biblioteca pode estar fora do arquivo: `not in the file`. Uma imagem de mais de 256 MB não é lida.
 - Ícones e desenhos não têm arquivo de imagem. Grave-os com `render` em um `.svg`.
 
 ### Variáveis e seus modos

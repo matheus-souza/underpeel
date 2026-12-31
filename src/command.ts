@@ -8,6 +8,8 @@ export interface Command<R extends Reply = Reply> {
   run(args: string[]): Promise<R>;
   /** Writes files or serves a protocol: it has no response to divide, so no --from and no --out. */
   plain?: true;
+  /** The arguments that give a long response also in a plain command: they take `--from` and `--out`. */
+  long?: (args: string[]) => boolean;
 }
 
 /** Options that every command with a response takes. */

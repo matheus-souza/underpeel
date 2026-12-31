@@ -20,15 +20,17 @@ export function formatRendered({ path, width, height, warnings }: RenderedImage)
 
 export const renderCommand: Command<string> = {
   plain: true,
+  long: args => args.includes('--originals'),
   usage: [
     'render <file.fig> <node> <out.png|jpg|webp|svg> [--scale N]   image of a node',
-    'render <file.fig> <node> [folder] --originals   the image files that a node uses, as they came to the design',
+    'render <file.fig> <node> [folder] --originals [--from N]   the image files that a node uses, as they came to the design',
   ],
   async run(args) {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { scale: { type: 'string' }, originals: { type: 'boolean' } } });
     const { file, asked, rest: [out, extra] } = await target(positionals);
     const node = asked[0]?.node;
-    if (values.originals && file && node && extra === undefined) {
+    if (values.originals) {
+      if (!file || !node || extra !== undefined) throw new UsageError('render --originals needs a file and a node, and takes a folder');
       if (values.scale !== undefined) throw new UsageError('--originals takes no --scale');
       const { root, images } = await originals(file, node, out);
       return formatOriginals(root, images);

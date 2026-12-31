@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { renderCommand } from '../src/commands/render.ts';
+import { respond } from '../src/reply.ts';
 import { kindOf } from '../src/fig/images.ts';
 import { entry, writeFig } from './fig-fixture.ts';
 
@@ -70,11 +71,13 @@ test('with a folder, each file is written there as it is, and never over another
 test('a folder that cannot be made or written, a cloud address and --scale are errors', async () => {
   const file = join(dir, 'file');
   writeFileSync(file, '');
-  await assert.rejects(run(join(file, 'in')));
+  await assert.rejects(run(file), /file is a file, or is inside one\.\nGive a folder/);
+  await assert.rejects(run(join(file, 'in')), /is a file, or is inside one/);
   mkdirSync(join(dir, 'taken', 'aaaaaaaaaaaa.png'), { recursive: true });
-  await assert.rejects(run(join(dir, 'taken')), /is a folder|EISDIR/);
+  await assert.rejects(run(join(dir, 'taken')), /aaaaaaaaaaaa\.png is there, and it is another file/);
   await assert.rejects(run('gs://bucket/x'), /only local files/);
   await assert.rejects(run('--scale', '2'), /--originals takes no --scale/);
+  await assert.rejects(renderCommand.run([fig, '--originals']) as Promise<string>, /needs a file and a node/);
 });
 
 test('a node without images says what to do with a drawing, and a .fig with no ZIP keeps no image file', async () => {
@@ -103,4 +106,28 @@ test('the size of each format that Figma takes', () => {
   assert.equal(kindOf(bytes('RIFF....WEBPOTHER')), undefined);
   assert.equal(kindOf(bytes('RIFF....WAVE')), undefined);
   assert.equal(kindOf(Buffer.from('short')), undefined);
+});
+
+test('an image that is in the file is never said to be missing', async () => {
+  answer({ id: '1:1', name: 'T', type: 'TEXT', characters: 'ab', characterStyleOverrides: [0, 1], styleOverrideTable: { 1: { fills: [image(A)] }, 2: { fills: [image(B)] } } });
+  assert.match(await run(), /^T \[1:1\]: 1 original image\naaaaaaaaaaaa 1200x800 png/);
+  // The list of the ZIP, with another size of the image.
+  const huge = readFileSync(fig);
+  huge.writeUInt32LE(300 * 1024 ** 2, huge.indexOf(Buffer.from('PK\x01\x02', 'latin1')) + 24);
+  const large = join(dir, 'large.fig');
+  writeFileSync(large, huge);
+  assert.match(await renderCommand.run([large, '1:1', '--originals']) as string, /^aaaaaaaaaaaa not read: larger than 256 MB: "T" \[1:1\]$/m);
+  const broken = join(dir, 'cut.fig');
+  writeFileSync(broken, readFileSync(fig).subarray(0, -30));
+  await assert.rejects(renderCommand.run([broken, '1:1', '--originals']) as Promise<string>, /not a \.fig that underpeel can read/);
+});
+
+test('a long list goes on with --from, and an image of a node still takes none', async () => {
+  const many = Array.from({ length: 500 }, (_, i) => layer(`2:${i}`, `Photo number ${i}`, { fills: [image(i.toString(16).padStart(40, '0'))] }));
+  answer({ id: '1:1', name: 'Many', type: 'FRAME', children: many });
+  const first = await respond(renderCommand, [fig, '1:1', '--originals']);
+  const [, from] = /--from (\d+)/.exec(first) ?? [];
+  assert.ok(from);
+  assert.match(await respond(renderCommand, [fig, '1:1', '--originals', '--from', from]), /Photo number 499/);
+  await assert.rejects(respond(renderCommand, [fig, '1:1', 'a.png', '--from', '2']), /--from/);
 });

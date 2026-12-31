@@ -1,21 +1,14 @@
 /** The image files that a .fig keeps: each one under the hash of its content. */
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, fstatSync, openSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
-import { FigFormatError } from './error.ts';
+import { HEADER, isCanvas } from './canvas.ts';
 import { readAt, readZip, STORED, type Entry } from './zip.ts';
 
 /** Larger than any image that Figma takes. A small entry can ask for much more memory. */
-const MAX_IMAGE = 256 * 1024 ** 2;
+export const MAX_IMAGE = 256 * 1024 ** 2;
 
-/** An old .fig has no ZIP, and keeps no image file. */
-function entriesOf(fd: number): Entry[] {
-  try {
-    return readZip(fd);
-  } catch (error) {
-    if (error instanceof FigFormatError) return [];
-    throw error;
-  }
-}
+/** An old .fig has no ZIP, and keeps no image file. Another file that is not a ZIP is an error: its images are not known. */
+const entriesOf = (fd: number): Entry[] => isCanvas(readAt(fd, 0, Math.min(HEADER, fstatSync(fd).size))) ? [] : readZip(fd);
 
 function content(ref: string, data: Buffer): Buffer {
   try {
@@ -25,13 +18,17 @@ function content(ref: string, data: Buffer): Buffer {
   }
 }
 
-/** Gives to `use` the content of each image of `refs` that the file has, one at a time. */
-export function eachImage(file: string, refs: Set<string>, use: (ref: string, data: Buffer) => void): void {
+/** Gives to `use` the content of each image of `refs` that the file has, one at a time. Without it, the image is too large. */
+export function eachImage(file: string, refs: Set<string>, use: (ref: string, data?: Buffer) => void): void {
   const fd = openSync(file, 'r');
   try {
     for (const { name, method, at, compressed, size } of entriesOf(fd)) {
       const [, ref] = /^images\/([0-9a-f]{40})$/.exec(name.toString('latin1')) ?? [];
-      if (ref === undefined || !refs.has(ref) || Math.max(size, compressed) > MAX_IMAGE) continue;
+      if (ref === undefined || !refs.has(ref)) continue;
+      if (Math.max(size, compressed) > MAX_IMAGE) {
+        use(ref);
+        continue;
+      }
       const data = readAt(fd, at, compressed);
       use(ref, method === STORED ? data : content(ref, data));
     }

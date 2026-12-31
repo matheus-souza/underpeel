@@ -16,11 +16,12 @@ function common(command: Command, args: string[]): Common {
   });
   const taken = new Set<number>();
   const result: Common = { rest: args };
+  const plain = command.plain && !command.long?.(args);
   for (const token of tokens) {
     if (token.kind !== 'option') continue;
     const { name, index, value, inlineValue } = token;
     if (name === 'help') result.help = true;
-    if (command.plain || (name !== 'from' && name !== 'out')) continue;
+    if (plain || (name !== 'from' && name !== 'out')) continue;
     if (value === undefined || value === '' || (!inlineValue && value.startsWith('-'))) {
       throw new UsageError(`--${name} needs ${name === 'out' ? 'a file' : 'a number'}`);
     }

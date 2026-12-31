@@ -108,7 +108,7 @@ const TOOLS: Record<string, Tool> = {
     command: renderCommand,
     description: 'Save an image of a node.',
     positionals: ['file', 'node', 'out'],
-    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg, or a folder' }, scale: { type: 'number' }, originals: { type: 'boolean', description: 'source images' } },
+    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg; folder for originals' }, scale: { type: 'number' }, originals: { type: 'boolean' }, from: FROM },
     required: [],
   },
   review: {
