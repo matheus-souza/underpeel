@@ -863,15 +863,16 @@ const TOKEN_TYPES: Record<string, string> = { COLOR: 'color', FLOAT: 'number', S
 
 /** The local variables of the file, or those that a node uses and the ones that they point at, with every value. */
 export async function readTokens(file: string, node?: string): Promise<TokenFile> {
-  type Given = number | string | boolean | { type?: string; id?: string };
-  const { variables, collections = [], missingVariables = [] } = parsed<{
+  type Given = number | string | boolean | { type?: string; id?: string } | null;
+  const { variables, collections = [], missingVariables = [], _figlens } = parsed<{
     collections?: (Collection & { name: string })[];
     variables?: { id: string; name: string; resolvedType: string; variableCollectionId: string;
       codeSyntax?: Record<string, string>; valuesByMode?: Record<string, Given> }[];
     missingVariables?: string[];
+    _figlens?: { extendedCollections?: unknown[] };
   }>(await run(['variables', file, ...(node === undefined ? [] : [node])], [node ?? VARIABLES]));
   if (!variables) throw badAnswer('the engine returned no variables');
-  const raw = (value: Given): RawValue =>
+  const raw = (value: Exclude<Given, null>): RawValue =>
     typeof value === 'object' && value.id !== undefined ? { alias: value.id } : value as RawValue;
   return {
     collections: collections.map(({ id, name, defaultModeId, modes }) =>
@@ -879,8 +880,11 @@ export async function readTokens(file: string, node?: string): Promise<TokenFile
     tokens: variables.map(v => ({
       id: v.id, name: v.name, type: TOKEN_TYPES[v.resolvedType] ?? v.resolvedType.toLowerCase(),
       collection: v.variableCollectionId, code: v.codeSyntax ?? {},
-      values: Object.fromEntries(Object.entries(v.valuesByMode ?? {}).map(([mode, value]) => [mode, raw(value)])),
+      values: Object.fromEntries(Object.entries(v.valuesByMode ?? {})
+        // The engine gives null for a kind of value that it does not know.
+        .flatMap(([mode, value]) => value === null ? [] : [[mode, raw(value)]])),
     })),
     missing: missingVariables,
+    extended: _figlens?.extendedCollections?.length ?? 0,
   };
 }

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { tokensCommand } from '../../src/commands/tokens.ts';
-import { bytes, MAX_BYTES } from '../../src/limit.ts';
 import { respond } from '../../src/reply.ts';
 
 const SDS = 'samples/simple-design-system.fig';
@@ -13,7 +12,7 @@ test('the collections of the file, and one of them in a single response', async 
   assert.match(all, /: 9 collections, 381 variables\./);
   assert.match(all, /^Color: 137 color; modes SDS Light \(default\) \| SDS Dark$/m);
   const color = await respond(tokensCommand, [SDS, '--collection', 'Color']);
-  assert.ok(bytes(color) < MAX_BYTES);
+  assert.doesNotMatch(color, /^incomplete/m);
   // The value that the design system publishes for each theme.
   assert.match(color, /^Background\/Default\/Default: #ffffff \(White\/1000\) \| #1e1e1e \(Gray\/900\); web var\(--sds-color-background-default-default\)$/m);
 });

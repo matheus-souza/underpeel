@@ -533,8 +533,9 @@ O `tokens` dá o tema do design: cada variável com o valor em cada modo, como c
 ```console
 $ underpeel tokens design.fig
 design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
-Radius: 2 number; modes Medium (default) | Large | Small
+Colors (deprecated): 3 color; modes Default Light (default) | Default Dark
 Color: 137 color; modes SDS Light (default) | SDS Dark
+...
 ```
 
 Depois peça uma coleção, ou só o que um nó usa:
@@ -544,8 +545,10 @@ $ underpeel tokens design.fig 175:4454
 Footer [175:4454]: 12 variables, 0 colors without a variable
 Color; modes SDS Light (default) | SDS Dark
   Background/Default/Default: #ffffff (White/1000) | #1e1e1e (Gray/900); web var(--sds-color-background-default-default)
+  ...
 Size; mode Default
   Space/800: 32; web var(--sds-size-space-800)
+  ...
 ```
 
 - Os valores seguem a ordem dos modos. `(White/1000)` é a variável para onde esta aponta.

@@ -23,6 +23,8 @@ export interface TokenFile {
   tokens: Token[];
   /** The ids that something uses and the file does not have, as of a library. */
   missing: string[];
+  /** How many collections extend one of these with values of their own, which the engine does not read. */
+  extended: number;
 }
 
 /** The value of a token in one mode of its collection. */
@@ -32,7 +34,7 @@ export interface ModeValue {
   value?: string | number | boolean;
   /** The variable that this one points at. */
   alias?: string;
-  /** The mode of the last collection, when it has more than one: which one applies depends on the screen. */
+  /** The mode taken in another collection that has more than one: which one applies depends on the screen. */
   aliasMode?: string;
   why?: string;
 }
@@ -50,7 +52,8 @@ function plain(value: Exclude<RawValue, { alias: string }>): string | number | b
 
 /** Follows the aliases of a token to its value in `mode`. */
 function follow(token: Token, mode: Mode, tokens: Map<string, Token>, collections: Map<string, Collection>): ModeValue {
-  const result: ModeValue = { mode: mode.name };
+  const asked = mode.name;
+  const result: ModeValue = { mode: asked };
   const seen = new Set<string>();
   let at = token, value = token.values[mode.id];
   while (typeof value === 'object' && 'alias' in value) {
@@ -62,9 +65,9 @@ function follow(token: Token, mode: Mode, tokens: Map<string, Token>, collection
     if (next.collection !== at.collection) {
       // The file does not tie the modes of two collections. The one with the same name is the likely one.
       const modes = collections.get(next.collection)?.modes ?? [];
-      const picked = modes.find(m => m.name === mode.name) ?? modes.find(m => m.default) ?? modes[0];
-      if (modes.length > 1) result.aliasMode = picked!.name;
-      else delete result.aliasMode;
+      const picked = modes.find(m => m.name === asked) ?? modes.find(m => m.default) ?? modes[0];
+      // The first one that is not of the same name is what makes the value uncertain.
+      if (modes.length > 1 && (result.aliasMode ?? asked) === asked) result.aliasMode = picked!.name;
       mode = picked ?? mode;
     }
     at = next;
@@ -144,7 +147,7 @@ export function looseColors(root: DesignNode, styles: Record<string, { name: str
     if (isHidden(node)) return;
     const ids = node.styles ?? {};
     see(node.fills, node.id, ids['fill'] ?? ids['fills']);
-    see(node.strokes, node.id, ids['stroke'] ?? ids['strokes']);
+    if (node.strokeWeight !== 0) see(node.strokes, node.id, ids['stroke'] ?? ids['strokes']);
     see(node.effects, node.id, ids['effect'] ?? ids['effects']);
     // Only the runs that some character uses.
     const runs = new Set(node.characterStyleOverrides ?? []);
@@ -156,6 +159,13 @@ export function looseColors(root: DesignNode, styles: Record<string, { name: str
   walk(root);
   return [...found.values()].sort((a, b) => b.count - a.count);
 }
+
+/** The name of a collection, with its id when another one has the same name. */
+export const label = ({ id, name }: Collection, all: Collection[]): string =>
+  all.filter(c => c.name === name).length > 1 ? `${oneLine(name)} [${id}]` : oneLine(name);
+
+const extendedText = (extended: number): string[] => extended
+  ? [`${count(extended, 'collection')} ${extended === 1 ? 'extends' : 'extend'} these with other values, which underpeel does not read: check them in Figma`] : [];
 
 const modesText = ({ modes }: Collection): string =>
   `${modes.length === 1 ? 'mode' : 'modes'} ${modes.map(m => `${oneLine(m.name)}${m.default && modes.length > 1 ? ' (default)' : ''}`).join(' | ')}`;
@@ -174,32 +184,33 @@ function tokenText({ name, code = {}, values }: Resolved): string {
 }
 
 /** The collections of the file, one for each line. */
-export function formatCollections(file: string, { collections, tokens }: TokenFile, command: string): string {
+export function formatCollections(file: string, { collections, tokens, extended }: TokenFile, command: string): string {
   if (!collections.length) return `${oneLine(file)}: no local variables. With a node, the variables of a library that it uses show too`;
-  const names = collections.map(c => c.name);
   return [
-    `${oneLine(file)}: ${count(collections.length, 'collection')}, ${count(tokens.length, 'variable')}. Ask one: ${command} --collection ${quote(names[0]!)}`,
+    `${oneLine(file)}: ${count(collections.length, 'collection')}, ${count(tokens.length, 'variable')}. Ask one: ${command} --collection ${quote(collections[0]!.name)}`,
     ...collections.map(c => {
       const own = tokens.filter(t => t.collection === c.id);
       const types = [...new Set(own.map(t => t.type))].map(type => `${own.filter(t => t.type === type).length} ${type}`);
-      const twice = names.filter(name => name === c.name).length > 1 ? ` [${c.id}]` : '';
-      return `${oneLine(c.name)}${twice}: ${types.join(', ') || 'empty'}; ${modesText(c)}`;
+      return `${label(c, collections)}: ${types.join(', ') || 'empty'}; ${modesText(c)}`;
     }),
+    ...extendedText(extended),
   ].join('\n');
 }
 
-export const formatCollection = ({ collection, tokens }: Group): string => [
+export const formatCollection = ({ collection, tokens }: Group, extended: number): string => [
   `${oneLine(collection.name)}: ${count(tokens.length, 'variable')}; ${modesText(collection)}`,
+  ...extendedText(extended),
   ...tokens.map(tokenText),
 ].join('\n');
 
 /** The variables that a node uses, by collection, then its colors without a variable. */
-export function formatUsed(node: { id: string; name: string }, groups: Group[], missing: number, colors?: LooseColor[]): string {
+export function formatUsed(node: { id: string; name: string }, groups: Group[], { missing, extended }: TokenFile, colors?: LooseColor[]): string {
   const total = groups.reduce((sum, g) => sum + g.tokens.length, 0);
   return [
     `${oneLine(node.name)} [${node.id}]: ${count(total, 'variable')}${colors ? `, ${count(colors.length, 'color')} without a variable` : ''}`,
-    ...(missing ? [`${count(missing, 'variable')} not in the file, as of a library: no name and no value`] : []),
-    ...groups.flatMap(g => [`${oneLine(g.collection.name)}; ${modesText(g.collection)}`, ...g.tokens.map(t => `  ${tokenText(t)}`)]),
+    ...(missing.length ? [`${count(missing.length, 'variable')} not in the file, as of a library: no name and no value`] : []),
+    ...extendedText(extended),
+    ...groups.flatMap(g => [`${label(g.collection, groups.map(one => one.collection))}; ${modesText(g.collection)}`, ...g.tokens.map(t => `  ${tokenText(t)}`)]),
     ...(colors?.length ? ['colors without a variable', ...colors.map(c =>
       `  ${c.color} x${c.count}${c.style === undefined ? '' : `, style ${quote(c.style)}`}, first in ${c.node}`)] : []),
   ].join('\n');

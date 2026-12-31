@@ -133,6 +133,40 @@ test('a file without variables says so, and a wrong question says what is right'
   await assert.rejects(tokensCommand.run([]), UsageError);
 });
 
+test('a chain of variables keeps the mode that was asked, and says which other mode it took', async () => {
+  const mode = (modeId: string, name = modeId) => ({ modeId, name });
+  engineSays({
+    collections: [
+      { id: 'theme', name: 'Theme', defaultModeId: 'l', modes: [mode('l', 'Light'), mode('d', 'Dark')] },
+      { id: 'alias', name: 'Same', defaultModeId: 'a', modes: [mode('a', 'Value')] },
+      { id: 'palette', name: 'Same', defaultModeId: 'pl', modes: [mode('pl', 'Light'), mode('pd', 'Dark')] },
+      { id: 'device', name: 'Device', defaultModeId: 'ph', modes: [mode('ph', 'Phone'), mode('ta', 'Tablet')] },
+    ],
+    variables: [
+      variable('t:1', 'page', 'theme', 'COLOR', { l: to('a:1'), d: to('a:1') }),
+      variable('a:1', 'surface', 'alias', 'COLOR', { a: to('p:1') }),
+      variable('p:1', 'paper', 'palette', 'COLOR', { pl: rgb(1), pd: rgb(0) }),
+      variable('t:2', 'pad', 'theme', 'FLOAT', { l: to('d:1'), d: to('d:1') }),
+      variable('d:1', 'space', 'device', 'FLOAT', { ph: to('a:2'), ta: 24 }),
+      variable('a:2', 'base', 'alias', 'FLOAT', { a: 16 }),
+      variable('t:3', 'odd', 'theme', 'FLOAT', { l: null, d: 1 }),
+    ],
+    _figlens: { extendedCollections: [{}] },
+  });
+  const note = '1 collection extends these with other values, which underpeel does not read: check them in Figma';
+  assert.deepEqual((await tokens('--collection=Theme')).split('\n'), [
+    'Theme: 3 variables; modes Light (default) | Dark', note,
+    'page: #ffffff (surface in Light) | #000000 (surface in Dark)',
+    'pad: 16 (space in Phone) in all modes',
+    'odd: no value | 1',
+  ]);
+  const all = await tokens();
+  assert.match(all, /^Same \[alias\]: 1 color, 1 number; mode Value\nSame \[palette\]: 1 color/m);
+  assert.ok(all.endsWith(note));
+  assert.equal((JSON.parse(await tokens('--json')) as { extended: number }).extended, 1);
+  engineSays(variables);
+});
+
 test('two collections with one name need an id', () => {
   const same: Collection[] = [{ id: 'a', name: 'Size', modes: [] }, { id: 'b', name: 'Size', modes: [] }];
   assert.throws(() => pick(same, 'Size'), /2 collections have the name "Size": use an id: a, b/);
