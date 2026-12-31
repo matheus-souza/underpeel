@@ -125,6 +125,24 @@ test('when a cut with the variables fails, the variables have a cut of their own
   assert.notEqual(variables, cut);
 });
 
+test('when the variables make a cut too large, each read takes its own cut, also when the whole file does not fit', async () => {
+  // Only the first cut and the whole file do not fit.
+  const only = (first: string): void => engine(`if [ "$2" = '${file}' ] || { [ "$1" = ${first} ] && [ "$(grep -c "^${first}" '${log}')" = 1 ]; }; then ${TOO_MANY}; fi
+case $1 in variables) echo '{"variables":[]}' ;; *) echo ${REPLY} ;; esac`);
+  only('nodes');
+  assert.equal((await readNode(file, '1:1', true)).id, '1:1');
+  assert.deepEqual([read().length, new Set(read()).size], [2, 2]);
+  removeCuts();
+  rmSync(log);
+  only('variables');
+  await readNode(file, '1:1', true);
+  await readGapVariables(file);
+  const [first, shared, own] = read();
+  assert.equal(shared, first);
+  assert.ok(isCut(own!) && own !== first);
+  assert.equal(read().length, 3);
+});
+
 const TOO_MANY = 'echo "figlens: $2: parse budget exceeded: decoded items (limit 16777216)" >&2; exit 1';
 /** A match in a page. The engine sees the same matches in each cut, as when the pages use one another. */
 const match = (page: number, reason: string, name = `P${page}`): object => ({
