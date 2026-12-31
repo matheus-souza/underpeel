@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkPage } from '../src/check-page.ts';
+import type { DesignNode } from '../src/node.ts';
+import { pageScript } from '../src/page-script.ts';
+import { parsePage, type Item, type Page, type Rect } from '../src/page.ts';
+import { leavesOf } from '../src/pair-page.ts';
+
+const WHITE = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }];
+const node = (id: string, type: string, [x, y, width, height]: Rect, more: Partial<DesignNode> = {}): DesignNode =>
+  ({ id, name: id, type, absoluteBoundingBox: { x, y, width, height }, ...more });
+const label = (id: string, characters: string, box: Rect, align = 'LEFT'): DesignNode =>
+  node(id, 'TEXT', box, { characters, fills: WHITE, style: { lineHeightPx: box[3], textAlignHorizontal: align } });
+const text = (value: string, box: Rect): Item => ({ kind: 'text', box, text: value });
+const page = (root: Rect, items: Item[]): Page => ({ root, items });
+const lines = (root: DesignNode, screen: Page, ignore?: string[]) => {
+  const { differences, checked, total } = checkPage(root, screen, ignore);
+  return { checked, total, lines: differences.map(({ spacing: s, design, screen: value }) =>
+    `${s.kind === 'pair' ? `${s.from.id} > ${s.to.id}` : `${s.side} > ${s.to.id}`}: ${design} ${value}`) };
+};
+
+/** A card of 200 x 100 at 1000,500: a title, a text 8 below it, and a button with its label. */
+const card = (): DesignNode => node('card', 'FRAME', [1000, 500, 200, 124], {
+  fills: WHITE, layoutMode: 'VERTICAL', itemSpacing: 8, paddingTop: 16, paddingLeft: 16, paddingBottom: 16, paddingRight: 16,
+  children: [label('title', 'Title', [1016, 516, 40, 20]), label('body', 'Body', [1016, 544, 168, 20]),
+    node('button', 'FRAME', [1016, 572, 168, 36], { fills: WHITE, layoutMode: 'HORIZONTAL', paddingTop: 8, paddingBottom: 8, paddingLeft: 12, paddingRight: 12,
+      children: [label('go', 'Go', [1028, 580, 20, 20])] })],
+});
+const built = (gap = 8, words = ['Title', 'Body', 'Go']): Page => page([0, 0, 200, 116 + gap], [
+  { kind: 'box', box: [0, 0, 200, 116 + gap] }, text(words[0]!, [16, 16, 40, 20]), text(words[1]!, [16, 36 + gap, 33, 20]),
+  { kind: 'box', box: [16, 64 + gap, 168, 36] }, text(words[2]!, [28, 72 + gap, 20, 20]),
+]);
+
+test('a page as the design has no difference, and a gap that changed has one line', () => {
+  assert.deepEqual(lines(card(), built()).lines, []);
+  assert.deepEqual(lines(card(), built(12)).lines, ['title > body: 8 12']);
+  // 1 px is inside the tolerance.
+  assert.deepEqual(lines(card(), built(9)).lines, []);
+});
+
+test('other texts still find their layer, by the place and the box around them', () => {
+  assert.deepEqual(lines(card(), built(12, ['Ana', 'A longer text', 'Save'])).lines, ['title > body: 8 12']);
+});
+
+test('a text narrower than its box says nothing on the side that it is not aligned to', () => {
+  const { checked, total } = lines(card(), built());
+  // The right side of the body, which fills the card in the design.
+  assert.ok(checked < total);
+  const centered = node('row', 'FRAME', [0, 0, 100, 20], { layoutMode: 'HORIZONTAL', children: [label('a', 'Name', [10, 0, 80, 20], 'CENTER')] });
+  const { spacings } = { spacings: lines(centered, page([0, 0, 100, 20], [text('Another', [30, 0, 40, 20])])) };
+  assert.equal(spacings.lines.length, 0);
+});
+
+test('with something else between two layers, their space is unknown', () => {
+  const screen = built(40);
+  screen.items.splice(2, 0, text('New line', [16, 40, 60, 20]));
+  assert.ok(!lines(card(), screen).lines.some(line => line.startsWith('title > body')));
+  // The same for an edge: a new text above the title.
+  const moved = built();
+  const below: Item[] = moved.items.slice(1).map(item => ({ ...item, box: [item.box[0], item.box[1] + 30, item.box[2], item.box[3]] }));
+  const top = page([0, 0, 200, 154], [{ kind: 'box', box: [0, 0, 200, 154] }, text('Something with no place in the design at all', [16, 12, 180, 20]), ...below]);
+  assert.ok(!lines(card(), top).lines.some(line => line.startsWith('top >')));
+});
+
+test('layers in a row under a title share its space, and each one is seen alone', () => {
+  const row = node('row', 'FRAME', [0, 0, 100, 60], { layoutMode: 'VERTICAL', itemSpacing: 10, children: [label('title', 'Title', [0, 0, 100, 20]),
+    node('items', 'FRAME', [0, 30, 100, 20], { layoutMode: 'HORIZONTAL', itemSpacing: 20, children: [label('a', 'One', [0, 30, 30, 20]), label('b', 'Two', [50, 30, 30, 20])] })] });
+  const screen = page([0, 0, 100, 60], [text('Title', [0, 0, 40, 20]), text('One', [0, 34, 30, 20]), text('Two', [50, 34, 30, 20])]);
+  assert.deepEqual(lines(row, screen).lines, ['title > items: 10 14']);
+});
+
+test('pieces of one text side by side are one text', () => {
+  const price = node('box', 'FRAME', [0, 0, 100, 50], { layoutMode: 'VERTICAL', itemSpacing: 10, children: [label('price', '$ 50', [0, 0, 40, 20]), label('per', 'a month', [0, 30, 50, 20])] });
+  const screen = page([0, 0, 100, 50], [text('$', [0, 2, 10, 16]), text('50', [12, 0, 28, 20]), text('a month', [0, 26, 50, 20])]);
+  assert.deepEqual(lines(price, screen).lines, ['price > per: 10 6']);
+});
+
+test('an icon is measured by what it draws, and a photo by its element', () => {
+  const icon = node('icon', 'FRAME', [0, 0, 24, 24], { children: [node('shape', 'VECTOR', [4, 4, 16, 16], { fills: WHITE })] });
+  const row = node('row', 'FRAME', [0, 0, 100, 24], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [icon, label('name', 'Name', [32, 2, 40, 20])] });
+  const screen = (more: Partial<Item>) => page([0, 0, 100, 24], [{ kind: 'image', box: [0, 0, 24, 24], ...more }, text('Name', [36, 2, 40, 20])]);
+  assert.deepEqual(lines(row, screen({ ink: [4, 4, 16, 16] })).lines, ['icon > name: 12 16']);
+  assert.deepEqual(lines(row, screen({})).lines, ['icon > name: 12 16']);
+  // What it draws goes to 24, so 12 px stay free. The end of the row still differs.
+  assert.deepEqual(lines(row, screen({ ink: [4, 4, 20, 16] })).lines, ['right > name: 28 24']);
+});
+
+test('a painted layer with nothing inside is a shape, and hidden layers are out', () => {
+  const root = node('root', 'FRAME', [0, 0, 100, 100], { children: [node('photo', 'FRAME', [0, 0, 100, 50], { fills: WHITE }),
+    node('off', 'TEXT', [0, 60, 10, 10], { visible: false }), node('group', 'FRAME', [0, 60, 100, 20], { fills: WHITE, children: [label('t', 'T', [0, 60, 10, 20])] })] });
+  assert.deepEqual(leavesOf(root).map(leaf => `${leaf.kind} ${leaf.node.id}`), ['image photo', 'box group', 'text t']);
+});
+
+test('a page with other content is not compared, and the layers that are not there are named', () => {
+  const other = checkPage(card(), page([0, 0, 200, 100], [text('Title', [16, 16, 40, 20])]));
+  assert.deepEqual([other.checked, other.differences.length, other.layers], [0, 0, 4]);
+  assert.deepEqual(other.missing.map(layer => layer.id), ['body', 'button', 'go']);
+  const screen = built();
+  assert.equal(checkPage(card(), screen).widths, undefined);
+  assert.deepEqual(checkPage(card(), { ...screen, root: [0, 0, 220, 124] }).widths, { design: 200, page: 220 });
+});
+
+test('an ignored layer takes its spaces out, and does not count as missing', () => {
+  const screen = built(12);
+  assert.deepEqual(lines(card(), screen, ['body']).lines, []);
+  assert.ok(lines(card(), screen, ['body']).total < lines(card(), screen).total);
+  assert.equal(checkPage(card(), screen, ['button']).layers, 2);
+});
+
+test('lists that are too long to align are an error that says what to do', () => {
+  const many = node('root', 'FRAME', [0, 0, 100, 100], { children: Array.from({ length: 3000 }, (_, i) => label(`t${i}`, 'T', [0, i, 10, 10])) });
+  assert.throws(() => checkPage(many, page([0, 0, 100, 100], Array.from({ length: 3000 }, (_, i) => text('T', [0, i, 10, 10])))), /too many to compare\.\nGive a smaller node/);
+});
+
+test('the file of the page is checked before it is used', () => {
+  const good = { underpeel: 'page', root: [0, 0, 10, 10], items: [text('a', [0, 0, 5, 5]), { kind: 'image', box: [0, 0, 1, 1], ink: [0, 0, 1, 1] }] };
+  assert.equal(parsePage(JSON.stringify(good), 'p.json').items.length, 2);
+  // A tool can print the returned text as a JSON string.
+  assert.deepEqual(parsePage(JSON.stringify(JSON.stringify(good)), 'p.json').root, [0, 0, 10, 10]);
+  const fails = (data: unknown, what: RegExp) => assert.throws(() => parsePage(typeof data === 'string' ? data : JSON.stringify(data), 'p.json'), what);
+  fails('<html>', /p\.json is not JSON\.\nRun the script/);
+  for (const data of ['null', [], {}, { ...good, root: [0, 0, 10] }, { ...good, root: [0, 0, -1, 10] }, { ...good, items: {} }]) fails(data, /is not the tree of a page/);
+  for (const item of [null, { kind: 'text', box: [0, 0, 1, 1] }, { kind: 'other', box: [0, 0, 1, 1] }, { kind: 'box', box: ['0', 0, 1, 1] },
+    { kind: 'box', box: [0, 0, 1, 1], text: 'a' }, { kind: 'image', box: [0, 0, 1, 1], ink: [0] }]) fails({ ...good, items: [item] }, /element 1 is not valid/);
+  fails({ ...good, items: Array.from({ length: 5001 }, () => good.items[0]) }, /5001 elements, and the limit is 5000\.\nGive the script the CSS selector/);
+});
+
+test('the script is one expression, with the selector as text', () => {
+  assert.doesNotThrow(() => new Function(`return () => ${pageScript()}`));
+  assert.ok(pageScript().endsWith('()'));
+  assert.ok(pageScript(`#a "b"`).endsWith(String.raw`("#a \"b\"")`));
+});

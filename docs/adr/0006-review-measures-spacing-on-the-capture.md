@@ -4,6 +4,8 @@
 
 The spacing check is experimental and off by default. `review --spacing` turns it on, and the MCP tool has the boolean `spacing`. Without the option, the output and the time are those of the pixel comparison.
 
+For a web page, [ADR 0012](0012-review-reads-the-tree-of-a-page.md) replaces this check. A screen with no browser still needs it.
+
 A line deserves a look. The absence of a line proves nothing: the check sees less than half of the changes in new frames.
 
 ## Context
