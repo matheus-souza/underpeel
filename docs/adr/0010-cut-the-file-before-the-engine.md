@@ -1,6 +1,6 @@
 # Cut the file before the engine reads it
 
-The engine loads the whole `.fig` to answer about one node. A file of 57 MB needs 4 GB. So underpeel writes a cut: a temporary `.fig` with the asked nodes, their descendants and ancestors, and all that they refer to. The engine reads the cut.
+Before figlens 0.15.0, the engine loaded the whole `.fig` to answer about one node, and a file of 57 MB needed 4 GB. So underpeel writes a cut: a temporary `.fig` with the asked nodes, their descendants and ancestors, and all that they refer to. The engine reads the cut.
 
 - The records that stay are copies of bytes. A blob that nothing uses stays empty in its place, because nodes give blobs by position.
 - The cut runs in a Node process of its own. Its memory returns to the system, and a kill stops it. It has the same turn as the engine (ADR 0009).
@@ -54,6 +54,6 @@ The engine has its own partial read since figlens 0.15.0 ([figlens#273](https://
 
 - Only `nodes` is partial. The variables, the images and the search still load the file.
 - The engine refuses a file of more than 16,777,216 items, and three real files of 93 to 180 MB are over it. They open only by the cut.
-- To read the whole file first, and to cut only after an error, would add a failed read to each command on those files. It would win 0.3 s in one command on a small file.
+- To read the whole file first, and to cut only after an error, would add a failed read to each command on those files. It would win 0.3 s in `measure` on a small file, and some memory: on a Mac, one screen of a real file of 80 MB took 262 MB with the cut, and up to 163 MB without it. We accept that cost, because `props` can lose much more.
 
 Remove it when the engine reads the variables and the images in the same partial way, and opens those files.

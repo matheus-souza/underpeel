@@ -13,7 +13,7 @@ export type CutResult = { cut: true; nodes: Kept; blobs: Kept } | { cut: false; 
 const CANVAS = Buffer.from('canvas.fig');
 
 /**
- * The size of `canvas.fig` from which a cut pays. Measured: at 110 kB the engine reads the whole file in 0.05 s and
+ * The size of `canvas.fig` from which a cut pays. Measured before figlens 0.15.0: at 110 kB the engine reads the whole file in 0.05 s and
  * 12 MB, less than the 0.15 s and 90 MB of the process of the cut. At 1 MB the cut takes half of the time and memory.
  */
 export const WORTH_CUTTING = 750_000;
@@ -39,7 +39,7 @@ export function canvasSize(file: string): number | undefined {
   }
 }
 
-/** True when the engine would use more on the whole file than the cut and the engine on it. */
+/** True when the file is large enough for a cut. */
 export const worthCutting = (file: string): boolean => (canvasSize(file) ?? 0) >= WORTH_CUTTING;
 
 function content(fd: number, { at, compressed, method }: Entry, maxOutputLength: number): Buffer {

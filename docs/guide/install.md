@@ -29,7 +29,7 @@ Behind a proxy, set `HTTPS_PROXY`, as for any `curl` command.
 underpeel measure design.fig "<frame link>"
 ```
 
-The package has the engine, so underpeel works without a network. With npm, the first run downloads the engine and checks its SHA-256. A large file needs memory: about 0.5 GB for a file of 8 MB, and 4 GB for one of 57 MB. When the memory is not enough, only the engine stops: see [Large files](large-files.md).
+The package has the engine, so underpeel works without a network. With npm, the first run downloads the engine and checks its SHA-256. A large file needs more memory. When the memory is not enough, only the engine stops: see [Large files](large-files.md).
 
 **Tell your agent**
 
