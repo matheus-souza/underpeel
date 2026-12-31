@@ -1,11 +1,11 @@
 /** Writes a .fig with only some nodes and what they use. The engine reads it in place of the whole file. */
-import { closeSync, fstatSync, openSync, rmSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { compress, HEADER, inflate, isCanvas, isZstd, MAX_INFLATED, readCanvas, writeCanvas } from './canvas.ts';
 import { cutMessage, type Kept } from './cut-message.ts';
 import { bad, FigFormatError, TooLarge } from './error.ts';
 import { parseSchema } from './kiwi.ts';
-import { COPY, readAt, readZip, STORED, writeZip, type Entry, type Output } from './zip.ts';
+import { readAt, readZip, STORED, writeZip, type Entry } from './zip.ts';
 
 /** `cut: false` means: use the whole file. */
 export type CutResult = { cut: true; nodes: Kept; blobs: Kept } | { cut: false; reason: string; memory?: true };
@@ -18,39 +18,28 @@ const CANVAS = Buffer.from('canvas.fig');
  */
 export const WORTH_CUTTING = 750_000;
 
-/** 1980-01-01, the first date of a ZIP. */
-const NO_DATE = 0x210000;
-
 /** An old Figma saved the `canvas.fig` itself as the .fig, with no ZIP around it. */
 function bareEntry(fd: number): Entry | undefined {
   const { size } = fstatSync(fd);
   if (size < HEADER || !isCanvas(readAt(fd, 0, HEADER))) return undefined;
-  return { name: CANVAS, flags: 0, method: STORED, time: NO_DATE, crc: 0, compressed: size, size, at: 0 };
+  return { name: CANVAS, flags: 0, method: STORED, time: 0, crc: 0, compressed: size, size, at: 0 };
 }
 
-function entriesOf(fd: number): Entry[] {
-  const bare = bareEntry(fd);
-  return bare ? [bare] : readZip(fd);
-}
+const entriesOf = (fd: number, bare = bareEntry(fd)): Entry[] => bare ? [bare] : readZip(fd);
 
-/** What `look` finds in the file, or undefined: the engine says what is wrong with the file. */
-function peek<T>(file: string, look: (fd: number) => T): T | undefined {
+/** The bytes of `canvas.fig`, without a read of its content. Undefined when the file has none. */
+export function canvasSize(file: string): number | undefined {
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
-    return look(fd);
+    return entriesOf(fd).find(e => e.name.equals(CANVAS))?.size;
   } catch {
+    // The engine says what is wrong with the file.
     return undefined;
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
 }
-
-/** The bytes of `canvas.fig`, without a read of its content. Undefined when the file has none. */
-export const canvasSize = (file: string): number | undefined => peek(file, fd => entriesOf(fd).find(e => e.name.equals(CANVAS))?.size);
-
-/** True for a .fig with no ZIP, which the engine does not read. */
-export const isBare = (file: string): boolean => peek(file, bareEntry) !== undefined;
 
 /** True when the engine would use more on the whole file than the cut and the engine on it. */
 export const worthCutting = (file: string): boolean => (canvasSize(file) ?? 0) >= WORTH_CUTTING;
@@ -78,32 +67,6 @@ function cutCanvas(fd: number, entry: Entry, ids: string[], most: number): { dat
   return { data, nodes, blobs };
 }
 
-/** Writes a ZIP to `out`, which must not exist, and only the person can read it. An error leaves no file. */
-function writeNew(out: string, source: number, entries: Output[]): void {
-  const target = openSync(out, 'wx', 0o600);
-  let written = false;
-  try {
-    writeZip(target, source, entries);
-    written = true;
-  } finally {
-    closeSync(target);
-    if (!written) rmSync(out, { force: true });
-  }
-}
-
-/** Writes to `out` the ZIP of a file that `isBare`. */
-export function zipFile(file: string, out: string): void {
-  const fd = openSync(file, 'r');
-  try {
-    const entry = bareEntry(fd) ?? bad('it is not a canvas.fig');
-    let crc = 0;
-    for (let at = 0; at < entry.size; at += COPY) crc = crc32(readAt(fd, at, Math.min(COPY, entry.size - at)), crc);
-    writeNew(out, fd, [{ ...entry, crc }]);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /**
  * Writes to `out` the file with the nodes of `ids`, which are node ids, `PAGES` or `VARIABLES`. `out` must not exist, and only
  * the person can read it: the caller creates its folder with `mkdtemp` and removes it. No part of the file takes more
@@ -112,16 +75,29 @@ export function zipFile(file: string, out: string): void {
 export function cutFile(file: string, ids: string[], out: string, most = MAX_INFLATED): CutResult {
   const fd = openSync(file, 'r');
   try {
-    const entries = entriesOf(fd);
+    const bare = bareEntry(fd);
+    const entries = entriesOf(fd, bare);
     const canvases = entries.filter(e => e.name.equals(CANVAS));
     if (canvases.length !== 1) return { cut: false, reason: 'the file has no single canvas.fig' };
     const [entry] = canvases as [Entry];
     const made = cutCanvas(fd, entry, ids, most);
     if (typeof made === 'string') return { cut: false, reason: made };
     const { data, nodes, blobs } = made;
-    // `canvas.fig` is stored: its chunks are compressed already.
-    writeNew(out, fd, entries.map(e => e !== entry ? e
-      : { ...e, method: STORED, crc: crc32(data), compressed: data.length, size: data.length, data }));
+    const target = openSync(out, 'wx', 0o600);
+    let written = false;
+    try {
+      // In the format of the file: the engine finds the images of an old one only in that format.
+      if (bare) writeFileSync(target, data);
+      // `canvas.fig` is stored: its chunks are compressed already.
+      else {
+        writeZip(target, fd, entries.map(e => e !== entry ? e
+          : { ...e, method: STORED, crc: crc32(data), compressed: data.length, size: data.length, data }));
+      }
+      written = true;
+    } finally {
+      closeSync(target);
+      if (!written) rmSync(out, { force: true });
+    }
     return { cut: true, nodes, blobs };
   } catch (error) {
     if (error instanceof FigFormatError) return { cut: false, reason: error.message, ...(error instanceof TooLarge && { memory: true }) };

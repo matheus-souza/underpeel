@@ -584,7 +584,6 @@ São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, n
 - `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB, e minutos para uma palavra comum com um `--limit` alto. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando ele não cabe no motor, os nomes vêm de um recorte da página. Se isso também falha, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
-- Um `.fig` de formato antigo, sem ZIP em volta, também funciona. Quando o motor precisa do arquivo inteiro, ele lê uma cópia temporária em um ZIP, com o mesmo cuidado do recorte. O `render` e o `review` costumam deixar de fora os textos e as imagens desse arquivo, e avisam. Para resolver, abra o arquivo no Figma e salve uma nova cópia local.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
 - `UNDERPEEL_CUT=off` desliga o recorte.
 

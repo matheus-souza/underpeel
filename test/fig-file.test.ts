@@ -5,9 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { crc32, deflateRawSync } from 'node:zlib';
+import { deflateRawSync } from 'node:zlib';
 import { inflate, readCanvas } from '../src/fig/canvas.ts';
-import { cutFile, isBare, WORTH_CUTTING, worthCutting, zipFile } from '../src/fig/cut-file.ts';
+import { cutFile, WORTH_CUTTING, worthCutting } from '../src/fig/cut-file.ts';
 import { CUT_ENTRY } from '../src/fig/entry.ts';
 import { FigFormatError } from '../src/fig/error.ts';
 import { readAt, readZip, writeZip } from '../src/fig/zip.ts';
@@ -70,28 +70,18 @@ const bare = (canvas: Buffer): string => {
   return file;
 };
 
-test('an old .fig, with no ZIP, gives the same cut', () => {
+test('an old .fig, with no ZIP, gives the same cut, also with no ZIP', () => {
   const canvas = canvasBytes(message, { extra: [Buffer.from('a thumbnail')] });
   const out = path(), same = path();
   assert.deepEqual(cutFile(bare(canvas), ['1:1'], out), { cut: true, nodes: { kept: 3, total: 4 }, blobs: { kept: 0, total: 0 } });
   cutFile(writeFig(path(), [entry('canvas.fig', canvas)]), ['1:1'], same);
-  assert.deepEqual(contents(out), contents(same));
+  assert.deepEqual(readFileSync(out), contents(same)[0]!.data);
   assert.equal(worthCutting(bare(canvas)), false);
   assert.equal(worthCutting(bare(canvasBytes(message, { extra: [Buffer.alloc(WORTH_CUTTING)] }))), true);
   // A canvas.fig that is cut short says what a ZIP with it says.
   assert.deepEqual(cutFile(bare(canvas.subarray(0, -1)), ['1:1'], path()), {
     cut: false, reason: 'not a .fig that underpeel can read: a chunk is longer than the file',
   });
-});
-
-test('an old .fig goes whole into a ZIP, which only the person can read', () => {
-  // More than one read of the copy.
-  const canvas = canvasBytes(message, { extra: [Buffer.alloc(2_500_000, 'ab')] });
-  const file = bare(canvas), out = path();
-  zipFile(file, out);
-  assert.deepEqual(contents(out), [{ name: 'canvas.fig', method: 0, crc: crc32(canvas), data: canvas }]);
-  assert.equal(statSync(out).mode & 0o777, 0o600);
-  assert.deepEqual([isBare(file), isBare(out), isBare(bare(Buffer.from('fig'))), isBare(join(dir, 'none.fig'))], [true, false, false, false]);
 });
 
 test('a Figma link is not a node id', () => {

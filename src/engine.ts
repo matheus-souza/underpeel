@@ -2,11 +2,11 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { closeSync, constants, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir, tmpdir, totalmem } from 'node:os';
+import { homedir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cutEnabled, cuts, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
-import { canvasSize, isBare, WORTH_CUTTING, zipFile, type CutResult } from './fig/cut-file.ts';
+import { canvasSize, WORTH_CUTTING, type CutResult } from './fig/cut-file.ts';
 import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
 import { CUT_ENTRY } from './fig/entry.ts';
 import { debug } from './debug.ts';
@@ -248,45 +248,10 @@ async function cutOf(file: string, ids: string[], limit: number | undefined, tur
   return { key, part: cuts.get(key)! };
 }
 
-/**
- * The path of the whole file for the engine. An old .fig has no ZIP, and the engine reads only a ZIP: then it is a copy
- * in one, which lasts as long as a cut.
- */
-function wholeOf(file: string): string {
-  if (!isBare(file)) return file;
-  const { size, mtimeMs } = statSync(file);
-  const key = JSON.stringify([absolute(file), size, mtimeMs, 'whole']);
-  const made = cuts.get(key);
-  if (typeof made === 'string') return made;
-  debug('the file has no ZIP: making a copy in one');
-  let dir: string | undefined;
-  try {
-    dir = newCutDir();
-    const out = join(realpathSync(dir), basename(file));
-    zipFile(file, out);
-    cuts.set(key, out);
-    return out;
-  } catch (error) {
-    if (dir !== undefined) removeCutDir(dir);
-    const e = error as NodeJS.ErrnoException;
-    throw systemError(e.code ?? '', dir ?? tmpdir()) ?? e;
-  }
-}
-
 /** True when both paths reach one file, through any link. */
 async function sameFile(a: string, b: string): Promise<boolean> {
   const [first, second] = await Promise.all([a, b].map(path => stat(path).catch(() => undefined)));
   return first !== undefined && first.dev === second?.dev && first.ino === second.ino;
-}
-
-/**
- * True when the output is the .fig itself. Then the engine must read that file, because only so it does not write over
- * it. It never reads an old .fig itself, so that is an error.
- */
-async function isSource(out: string, file: string): Promise<boolean> {
-  if (!await sameFile(out, file)) return false;
-  if (isBare(file)) throw new Error(`${out} is the .fig file itself.\nUse another path.`);
-  return true;
 }
 
 /** The size of the .fig and whether it starts as a ZIP, for the error of a file that the engine cannot open. */
@@ -359,13 +324,6 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
         phase, limit: most, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'],
       })), release.engine, limit === undefined ? undefined : 'go\n', watched);
     };
-    /** The text of the engine with our file in place of a copy: as the JSON of an answer has a path, and then as a plain text. */
-    const said = (text: string, copy: string): string => {
-      if (copy === file) return text;
-      const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
-      // A function, because a name can have the marks of a replacement, such as `$&`.
-      return text.replaceAll(inJson(copy), () => inJson(file)).replaceAll(copy, () => file);
-    };
     const made = cutting && ids ? await cutOf(file, ids, most, release) : undefined;
     if (stops !== before) cancel();
     // Why the cut gave no answer, when the whole file does not either.
@@ -373,25 +331,27 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
     if (made && typeof made.part !== 'string') ofTheCut = made.part;
     else if (made) {
       const part = made.part as string;
+      // As the JSON of an answer has a path, and then as a plain text has it. By a function, because a name can have
+      // the marks of a replacement, such as `$&`.
+      const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
+      const said = (text: string): string => text.replaceAll(inJson(part), () => inJson(file)).replaceAll(part, () => file);
       try {
-        return said(await read(args.with(1, part), 'cut'), part);
+        return said(await read(args.with(1, part), 'cut'));
       } catch (error) {
         // A node that the cut does not have is not in the file either: the whole file gives the same error.
         if (!(error instanceof EngineError) || error.kind === 'node') throw error;
         // Whatever the cut did, the whole file has the last word, if it has room for one.
-        ofTheCut = { phase: 'cut', error: new EngineError(error.kind, said(error.message, part)) };
+        ofTheCut = { phase: 'cut', error: new EngineError(error.kind, said(error.message)) };
         debug(`no answer from the cut: ${error.kind}`);
         cuts.set(made.key, ofTheCut);
         if (stops !== before) cancel();
       }
     }
     if (onlyCut && ofTheCut) throw ofTheCut.error;
-    const whole = wholeOf(file);
     try {
-      return said(await read(args.with(1, whole), 'whole'), whole);
-    } catch (caught) {
-      if (!(caught instanceof EngineError)) throw caught;
-      const error = new EngineError(caught.kind, said(caught.message, whole));
+      return await read(args, 'whole');
+    } catch (error) {
+      if (!(error instanceof EngineError)) throw error;
       if (ofTheCut) throw both(error, ofTheCut, { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 });
       throw !cutting && ids && (canvasSize(file) ?? 0) >= WORTH_CUTTING ? withoutCut(error) : error;
     }
@@ -712,11 +672,6 @@ export async function readOutline(file: string, pages: string[] = []): Promise<M
   return byId;
 }
 
-/** An old .fig keeps the shapes of its letters and its images in places where the engine does not look. */
-const undrawn = (file: string): string[] => isBare(file)
-  ? ['this .fig has an old format, and the engine usually leaves out its texts and images. Open it in Figma and save a new local copy']
-  : [];
-
 export interface RenderedImage { path: string; width: number; height: number; warnings: string[] }
 
 /** The engine says no path when it cannot write, and it reads the file first: so this comes before it. */
@@ -737,10 +692,11 @@ export async function renderNode(file: string, node: string, out: string, scale?
   await assertWritable(out);
   const args = ['export', file, node, out, ...(scale === undefined ? [] : ['--scale', String(scale)]),
     ...(layout ? ['--bounds', 'layout'] : [])];
-  const ids = await isSource(out, file) ? undefined : [node];
+  // An output that is the .fig itself: only the engine that reads that file can protect it.
+  const ids = await sameFile(out, file) ? undefined : [node];
   const { path, width, height, warnings = [] } = parsed<Partial<RenderedImage>>(await run(args, ids));
   if (!path || !width || !height) throw badAnswer('the engine returned no image');
-  return { path, width, height, warnings: [...undrawn(file), ...warnings] };
+  return { path, width, height, warnings };
 }
 
 export interface Size { width: number; height: number }
@@ -796,7 +752,7 @@ export async function compareImage(file: string, node: string, capture: string, 
     ...(strict ? ['--threshold', String(STRICT_THRESHOLD)] : []),
     ...(diff === undefined ? [] : ['--out', diff])];
   const layers = ignore.join(',').split(',').map(id => id.trim()).filter(Boolean);
-  const ids = diff !== undefined && await isSource(diff, file) ? undefined : [node, ...layers];
+  const ids = diff !== undefined && await sameFile(diff, file) ? undefined : [node, ...layers];
   const output = await run(args, ids, ownOptions);
   const reply = parsed<Partial<Omit<Comparison, 'regions'>> & {
     screenshot?: Size; frame?: Size; regionCount?: number; path?: string;
@@ -817,7 +773,7 @@ export async function compareImage(file: string, node: string, capture: string, 
     regions: regions.map(({ x, y, width, height, text, image, nodes = [] }) => ({ x, y, width, height, text, image, layers: nodes })),
     ...(uncompared && { uncompared }),
     ...(path && { diff: path }),
-    warnings: [...undrawn(file), ...warnings],
+    warnings,
   };
 }
 

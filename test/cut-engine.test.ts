@@ -103,49 +103,6 @@ test('the reads of the whole file that need little of it take a cut, and a searc
   assert.equal(search, file);
 });
 
-/** A .fig of an old Figma: the canvas.fig itself, with no ZIP around it. */
-const bare = (name: string, padding: Buffer): string => {
-  const path = join(dir, name);
-  writeFileSync(path, canvasBytes(encode({ nodeChanges: nodes }), { extra: [padding] }));
-  return path;
-};
-
-test('an old .fig, with no ZIP, is read by a cut, and whole in one ZIP, and no answer names the ZIP', async () => {
-  const old = bare('old.fig', PADDING);
-  engine(`[ "$(head -c 2 "$2")" = PK ] || exit 9\ncase $1 in\n  search) echo '{"results":[]}' ;;\n  *) echo ${REPLY} ;;\nesac`);
-  await readNode(old, '1:1');
-  await findNodes(old, 'a', 1);
-  await findNodes(old, 'b', 1);
-  const [cut, whole, again] = read();
-  assert.ok(isCut(cut!, old) && isCut(whole!, old), whole);
-  assert.notEqual(cut, whole);
-  assert.equal(again, whole);
-  assert.equal(left().length, 2);
-  // A small one has no cut.
-  const small = bare('small.fig', Buffer.alloc(1));
-  await readNode(small, '1:1');
-  assert.ok(isCut(read().at(-1)!, small));
-  process.env['UNDERPEEL_CUT'] = 'off';
-  engine('echo "$2: something new" >&2; exit 1');
-  await assert.rejects(readNode(old, '1:1'), (error: Error) => error.message.includes(old) && !error.message.includes(temp));
-});
-
-test('the image of an old .fig says that the engine leaves out its texts and images', async () => {
-  const capture = join(dir, 'capture.png');
-  writeFileSync(capture, 'x');
-  const size = '{"width":1,"height":1}';
-  engine(`case $1 in
-  export) echo '{"path":"a.png","width":1,"height":1,"warnings":["one of the engine"]}' ;;
-  *) echo '{"screenshot":${size},"frame":${size},"scale":1,"mismatch":0,"regionCount":0,"regions":[]}' ;;
-esac`);
-  const old = bare('old.fig', PADDING);
-  const rendered = await renderNode(old, '1:1', join(dir, 'a.png'));
-  assert.match(rendered.warnings.join('\n'), /^this \.fig has an old format, .*texts and images.*\none of the engine$/);
-  assert.match((await compareImage(old, '1:1', capture, { limit: 1 })).warnings.join(), /old format/);
-  assert.deepEqual((await renderNode(file, '1:1', join(dir, 'a.png'))).warnings, ['one of the engine']);
-  assert.deepEqual((await compareImage(file, '1:1', capture, { limit: 1 })).warnings, []);
-});
-
 const TOO_MANY = 'echo "figlens: $2: parse budget exceeded: decoded items (limit 16777216)" >&2; exit 1';
 /** A match in a page. The engine sees the same matches in each cut, as when the pages use one another. */
 const match = (page: number, reason: string, name = `P${page}`): object => ({
@@ -279,34 +236,6 @@ test('an output that is the .fig itself has no cut', async () => {
   assert.equal(diff, file);
   assert.ok(isCut(ignored!));
   rmSync(linked);
-});
-
-test('an output that is an old .fig is refused: the engine reads a copy, and would write over the file', async () => {
-  const old = bare('old.fig', PADDING), before = readFileSync(old);
-  const linked = join(dir, 'old.png');
-  symlinkSync(old, linked);
-  await assert.rejects(renderNode(old, '1:1', linked), /old\.png is the \.fig file itself/);
-  await assert.rejects(compareImage(old, '1:1', 'capture.png', { limit: 1, diff: linked }), /old\.png is the \.fig file itself/);
-  assert.deepEqual(read(), []);
-  assert.deepEqual(readFileSync(old), before);
-  rmSync(linked);
-});
-
-test('a name with the marks of a replacement stays as it is', async () => {
-  engine(`echo '{"path":"'"$2"'.png","width":1,"height":1}'`);
-  for (const name of ['$5 $$.fig', 'x$&y.fig']) {
-    const own = fig(name), old = bare(`old ${name}`, PADDING);
-    for (const cut of ['', 'off']) {
-      process.env['UNDERPEEL_CUT'] = cut;
-      for (const path of [own, old]) assert.equal((await renderNode(path, '1:1', join(dir, 'a.png'))).path, `${path}.png`);
-    }
-  }
-});
-
-test('a copy that cannot be written says the folder', async () => {
-  const old = bare('old.fig', Buffer.alloc(1));
-  process.env['TMPDIR'] = join(dir, 'gone');
-  await assert.rejects(readNode(old, '1:1'), (error: Error) => /cannot find .*gone/.test(error.message));
 });
 
 test('without a cut, for any reason, the engine reads the whole file', async () => {
@@ -528,4 +457,15 @@ test('no answer says the path of the cut when the temporary folder is a link', a
   engine(`printf '{"document":{"id":"1:1","type":"FRAME","name":"%s"}}' "$(readlink -f "$2")"`);
   assert.equal((await readNode(file, '1:1')).name, file);
   assert.notEqual(read()[0], file);
+});
+
+test('a name with the marks of a replacement stays as it is', async () => {
+  engine(`echo '{"path":"'"$2"'.png","width":1,"height":1}'`);
+  for (const name of ['$5 $$.fig', 'x$&y.fig']) {
+    const path = fig(name);
+    for (const cut of ['', 'off']) {
+      process.env['UNDERPEEL_CUT'] = cut;
+      assert.equal((await renderNode(path, '1:1', join(dir, 'a.png'))).path, `${path}.png`);
+    }
+  }
 });
