@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -48,4 +49,13 @@ test('an invalid extension or scale is a usage error and writes nothing', async 
 test('an unknown node fails with exit code 1', async () => {
   await assert.rejects(render(SAMPLE, '999999:1', join(dir, 'none.png')), (e: { code?: number; stderr?: string }) =>
     e.code === 1 && /^underpeel: /.test(e.stderr ?? ''));
+});
+
+test('the original images of a page are written as the file has them', async () => {
+  const folder = join(dir, 'originals');
+  const { stdout } = await run(process.execPath, ['src/cli.ts', 'render', SAMPLE, '7641:2142', folder, '--originals']);
+  assert.match(stdout, /^Examples \[7641:2142\]: 3 original images\n/);
+  assert.match(stdout, /11dbcb982f9b\.png 512x512 png 516221 bytes: "Shape" \[/);
+  // The name comes from the hash that Figma gives to the content.
+  assert.match(createHash('sha1').update(await readFile(join(folder, '11dbcb982f9b.png'))).digest('hex'), /^11dbcb982f9b/);
 });

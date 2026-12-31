@@ -298,10 +298,10 @@ Um agente que constrói uma tela precisa do que uma pessoa lê no Figma. O under
 - **Variáveis**: cada variável, com o valor em cada modo e o nome no código.
 - **Espaços**: o espaço que a pessoa vê, e do que ele é feito.
 - **Protótipo**: a tela, o overlay ou o lugar que um toque abre.
-- **Imagens**: qualquer nó em png, jpg, webp ou svg.
+- **Imagens**: qualquer nó em png, jpg, webp ou svg, e os arquivos originais das imagens.
 - **Revisão**: uma captura da tela construída contra o design.
 
-Ele ainda não lê: os arquivos originais das imagens, o endereço de um link e a animação de um protótipo.
+Ele ainda não lê: o endereço de um link e a animação de um protótipo.
 
 O espaço é fácil de errar. Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
 
@@ -331,6 +331,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel tree <file.fig>` | Lista as páginas do arquivo |
 | `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis. Numa section com telas, a primeira linha traz o comando `screens`, que mostra os textos delas. Cada tela listada traz o texto que o `screens` dá a ela |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
+| `underpeel render ... [folder] --originals` | Lista os arquivos de imagem que um nó usa, e os grava na pasta. Veja [As imagens originais](#as-imagens-originais) |
 | `underpeel tree <file.fig> [node] --components` | Lista os componentes do arquivo, de uma página ou de um nó. Veja [Os componentes do arquivo](#os-componentes-do-arquivo) |
 | `underpeel screens <file.fig> <node>...` | Lista as telas de sections ou de uma lista de nós, as variações e o que não é tela. Veja [Telas de uma section](#telas-de-uma-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lista só o que cada outra tela ou parte muda em relação à base. Veja [O que muda entre telas](#o-que-muda-entre-telas) |
@@ -574,6 +575,24 @@ properties:
 - Uma variante tem as suas opções, na ordem das camadas. O padrão é a variante no canto superior esquerdo do conjunto, como no Figma. Quando nenhuma variante está ali, nenhuma opção tem a marca. Um mapa mostra até 20 opções, e a quantidade das outras.
 - `576 preferred` é quantos componentes o design sugere para aquele lugar.
 - `15 of 18 combinations exist, not: ...` diz que algumas variantes não estão no design. As que faltam têm nome quando são 6 ou menos.
+
+### As imagens originais
+
+O `render` dá um nó como ele aparece, com o corte e a escala. `--originals` dá os arquivos de imagem que o design usa, como chegaram a ele:
+
+```console
+$ underpeel render design.fig 7641:2142 images --originals
+Examples [7641:2142]: 3 original images
+images/0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
+images/11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
+images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
+```
+
+- Sem uma pasta, ele lista as imagens e não grava nada.
+- Uma imagem aparece uma vez, com as camadas que a usam. Camadas de mesmo nome têm um id só, e `+62` conta as outras.
+- O nome de um arquivo vem do seu conteúdo. Ele nunca grava por cima de outro arquivo.
+- Uma imagem de biblioteca pode estar fora do arquivo: `not in the file`. Uma imagem de mais de 256 MB não é lida.
+- Ícones e desenhos não têm arquivo de imagem. Grave-os com `render` em um `.svg`.
 
 ### Variáveis e seus modos
 
