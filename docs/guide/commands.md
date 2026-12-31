@@ -37,6 +37,7 @@
 | `underpeel init --kiro-agent <name>` | Adds the skill to one Kiro custom agent. See [Agents](agents.md#agents) |
 | `underpeel doctor` | Says what is missing for your agents. It only reads |
 | `underpeel update` | Installs the latest version and updates the skill. `--check` only says if there is one |
+| `underpeel cache` | Shows how much space the [saved answers](large-files.md#saved-answers) use. `--clear` removes them |
 
 `<node>` is a node id, such as `12:34`, or a Figma link with `node-id`. With `files` in `underpeel.json`, the link alone replaces `<file.fig> <node>`: see [A link is enough](#a-link-is-enough).
 

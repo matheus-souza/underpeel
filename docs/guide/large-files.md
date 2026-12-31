@@ -65,6 +65,17 @@ These are the time and the peak of memory on one Linux computer. The first three
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
 - `UNDERPEEL_CUT=off` turns the cut off.
 
+## Saved answers
+
+underpeel saves each answer of the engine on your disk. The same question about the same file then takes about 0.3 s, and does not run the engine. This holds for every command except `render` and a `review` of a capture.
+
+- When the `.fig` changes, underpeel reads it again.
+- An answer has names and texts of the design. The folder is `~/.cache/underpeel/answers`, and only you can read it.
+- The folder has at most 200 MB. An answer without use for 7 days leaves at the next run.
+- A `find` in a file that the engine cannot read whole still tries the whole file first.
+- `underpeel cache` shows the folder and its size, and `underpeel cache --clear` removes all answers.
+- `UNDERPEEL_CACHE=off` turns it off: underpeel then neither reads nor saves answers. `UNDERPEEL_CUT=off` does this too.
+
 ## Memory
 
 The engine holds in memory all of the file that it reads. More memory is not always enough: the engine refuses to read more than 16,777,216 items, or 256 MB of layer data, with any memory. A cut of one screen is how to read such a file.

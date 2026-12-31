@@ -65,6 +65,17 @@ São o tempo e o pico de memória num computador com Linux. Os três primeiros s
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
 - `UNDERPEEL_CUT=off` desliga o recorte.
 
+## Respostas guardadas
+
+O underpeel guarda cada resposta do motor no seu disco. A mesma pergunta sobre o mesmo arquivo leva então cerca de 0,3 s, e não roda o motor. Isso vale para todos os comandos, exceto o `render` e o `review` de uma captura.
+
+- Quando o `.fig` muda, o underpeel lê de novo.
+- Uma resposta tem nomes e textos do design. A pasta é `~/.cache/underpeel/answers`, e só você pode lê-la.
+- A pasta tem no máximo 200 MB. Uma resposta sem uso por 7 dias sai na próxima execução.
+- Um `find` em um arquivo que o motor não lê inteiro ainda tenta o arquivo inteiro primeiro.
+- `underpeel cache` mostra a pasta e o tamanho dela, e `underpeel cache --clear` remove todas as respostas.
+- `UNDERPEEL_CACHE=off` desliga: o underpeel então não lê nem guarda respostas. `UNDERPEEL_CUT=off` também faz isso.
+
 ## Memória
 
 O motor mantém na memória tudo do arquivo que ele lê. Mais memória nem sempre basta: o motor se recusa a ler mais de 16.777.216 itens, ou 256 MB de dados das camadas, com qualquer memória. O recorte de uma tela é o jeito de ler um arquivo assim.

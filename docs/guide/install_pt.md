@@ -93,4 +93,4 @@ Para desinstalar:
 rm -rf ~/.local/bin/underpeel ~/.local/share/underpeel
 ```
 
-A desinstalação não remove a skill: apague a pasta `underpeel` dela. Se você instalou o underpeel com o npm, execute `npm uninstall -g underpeel` antes de usar o instalador.
+Execute `underpeel cache --clear` antes, para remover as [respostas guardadas](large-files_pt.md#respostas-guardadas). A desinstalação não remove a skill: apague a pasta `underpeel` dela. Se você instalou o underpeel com o npm, execute `npm uninstall -g underpeel` antes de usar o instalador.
