@@ -471,7 +471,7 @@ class Diff {
         old = edges.find(o => o.to.id === to) ?? edges[0];
         if (!old) continue;
         // The place of the layer says it.
-        if (s.position !== undefined && old.kind === 'edge' && old.toInset.total === s.toInset.total) continue;
+        if (s.position !== undefined && old.kind === 'edge' && old.to.id === to && old.toInset.total === s.toInset.total) continue;
         label = `space ${s.side}`;
       } else {
         const from = this.matched.get(s.from.id), to = this.matched.get(s.to.id);

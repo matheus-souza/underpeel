@@ -506,11 +506,13 @@ test('a tree of 40 levels is compared', () => {
 });
 
 test('a layer placed by position that moves is said once, not as a space of its container too', () => {
-  const field = (y: number): DesignNode => node('1:1', 'FRAME', [0, 0, 200, 60], { children: [
+  const field = (y: number, label = '1:4', type = 'TEXT'): DesignNode => node('1:1', 'FRAME', [0, 0, 200, 60], { children: [
     node('1:2', 'FRAME', [0, 0, 200, 60], { name: 'Field', layoutMode: 'VERTICAL', paddingTop: 16, children: [
       node('1:3', 'TEXT', [0, 16, 200, 20], { characters: 'Value' }),
-      node('1:4', 'TEXT', [10, y, 40, 10], { characters: 'Label', layoutPositioning: 'ABSOLUTE' }),
+      node(label, type, [10, y, 40, 10], { ...(type === 'TEXT' ? { characters: 'Label' } : { fills: solid(0) }), layoutPositioning: 'ABSOLUTE' }),
     ] }),
   ] });
   assert.deepEqual(changesOf(field(2), field(6)), ['change 1:4 top 2 → 6']);
+  // Another layer there: its own line does not say where it is.
+  assert.ok(changesOf(field(2), field(12, '1:5', 'RECTANGLE')).some(c => c.includes('space top: 2 → 12')));
 });
