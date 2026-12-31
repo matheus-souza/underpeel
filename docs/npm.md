@@ -13,7 +13,7 @@ npm install -g underpeel
 underpeel init -g
 ```
 
-`init` gives the skill to Claude Code, GitHub Copilot and Kiro. The first read of a file downloads the engine and checks its SHA-256. Without Node.js, use [the installer](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/install.md).
+`init` gives the skill to the agents that you have: Claude Code, GitHub Copilot and Kiro. The first read of a file downloads the engine and checks its SHA-256. Without Node.js, use [the installer](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/install.md).
 
 For an agent that uses MCP:
 
@@ -54,7 +54,7 @@ A person sees 28 px between the title and the list, but no single layer says 28.
 | `audit` | The spaces that are off your scale |
 | `review` | A capture of the built screen against the design |
 | `init`, `doctor`, `update` | The setup of your agents, and new versions |
-| `mcp` | The same commands over MCP |
+| `mcp` | The commands that read a design, over MCP |
 
 A node is an id, such as `12:34`, or a Figma link. `underpeel <command> --help` shows the options. See [every command and option](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/commands.md).
 
@@ -62,7 +62,7 @@ A node is an id, such as `12:34`, or a Figma link. `underpeel <command> --help` 
 
 - [The project on GitHub](https://github.com/matheus-souza/underpeel/blob/main/README.md), also [in Portuguese](https://github.com/matheus-souza/underpeel/blob/main/README_pt.md)
 - [Agents and MCP](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/agents.md)
-- [Spacing](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/spacing.md): how to read `measure`, and what to write on Android, iOS and the web
+- [Spacing](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/spacing.md): how to read `measure`, and what to write in code, with an example for Android
 - [Large files](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/large-files.md)
 - [Limits and problems](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/troubleshooting.md)
 

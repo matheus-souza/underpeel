@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { cutEnabled } from '../cuts.ts';
 import { engineState } from '../engine.ts';
-import { listAgents, loads } from '../kiro.ts';
+import { GUIDE, listAgents, loads } from '../kiro.ts';
 import { memoryLimit, readMemory, watchedLimit } from '../memory.ts';
 import { mcpConfigs, read } from '../mcp-config.ts';
 import { memoryOf } from '../ps.ts';
@@ -94,11 +94,11 @@ async function customAgentLines({ home, cwd }: System, names: boolean): Promise<
   const hint = names ? '' : ' (--names shows them)';
   const lines: string[] = [];
   if (missing.length) {
-    lines.push(`Kiro custom agents without the skill: ${missing.length}${listed(missing)}${hint}: run underpeel init --agent kiro --kiro-agent <name> (CLI 3 and IDE; CLI 2: see the README)`);
+    lines.push(`Kiro custom agents without the skill: ${missing.length}${listed(missing)}${hint}: run underpeel init --agent kiro --kiro-agent <name> (CLI 3 and IDE; CLI 2: see ${GUIDE}#cli-2)`);
   }
   if (unread.length) lines.push(`Kiro custom agents not read: ${unread.length}${listed(unread)}${hint}: run underpeel init --agent kiro to see why`);
   if (lines.length) return lines;
-  return [`ok Kiro custom agents: ${agents.length} load the skill by skill:// (CLI 3 and IDE; CLI 2: see the README)`];
+  return [`ok Kiro custom agents: ${agents.length} load the skill by skill:// (CLI 3 and IDE; CLI 2: see ${GUIDE}#cli-2)`];
 }
 
 async function mcpLine({ home, cwd }: System): Promise<{ line: string; configured: boolean }> {

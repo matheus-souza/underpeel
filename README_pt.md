@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/instal
 ~/.local/bin/underpeel init -g
 ```
 
-O primeiro comando instala o underpeel. O segundo entrega a skill ao Claude Code, ao GitHub Copilot e ao Kiro. Com o npm: `npm install -g underpeel`. Veja [todas as formas de instalar](docs/guide/install_pt.md).
+O primeiro comando instala o underpeel. O segundo entrega a skill aos agentes que você tem: Claude Code, GitHub Copilot e Kiro. Com o npm: `npm install -g underpeel`. Veja [todas as formas de instalar](docs/guide/install_pt.md).
 
 **Leia a primeira tela**
 
@@ -51,7 +51,7 @@ O primeiro comando instala o underpeel. O segundo entrega a skill ao Claude Code
 underpeel measure design.fig "<frame link>"
 ```
 
-Depois, peça ao seu agente para construir a tela desse link. O design não sai da sua máquina.
+Depois, peça ao seu agente para construir a tela desse link. O underpeel em si não envia o arquivo a lugar nenhum.
 
 ## O que ele lê
 
@@ -101,7 +101,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `audit` | Os espaços fora da sua escala |
 | `review` | Uma captura da tela construída contra o design |
 | `init`, `doctor`, `update` | A preparação dos agentes e as versões novas |
-| `mcp` | Os mesmos comandos por MCP |
+| `mcp` | Os comandos que leem um design, por MCP |
 
 Um nó é um id, como `12:34`, ou um link do Figma. `underpeel <command> --help` mostra as opções. Veja [todos os comandos e opções](docs/guide/commands_pt.md).
 
@@ -126,7 +126,7 @@ O underpeel funciona com qualquer agente que execute comandos ou use MCP. `under
 | [Comandos e links](docs/guide/commands_pt.md) | Todas as opções, `audit`, e um link do Figma no lugar do arquivo |
 | [Telas](docs/guide/screens_pt.md) | `screens` e `compare` |
 | [O que escrever para um nó](docs/guide/nodes_pt.md) | `props`, componentes, imagens originais e `tokens` |
-| [Espaço](docs/guide/spacing_pt.md) | Como ler o `measure`, e o que escrever no Android, no iOS e na web |
+| [Espaço](docs/guide/spacing_pt.md) | Como ler o `measure`, e o que escrever no código, com um exemplo para Android |
 | [Arquivos grandes](docs/guide/large-files_pt.md) | Memória, e como o underpeel lê só uma parte |
 | [Revise a tela pronta](docs/guide/review_pt.md) | Capturas, tolerância e o que o `review` pode não ver |
 | [Limites e problemas](docs/guide/troubleshooting_pt.md) | Erros, limites e variáveis de ambiente |

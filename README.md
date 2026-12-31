@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/instal
 ~/.local/bin/underpeel init -g
 ```
 
-The first command installs underpeel. The second one gives the skill to Claude Code, GitHub Copilot and Kiro. With npm: `npm install -g underpeel`. See [all the ways to install](docs/guide/install.md).
+The first command installs underpeel. The second one gives the skill to the agents that you have: Claude Code, GitHub Copilot and Kiro. With npm: `npm install -g underpeel`. See [all the ways to install](docs/guide/install.md).
 
 **Read your first screen**
 
@@ -51,7 +51,7 @@ The first command installs underpeel. The second one gives the skill to Claude C
 underpeel measure design.fig "<frame link>"
 ```
 
-Then ask your agent to build the screen from that link. The design stays on your machine.
+Then ask your agent to build the screen from that link. underpeel itself sends the file nowhere.
 
 ## What it reads
 
@@ -101,7 +101,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `audit` | The spaces that are off your scale |
 | `review` | A capture of the built screen against the design |
 | `init`, `doctor`, `update` | The setup of your agents, and new versions |
-| `mcp` | The same commands over MCP |
+| `mcp` | The commands that read a design, over MCP |
 
 A node is an id, such as `12:34`, or a Figma link. `underpeel <command> --help` shows the options. See [every command and option](docs/guide/commands.md).
 
@@ -126,7 +126,7 @@ underpeel works with any agent that runs commands or uses MCP. `underpeel doctor
 | [Commands and links](docs/guide/commands.md) | Every option, `audit`, and a Figma link in place of the file |
 | [Screens](docs/guide/screens.md) | `screens` and `compare` |
 | [What to write for a node](docs/guide/nodes.md) | `props`, components, original images and `tokens` |
-| [Spacing](docs/guide/spacing.md) | How to read `measure`, and what to write on Android, iOS and the web |
+| [Spacing](docs/guide/spacing.md) | How to read `measure`, and what to write in code, with an example for Android |
 | [Large files](docs/guide/large-files.md) | Memory, and how underpeel reads only a part |
 | [Review the built screen](docs/guide/review.md) | Captures, tolerance and what `review` can miss |
 | [Limits and problems](docs/guide/troubleshooting.md) | Errors, limits and environment variables |

@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { promisify } from 'node:util';
 import { init, type InitOptions } from '../src/commands/init.ts';
-import { loads } from '../src/kiro.ts';
+import { GUIDE, loads } from '../src/kiro.ts';
 
 // A temporary home and project for each test. Nothing touches the real agent folders.
 const root = mkdtempSync(join(tmpdir(), 'underpeel-kiro-'));
@@ -48,8 +48,8 @@ test('init lists the agents of the project and of the home that do not declare t
     'Kiro agent without the skill: android (.kiro/agents/android.json)',
     'Kiro agent without the skill: team/ios (~/.kiro/agents/team/ios.json)',
     'Add it: underpeel init --agent kiro --kiro-agent <name> (with -g for an agent in ~)',
-    'skill:// is for Kiro CLI 3 and the IDE. For CLI 2, see the README, "Kiro"',
-    'An agent that limits tools or commands must also allow underpeel: see the README, "Agents"',
+    `skill:// is for Kiro CLI 3 and the IDE. For CLI 2, see ${GUIDE}#cli-2`,
+    `An agent that limits tools or commands must also allow underpeel: see ${GUIDE}`,
   ]);
   assert.equal(get(at, '.kiro/agents/android.json'), '{"name": "android", "tools": ["read"]}');
 });
@@ -263,7 +263,7 @@ test('a partial file of another process stays', async () => {
 
 test('init says that skill:// is for CLI 3 and the IDE', async () => {
   const none = await install(setup());
-  assert.match(none.text, /For CLI 2, see the README, "Kiro"\. For CLI 3 and the IDE/);
+  assert.match(none.text, /For CLI 2, see https:\S+agents\.md#cli-2\. For CLI 3 and the IDE/);
   const some = await install(setup({ '.kiro/agents/a.json': '{}' }));
-  assert.match(some.text, /\nskill:\/\/ is for Kiro CLI 3 and the IDE\. For CLI 2, see the README, "Kiro"/);
+  assert.match(some.text, /\nskill:\/\/ is for Kiro CLI 3 and the IDE\. For CLI 2, see https:\S+agents\.md#cli-2/);
 });

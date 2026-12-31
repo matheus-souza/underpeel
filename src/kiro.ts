@@ -3,6 +3,9 @@ import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
+/** The page with the setup of each agent. An installed copy does not have it. */
+export const GUIDE = 'https://github.com/matheus-souza/underpeel/blob/main/docs/guide/agents.md';
+
 /**
  * The custom agents of Kiro. Their files are data of a repository or of a person: underpeel reads only what it needs,
  * and adds only one entry to "resources". Formats: kiro.dev/docs/custom-agents/configuration-reference

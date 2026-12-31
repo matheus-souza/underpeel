@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { listAgents, loads, type KiroAgent } from '../kiro.ts';
+import { GUIDE, listAgents, loads, type KiroAgent } from '../kiro.ts';
 import { mcpConfigs } from '../mcp-config.ts';
 import { oneLine } from '../text.ts';
 
@@ -113,7 +113,7 @@ function choose(agents: KiroAgent[], names: string[]): KiroAgent[][] {
 /** Adds the skill to the agents asked, and says which of the others do not declare it. */
 async function kiroLines({ agents, names, global, dryRun, home, cwd }: KiroRequest): Promise<{ lines: string[]; failed: boolean }> {
   const entry = `skill://${global ? '~/' : ''}${join(AGENTS.kiro.project, ...INSIDE)}`;
-  if (!agents.length) return { lines: [`Kiro custom agents do not load it on their own. For CLI 2, see the README, "Kiro". For CLI 3 and the IDE: add "${entry}" to "resources"`], failed: false };
+  if (!agents.length) return { lines: [`Kiro custom agents do not load it on their own. For CLI 2, see ${GUIDE}#cli-2. For CLI 3 and the IDE: add "${entry}" to "resources"`], failed: false };
   const paths = [...new Set([cwd, home].map(base => join(base, AGENTS.kiro.project, ...INSIDE)))];
   const installed: string[] = [];
   for (const path of paths) if (await exists(path).catch(() => null)) installed.push(path);
@@ -169,8 +169,8 @@ async function kiroLines({ agents, names, global, dryRun, home, cwd }: KiroReque
     const flag = missing.every(agent => agent.home) ? ' -g' : '';
     lines.push(`Add it: underpeel init${flag} --agent kiro --kiro-agent <name>${flag ? '' : ' (with -g for an agent in ~)'}`);
   } else if (!report.length && !names.length) lines.push('All Kiro custom agents load the skill');
-  lines.push('skill:// is for Kiro CLI 3 and the IDE. For CLI 2, see the README, "Kiro"');
-  if (limits) lines.push('An agent that limits tools or commands must also allow underpeel: see the README, "Agents"');
+  lines.push(`skill:// is for Kiro CLI 3 and the IDE. For CLI 2, see ${GUIDE}#cli-2`);
+  if (limits) lines.push(`An agent that limits tools or commands must also allow underpeel: see ${GUIDE}`);
   return { lines, failed };
 }
 
