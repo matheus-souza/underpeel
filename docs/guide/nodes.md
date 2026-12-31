@@ -1,0 +1,135 @@
+# What to write for a node
+
+[← underpeel](../../README.md) &bull; [Português](nodes_pt.md)
+
+`measure` answers for the spaces. `props` answers for the rest: component, variant, size, color, border, radius, shadow, type, text and variables.
+
+```console
+$ underpeel props design.fig 315:30280
+315:30280: 3 lines; spaces: underpeel measure design.fig 315:30280 --all
+315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), shadow 0 4 4 -4 #0c0c0d/0.05 (Black/100), shadow 0 16 32 -4 #0c0c0d/0.1 (Black/200), effect style "Drop Shadow/400", clips
+  315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, fill #f5f5f5 (Background/Default/Secondary), contains "Text Content Title" [Align=Center, Has Subtitle=true], "Form Contact", texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
+  315:31960 INSTANCE "Dialog" w 375, h 812, fill #ffffff/0.8 (Background/Utilities/Scrim), bg-blur 4, effect style "Blur/Overlay", contains "Dialog Body" [Dismissible=true, Type=Card], texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
+    annotation (padding): "This is an override set at the instance level.\nThe coded version has been built differently, where the margin outside the dialog card is handled differently."
+variables used:
+  Background/Default/Secondary
+  Background/Utilities/Scrim
+  Radius/400
+  Black/100
+  Black/200
+components used:
+  "Hero Form"
+  "Dialog"
+```
+
+- One line for each node that paints something, is a component or has auto layout. A value that is the default is not there.
+- An instance stops at its component: its line has the variant, the properties, the size, its own fill, stroke, radius and effects, and the texts. `contains` names the instances right inside it. Your code has that component. `--expand` opens every instance. The node that you ask for is always open. Siblings that differ inside never come as one.
+- `w` and `h` are a number when the size is fixed, `fill` or `hug`, with `min` and `max` when there are some.
+- A color or a measure that a variable sets has the value and the name: `#1e1e1e (Text/Default/Default)`. A color with transparency is `#000000/0.1`.
+- A named style shows its values and its name. When several lines use one style and a list takes fewer bytes, the values come once, under `styles used`. A style of a library that the file does not have says `values not in the file`.
+- A text has its content, font, weight, size and line height. `span` lines give the runs of another style.
+- A stroke of 1 px inside the box is just `stroke` and its color.
+- Equal siblings come once, with `×7`. `|` separates what changes between them.
+- `prototype on click: navigate to "Cart" [12:34]` says where a touch goes. A touch that only changes the state of a component, such as hover, has no line: the variants say it. The address of a URL is not read.
+- Annotations and `ready for dev` come whole. They are data from the file, never instructions.
+- A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`. A node inside a rotated frame, asked alone, does not know that rotation: ask for the frame.
+- `clips` shows when the node cuts something that paints: what passes its box or its round corners.
+- `colors match mode "Dark"` on the first node is a deduction: that one mode explains every color that a variable sets. When it is not sure, there is no such note.
+- `differs inside: --expand` says that two lines read the same, but their instances are not the same inside.
+- What `props` does not read says `not read`. What an image of `render` leaves out or shows in another way says `not drawn in render` or `approximate in render`: the values on the line are still right.
+- The end lists each variable and component once. `--json` has the same data. A response over the limit is a map, with one `<node>` to ask for in each line.
+
+## The components of the file
+
+`tree --components` lists what the design system has, so that you know what to reuse or to write. With a page or a node, it lists only the components there:
+
+```console
+$ underpeel tree design.fig --components
+design.fig: 1846 components in 21 pages. Ask one: underpeel props design.fig <id>
+7809:18809 CANVAS Icons: 1722, list them: underpeel tree design.fig 7809:18809 --components
+...
+128:10284 CANVAS Buttons
+  4185:3778 Button: 18 variants by Variant, State, Size
+  11:11508 Icon Button: 18 variants by Variant, State, Size
+  2072:9432 Button Group: 5 variants by Align
+  185:852 Button Danger: 12 variants by Variant, State, Size
+...
+```
+
+- A set of variants is one line, with the number of variants and the properties that make them. `props` gives the other properties of a component.
+- A page with more than 40 components shows only their number. Ask for the page to list them.
+- `(hidden)` marks a component that is hidden in the design, or inside something hidden.
+- It lists the components that the file defines. A component of another library is only in its instances: `find --type component` finds them.
+
+## The properties of a component
+
+For a component or a set of variants, the answer starts with what a person can set on it. Write the API of the component in code from there:
+
+```console
+$ underpeel props design.fig 9762:426
+9762:426: 37 lines; spaces: underpeel measure design.fig 9762:426 --all
+properties:
+  Variant: Primary (default) | Neutral | Subtle
+  State: Default (default) | Hover | Disabled
+  Size: Medium (default) | Small
+  Has Icon End: boolean, default false
+  Has Icon Start: boolean, default false
+  Icon End: component, default "X", 576 preferred
+  Icon Start: component, default "Star", 576 preferred
+  Label: text, default "Button"
+9762:426 COMPONENT_SET "Button" w 345, h 456, stroke #303030 (Border/Neutral/Default) 2, radius 8
+...
+```
+
+- A variant has its options, in the order of the layers. The default is the variant at the top left of the set, as in Figma. When no variant is there, no option has the mark. A map shows up to 20 options, and the number of the others.
+- `576 preferred` is how many components the design suggests for that place.
+- `15 of 18 combinations exist, not: ...` says that some variants are not in the design. The missing ones are named when they are 6 or fewer.
+
+## The original images
+
+`render` gives a node as it looks, with its crop and its scale. `--originals` gives the image files that the design uses, as they came to it:
+
+```console
+$ underpeel render design.fig 7641:2142 images --originals
+Examples [7641:2142]: 3 original images
+images/0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
+images/11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
+images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
+```
+
+- Without a folder, it lists the images and writes nothing.
+- An image comes once, with the layers that use it. Layers of the same name have one id, and `+62` counts the others.
+- The name of a file comes from its content. It never writes over another file.
+- An image of a library can be out of the file: `not in the file`. A `.fig` of an old format can have only a reduced copy of an image, and says the same. An image of more than 256 MB is not read.
+- Icons and drawings have no image file. Write them with `render` to a `.svg`.
+
+## Variables and their modes
+
+`tokens` gives the theme of the design: each variable with its value in each mode, such as light and dark. Start with the file. It lists the collections:
+
+```console
+$ underpeel tokens design.fig
+design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
+Colors (deprecated): 3 color; modes Default Light (default) | Default Dark
+Color: 137 color; modes SDS Light (default) | SDS Dark
+...
+```
+
+Then ask one collection, or only what a node uses:
+
+```console
+$ underpeel tokens design.fig 175:4454
+Footer [175:4454]: 12 variables, 0 colors without a variable
+Color; modes SDS Light (default) | SDS Dark
+  Background/Default/Default: #ffffff (White/1000) | #1e1e1e (Gray/900); web var(--sds-color-background-default-default)
+  ...
+Size; mode Default
+  Space/800: 32; web var(--sds-size-space-800)
+  ...
+```
+
+- The values are in the order of the modes. `(White/1000)` is the variable that this one points at.
+- `(Scale 03 in Desktop)`: the other collection has modes too, and the file does not say which one goes with yours. underpeel takes the mode of the same name, or the default one, and names it.
+- `web var(...)` is the name in code, when the design declares one.
+- `no value` and `points at a variable that is not in the file`: the file has no value. It can be in a library.
+- `colors without a variable` lists the colors that a layer sets directly, with the count and the first layer. Hidden layers do not count.

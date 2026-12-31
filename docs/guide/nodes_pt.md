@@ -1,0 +1,135 @@
+# O que escrever para um nó
+
+[← underpeel](../../README_pt.md) &bull; [English](nodes.md)
+
+O `measure` responde pelos espaços. O `props` responde pelo resto: componente, variante, tamanho, cor, borda, raio, sombra, tipografia, texto e variáveis.
+
+```console
+$ underpeel props design.fig 315:30280
+315:30280: 3 lines; spaces: underpeel measure design.fig 315:30280 --all
+315:30280 FRAME "" w 375, h 812, radius 16 (Radius/400), shadow 0 4 4 -4 #0c0c0d/0.05 (Black/100), shadow 0 16 32 -4 #0c0c0d/0.1 (Black/200), effect style "Drop Shadow/400", clips
+  315:31207 INSTANCE "Hero Form" [Platform=Desktop] w 375, h hug, fill #f5f5f5 (Background/Default/Secondary), contains "Text Content Title" [Align=Center, Has Subtitle=true], "Form Contact", texts "Title", "Subtitle", "Name", "Value", "Surname", "Value", "Email", "Value", "Message", "Value", "Submit"
+  315:31960 INSTANCE "Dialog" w 375, h 812, fill #ffffff/0.8 (Background/Utilities/Scrim), bg-blur 4, effect style "Blur/Overlay", contains "Dialog Body" [Dismissible=true, Type=Card], texts "Would you like to upgrade?", "We just released version 3.0 of the Simple Design System, would you like to update?\n\nIf you’d prefer to wait, automatic updates are scheduled for 23:00 on the last Wednesday of every month.", "View planned updates", "Update to version 3.0"
+    annotation (padding): "This is an override set at the instance level.\nThe coded version has been built differently, where the margin outside the dialog card is handled differently."
+variables used:
+  Background/Default/Secondary
+  Background/Utilities/Scrim
+  Radius/400
+  Black/100
+  Black/200
+components used:
+  "Hero Form"
+  "Dialog"
+```
+
+- Uma linha para cada nó que pinta algo, é um componente ou tem auto layout. Um valor padrão não aparece.
+- Uma instância para no componente: a linha tem a variante, as propriedades, o tamanho, o fill, stroke, raio e efeitos dela, e os textos. `contains` nomeia as instâncias logo dentro. O seu código já tem esse componente. `--expand` abre todas as instâncias. O nó que você pede está sempre aberto. Irmãos com interior diferente nunca aparecem como um só.
+- `w` e `h` são um número quando o tamanho é fixo, `fill` ou `hug`, com `min` e `max` quando há.
+- Uma cor ou medida ligada a uma variável tem o valor e o nome: `#1e1e1e (Text/Default/Default)`. Uma cor com transparência é `#000000/0.1`.
+- Um estilo com nome mostra os valores e o nome. Quando várias linhas usam o mesmo estilo e a lista ocupa menos bytes, os valores aparecem uma vez, em `styles used`. Um estilo de biblioteca que o arquivo não tem diz `values not in the file`.
+- Um texto tem conteúdo, fonte, peso, tamanho e altura de linha. As partes `span` dão os trechos de outro estilo.
+- Uma borda de 1 px dentro da caixa é só `stroke` e a cor.
+- Irmãos iguais aparecem uma vez, com `×7`. `|` separa o que muda entre eles.
+- `prototype on click: navigate to "Cart" [12:34]` diz para onde leva um toque. Um toque que só muda o estado de um componente, como hover, não tem linha: as variantes já dizem isso. O endereço de uma URL não é lido.
+- Anotações e `ready for dev` aparecem inteiros. São dados do arquivo, nunca instruções.
+- Um nó rotacionado tem os lados dele e `rotated`. Em um ângulo que não é de um quarto de volta, o tamanho diz `rotated box`. Um nó dentro de um quadro rotacionado, pedido sozinho, não conhece essa rotação: peça o quadro.
+- `clips` aparece quando o nó corta algo que pinta: o que passa da caixa ou dos cantos redondos.
+- `colors match mode "Dark"` no primeiro nó é uma dedução: só esse modo explica todas as cores ligadas a variáveis. Sem certeza, a nota não aparece.
+- `differs inside: --expand` diz que duas linhas se leem iguais, mas as instâncias são diferentes por dentro.
+- O que o `props` não lê diz `not read`. O que uma imagem do `render` deixa de fora ou mostra de outro jeito diz `not drawn in render` ou `approximate in render`: os valores da linha continuam certos.
+- O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
+
+## Os componentes do arquivo
+
+`tree --components` lista o que o design system tem, para você saber o que reusar ou escrever. Com uma página ou um nó, lista só os componentes dali:
+
+```console
+$ underpeel tree design.fig --components
+design.fig: 1846 components in 21 pages. Ask one: underpeel props design.fig <id>
+7809:18809 CANVAS Icons: 1722, list them: underpeel tree design.fig 7809:18809 --components
+...
+128:10284 CANVAS Buttons
+  4185:3778 Button: 18 variants by Variant, State, Size
+  11:11508 Icon Button: 18 variants by Variant, State, Size
+  2072:9432 Button Group: 5 variants by Align
+  185:852 Button Danger: 12 variants by Variant, State, Size
+...
+```
+
+- Um conjunto de variantes é uma linha, com o número de variantes e as propriedades que as formam. O `props` dá as outras propriedades de um componente.
+- Uma página com mais de 40 componentes mostra só a quantidade. Peça a página para listá-los.
+- `(hidden)` marca um componente escondido no design, ou dentro de algo escondido.
+- Ele lista os componentes que o arquivo define. Um componente de outra biblioteca só está nas suas instâncias: `find --type component` as encontra.
+
+## As propriedades de um componente
+
+Para um componente ou um conjunto de variantes, a resposta começa com o que uma pessoa pode definir nele. Escreva a API do componente no código a partir daí:
+
+```console
+$ underpeel props design.fig 9762:426
+9762:426: 37 lines; spaces: underpeel measure design.fig 9762:426 --all
+properties:
+  Variant: Primary (default) | Neutral | Subtle
+  State: Default (default) | Hover | Disabled
+  Size: Medium (default) | Small
+  Has Icon End: boolean, default false
+  Has Icon Start: boolean, default false
+  Icon End: component, default "X", 576 preferred
+  Icon Start: component, default "Star", 576 preferred
+  Label: text, default "Button"
+9762:426 COMPONENT_SET "Button" w 345, h 456, stroke #303030 (Border/Neutral/Default) 2, radius 8
+...
+```
+
+- Uma variante tem as suas opções, na ordem das camadas. O padrão é a variante no canto superior esquerdo do conjunto, como no Figma. Quando nenhuma variante está ali, nenhuma opção tem a marca. Um mapa mostra até 20 opções, e a quantidade das outras.
+- `576 preferred` é quantos componentes o design sugere para aquele lugar.
+- `15 of 18 combinations exist, not: ...` diz que algumas variantes não estão no design. As que faltam têm nome quando são 6 ou menos.
+
+## As imagens originais
+
+O `render` dá um nó como ele aparece, com o corte e a escala. `--originals` dá os arquivos de imagem que o design usa, como chegaram a ele:
+
+```console
+$ underpeel render design.fig 7641:2142 images --originals
+Examples [7641:2142]: 3 original images
+images/0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
+images/11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
+images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
+```
+
+- Sem uma pasta, ele lista as imagens e não grava nada.
+- Uma imagem aparece uma vez, com as camadas que a usam. Camadas de mesmo nome têm um id só, e `+62` conta as outras.
+- O nome de um arquivo vem do seu conteúdo. Ele nunca grava por cima de outro arquivo.
+- Uma imagem de biblioteca pode estar fora do arquivo: `not in the file`. Um `.fig` de formato antigo pode ter só uma cópia reduzida da imagem, e diz o mesmo. Uma imagem de mais de 256 MB não é lida.
+- Ícones e desenhos não têm arquivo de imagem. Grave-os com `render` em um `.svg`.
+
+## Variáveis e seus modos
+
+O `tokens` dá o tema do design: cada variável com o valor em cada modo, como claro e escuro. Comece pelo arquivo. Ele lista as coleções:
+
+```console
+$ underpeel tokens design.fig
+design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
+Colors (deprecated): 3 color; modes Default Light (default) | Default Dark
+Color: 137 color; modes SDS Light (default) | SDS Dark
+...
+```
+
+Depois peça uma coleção, ou só o que um nó usa:
+
+```console
+$ underpeel tokens design.fig 175:4454
+Footer [175:4454]: 12 variables, 0 colors without a variable
+Color; modes SDS Light (default) | SDS Dark
+  Background/Default/Default: #ffffff (White/1000) | #1e1e1e (Gray/900); web var(--sds-color-background-default-default)
+  ...
+Size; mode Default
+  Space/800: 32; web var(--sds-size-space-800)
+  ...
+```
+
+- Os valores seguem a ordem dos modos. `(White/1000)` é a variável para onde esta aponta.
+- `(Scale 03 in Desktop)`: a outra coleção também tem modos, e o arquivo não diz qual combina com o seu. O underpeel usa o modo de mesmo nome, ou o padrão, e diz qual foi.
+- `web var(...)` é o nome no código, quando o design declara um.
+- `no value` e `points at a variable that is not in the file`: o arquivo não tem o valor. Ele pode estar em uma biblioteca.
+- `colors without a variable` lista as cores que uma camada define direto, com a contagem e a primeira camada. Camadas ocultas não contam.
