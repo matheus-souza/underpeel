@@ -91,6 +91,8 @@ test('a limit of the engine says that memory does not help, and the narrow form'
   says(run({ said, command: 'search', narrow: false }), 'items', /more than 16777216 items/, /More memory does not help/, /find --node/);
   says(run({ said }), 'items', /link or id of one screen/);
   says(run({ said: 'parse budget exceeded: message bytes (limit 268435456); x' }), 'items', /more than 256 MB/);
+  says(run({ said: 'parse budget exceeded: estimated memory of the listed variables (limit 2147483648); x' }), 'items', /more than 2048 MB/);
+  says(run({ said: 'image of 40000x9000 px; reduce the scale or the maximum size, or export a smaller node', command: 'export' }), 'items', /smaller --scale/);
 });
 
 test('an engine that crashes says the signal or the fault, and that the command is not the cause', () => {
