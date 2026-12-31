@@ -2,6 +2,18 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the titles of the merged pull requests. Edit it in the pull request of the version.
 
+## 0.2.0 (2026-12-31)
+
+**New**
+- Render --originals gives the image files of a node (#48)
+- Props says where a touch goes in the prototype (#47)
+- Tree --components lists the components of a file (#46)
+- Props starts with the properties that a component takes (#45)
+- Say which layers the engine does not draw as Figma does (#44)
+- Cut a .fig of the old format, with no ZIP (#41)
+- Read files with figlens 0.15.0 (#43)
+- Tokens lists the variables with their value in each mode (#42)
+
 ## 0.1.2 (2026-12-29)
 
 **Fixed**
