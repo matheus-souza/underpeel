@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { addSection, nextVersion, notesOf, sectionOf } from '../scripts/release.ts';
+import { addSection, nextVersion, notesOf, releaseNote, sectionOf } from '../scripts/release.ts';
 
 test('the next version follows the titles', () => {
   assert.equal(nextVersion('0.1.1', ['fix: a (#1)', 'docs: b (#2)']), '0.1.2');
@@ -24,6 +24,20 @@ test('the notes have only what a person who uses underpeel sees', () => {
   const section = sectionOf('0.2.0', '2027-01-02', ['feat: list the tokens (#40)', 'ci: faster (#41)', 'fix: say the page (#42)', 'refactor!: drop a flag (#43)', 'not a title']);
   assert.equal(section, '## 0.2.0 (2027-01-02)\n\n**Breaking**\n- Drop a flag (#43)\n\n**New**\n- List the tokens (#40)\n\n**Fixed**\n- Say the page (#42)\n');
   assert.match(sectionOf('0.2.1', '2027-01-02', ['ci: faster (#41)']), /Internal changes only\.\n$/);
+});
+
+test('the release note of a pull request takes the place of its title', () => {
+  const notes = new Map([['40', '`tokens` lists the variables.'], ['41', 'Read files with a new engine'], ['99', 'Not in this version']]);
+  const section = sectionOf('0.2.0', '2027-01-02', ['feat: list the tokens (#40)', 'build: engine 2 (#41)', 'ci: faster (#43)', 'fix: say the page (#42)', 'not a title (#98)'], notes);
+  assert.equal(section, '## 0.2.0 (2027-01-02)\n\n**New**\n- `tokens` lists the variables (#40)\n\n**Fixed**\n- Say the page (#42)\n\n**Changed**\n- Read files with a new engine (#41)\n');
+});
+
+test('a release note is one paragraph that starts a line', () => {
+  assert.equal(releaseNote('Text.\r\n\r\nRelease note: `find` says\r\nwhat failed.\r\n\r\nMore.'), '`find` says what failed.');
+  assert.equal(releaseNote('Release note: one line'), 'one line');
+  assert.equal(releaseNote('Release note:\n\n## Verification'), undefined);
+  assert.equal(releaseNote('See the Release note: of 0.1.1'), undefined);
+  assert.equal(releaseNote(''), undefined);
 });
 
 test('a new section comes first, and the notes of a version are only its own', () => {
