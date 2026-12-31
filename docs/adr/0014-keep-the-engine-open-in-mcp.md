@@ -17,12 +17,14 @@ The texts were equal in every call. The saved answers were on in both columns (A
 
 - Only `search` and `tree` go to the open engine. They answer with the same JSON there, apart from the times of the read.
 - The other reads stay as they are. A screen that nobody asked for before takes 0.2 to 0.5 s with a cut, and 0.05 to 0.23 s with an open engine. That does not pay for the file in the memory.
-- Only a question that reads the whole file opens the engine. The peak of memory is the same as before. A question about some nodes uses it when it is open with that file.
+- Only a question that reads the whole file opens the engine. A question about some nodes uses it when it is open with that file.
 - The open engine has the same memory limit and the same time for each answer (ADR 0009). It has the turn only while it answers, so another underpeel does not wait for an engine that does nothing.
-- An idle engine holds about 170 MB with a file of 8 MB, and 870 MB with one of 57 MB. So it ends after 2 minutes without a question, with a question about another file, and when the free memory is less than an engine and the reserve need.
+- An idle engine holds about 170 MB with a file of 8 MB, and 870 MB with one of 57 MB. So it ends after 2 minutes without a question, with a question about another file, and when the free memory is less than an engine and the reserve need. underpeel looks at the free memory every 5 s and before each read.
+- The memory of an idle engine is not free for another read of the same file, such as a cut. When that read lacks memory, underpeel ends the open engine and reads again. For another file, the open engine ends before the limit is set. In both, underpeel waits for the end of the process: its memory is not free at the signal.
+- When the open engine fails in a question about a node, the usual read answers, because it has a cut. A cancel ends the open engine too.
 - A `.fig` that changed is another file. The identity is the one of ADR 0013.
 - The engine ends when its stdin closes. So an underpeel that is killed leaves no idle engine.
-- The errors of a file are less clear in the open engine: it does not say the cause. So for any error apart from a node that is not there, the usual read answers. That kind of question about that file does not go to the open engine again.
+- The errors of a file are less clear in the open engine: it does not say the cause. So for any error apart from a node that is not there, the usual read answers. That kind of question about that file does not go to the open engine again, unless the error was about one node.
 - `src/open-process.ts` has the few messages of MCP that a client needs. Only `src/engine.ts` starts the engine and knows its tools (ADR 0001).
 
 ## Limits

@@ -64,6 +64,8 @@ export function stopEngines(): void {
     cancelled.add(child);
     child.kill('SIGKILL');
   }
+  // The next question must not go to an engine that is ending.
+  void closeEngine();
 }
 
 process.on('exit', stopEngines);
@@ -243,13 +245,22 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
 const distinct = (ids: string[]): string[] => [...new Set(ids.map(id => NODE_ID.test(id) ? id.replaceAll('-', ':') : id))];
 
 /** A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again. */
-async function cutOf(file: string, ids: string[], limit: number | undefined, turn: Turn): Promise<Cut | undefined> {
+async function cutOf(
+  file: string, ids: string[], limit: number | undefined, turn: Turn, room: () => Promise<number | undefined>,
+): Promise<Cut | undefined> {
   const found = await stat(file).catch(() => undefined);
   if (!found || (canvasSize(file) ?? 0) < WORTH_CUTTING) return undefined;
   const wanted = distinct(ids);
   const key = JSON.stringify([absolute(file), found.size, found.mtimeMs]);
-  return knownCut(key, wanted) ?? keepCut(key, { ids: new Set(wanted), part: await writeCut(file, wanted, limit, turn) });
+  const known = knownCut(key, wanted);
+  if (known) return known;
+  let part = await writeCut(file, wanted, limit, turn);
+  if (typeof part !== 'string' && opened && ofMemory(part.error)) part = await writeCut(file, wanted, await room(), turn);
+  return keepCut(key, { ids: new Set(wanted), part });
 }
+
+/** Less memory than it needs, which the open engine can have. */
+const ofMemory = (error: unknown): boolean => error instanceof EngineError && ['memory', 'killed'].includes(error.kind);
 
 /** True when both paths reach one file, through any link. */
 async function sameFile(a: string, b: string): Promise<boolean> {
@@ -278,6 +289,8 @@ interface Opened extends OpenProcess { child: ChildProcessWithoutNullStreams; fi
 
 /** Milliseconds without a question after which the open engine ends, and gives its memory back. */
 const IDLE = 120_000;
+/** Milliseconds between two looks at the free memory while the engine is idle. */
+const LOOK = 5000;
 let keeping: { idle: number; tight: () => boolean } | undefined;
 let opened: Opened | undefined;
 /** The tools that the open engine refused for its last file, as for an answer that is too long. The usual read answers, or says why. */
@@ -291,11 +304,25 @@ export function keepEngineOpen(idle = IDLE, tight: () => boolean = isTight): voi
   keeping = { idle, tight };
 }
 
-/** Ends the open engine. */
-export function closeEngine(): void {
-  clearTimeout(opened?.idle);
-  opened?.close();
+/** Ends the open engine. Its memory is free when the result is ready, not at the signal. */
+export async function closeEngine(): Promise<void> {
+  const one = opened;
+  if (!one) return;
   opened = undefined;
+  clearInterval(one.idle);
+  one.close();
+  const { child } = one;
+  // Without a process id, it never started.
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise(resolve => child.once('exit', resolve));
+}
+
+/** The open engine ends after a time without a question, or as soon as another program needs the memory. */
+function watchIdle(own: Opened, { idle, tight }: { idle: number; tight: () => boolean }): void {
+  const since = Date.now();
+  own.idle = setInterval(() => {
+    if (Date.now() - since >= idle || tight()) void closeEngine();
+  }, Math.min(LOOK, idle)).unref();
 }
 
 /** The same question for the open engine, or undefined for a command that does not go there. */
@@ -326,13 +353,14 @@ interface Asking {
   limit: number | undefined; watched: number | undefined; seconds: number; turn: Turn;
   /** The error of an engine that ended, with the memory limit that it had. */
   explain: (ran: Ran, most: number | undefined) => Error;
+  /** The usual read has a cut, which can answer when the open engine fails. */
+  narrow: boolean;
 }
 
 /** The answer of the open engine, which starts now when it does not have this file. Undefined when the usual read has to answer. */
 async function askOpened(
-  engine: string, file: string, { tool, input }: { tool: string; input: Record<string, unknown> }, { limit, watched, seconds, turn, explain }: Asking,
+  engine: string, file: string, { tool, input }: { tool: string; input: Record<string, unknown> }, { limit, watched, seconds, turn, explain, narrow }: Asking,
 ): Promise<string | undefined> {
-  if (opened && (opened.over || opened.file !== file)) closeEngine();
   if (!opened) {
     debug('opening an engine that stays open');
     const child = limit === undefined ? spawn(engine, ['mcp'])
@@ -342,7 +370,7 @@ async function askOpened(
     opened = Object.assign(openProcess(child), { child, file, most: limit ?? watched });
   }
   const own = opened, { child } = own;
-  clearTimeout(own.idle);
+  clearInterval(own.idle);
   if (child.pid !== undefined) turn.engine(child.pid);
   // The shell of a new engine waits for this line, as in `LIMITED`.
   if (!own.told) {
@@ -362,23 +390,26 @@ async function askOpened(
     // The same words as in the usual read. The other errors do not say the cause here.
     if (/^node .+ not found/.test(text)) throw explain({ code: 1, stderr: text }, own.most);
     debug(`the open engine refused ${tool}`);
+    // An error about one node says nothing about the file.
+    if (input['node'] !== undefined) return undefined;
     if (refused.file !== file) refused = { file, tools: new Set() };
     refused.tools.add(tool);
     // Without the search, it has no use.
-    if (tool === 'search') closeEngine();
+    if (tool === 'search') await closeEngine();
     return undefined;
   } catch (error) {
     if (error instanceof Error) throw error;
-    if (opened === own) closeEngine();
+    if (opened === own) await closeEngine();
     if (cancelled.has(child)) throw new Cancelled('the call was cancelled');
     const { code, signal, late, stderr } = error as Ended;
     debug(`the open engine ended with ${signal ? `signal ${signal}` : `code ${String(code)}`}`);
+    if (narrow && late === undefined) return undefined;
     throw explain(over ? { stderr: 'out of memory' } : { code, signal, late, stderr }, own.most);
   } finally {
     unwatch?.();
     if (opened === own) {
-      if (keeping?.tight()) closeEngine();
-      else own.idle = setTimeout(closeEngine, keeping?.idle).unref();
+      if (!keeping || keeping.tight()) await closeEngine();
+      else watchIdle(own, keeping);
     }
   }
 }
@@ -443,6 +474,10 @@ async function ask(
   }
   try {
     if (stops !== before) cancel();
+    const question = keeping === undefined || onlyCut ? undefined : toolCall(args);
+    const version = opened || question ? versionOf(file) : undefined;
+    // Before the limit, which counts the free memory.
+    if (opened && (opened.over || opened.file !== version || keeping?.tight())) await closeEngine();
     // The limit comes from the memory that is free now, after the engine before this one.
     let limit = memoryLimit();
     const watched = watchedLimit();
@@ -452,7 +487,24 @@ async function ask(
       + `time limit ${seconds} s`);
     // Free memory does not change the limit of macOS: only UNDERPEEL_MEMORY does.
     const asked = !!process.env['UNDERPEEL_MEMORY'] || watched !== undefined;
-    const read = (all: string[], phase: 'cut' | 'whole'): Promise<string> => {
+    /** Ends the open engine, and gives its memory to this read. */
+    const room = async (): Promise<number | undefined> => {
+      debug('little memory: closing the open engine');
+      await closeEngine();
+      if (stops !== before) cancel();
+      limit = memoryLimit();
+      return most = limit ?? watched;
+    };
+    const read = async (all: string[], phase: 'cut' | 'whole'): Promise<string> => {
+      try {
+        return await readOnce(all, phase);
+      } catch (error) {
+        if (!opened || !ofMemory(error)) throw error;
+        await room();
+        return readOnce(all, phase);
+      }
+    };
+    const readOnce = (all: string[], phase: 'cut' | 'whole'): Promise<string> => {
       const [program, programArgs] = limit === undefined
         ? [engine, all]
         : ['/bin/sh', ['-c', LIMITED, 'underpeel', String(limit * 1024), engine, ...all]];
@@ -461,11 +513,9 @@ async function ask(
         phase, limit: most, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'],
       })), release.engine, limit === undefined ? undefined : 'go\n', watched);
     };
-    const question = keeping === undefined || onlyCut ? undefined : toolCall(args);
-    const version = question && versionOf(file);
     // A question about some nodes goes to the open engine only when it has the file already: a cut costs less than to open it.
     if (question && version !== undefined && !(refused.file === version && refused.tools.has(question.tool)) && (!ids || opened?.file === version)) {
-      const answer = await askOpened(engine, version, question, { limit, watched, seconds, turn: release, explain: (ran, own) => describe(happened(
+      const answer = await askOpened(engine, version, question, { limit, watched, seconds, turn: release, narrow: ids !== undefined, explain: (ran, own) => describe(happened(
         { ...ran, stderr: words(ownWords(ran.stderr.trim())) },
         { phase: 'whole', limit: own, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'] },
       )) });
@@ -474,16 +524,16 @@ async function ask(
       // The usual read shares the memory with the open engine.
       limit = memoryLimit();
       most = limit ?? watched;
-    } else if (opened && keeping?.tight()) closeEngine();
+    }
     // Why the cut gave no answer, when the whole file does not either.
     let ofTheCut: CutFailure | undefined;
-    let made = cutting && ids ? await cutOf(file, [...ids, ...also], most, release) : undefined;
+    let made = cutting && ids ? await cutOf(file, [...ids, ...also], most, release, room) : undefined;
     while (made) {
       if (stops !== before) cancel();
       if (typeof made.part !== 'string') {
         ofTheCut = made.part;
         // A cut with more than this read needs did not fit: a smaller one can.
-        made = tooLarge(ofTheCut.error) && made.ids.size > distinct(ids!).length ? await cutOf(file, ids!, most, release) : undefined;
+        made = tooLarge(ofTheCut.error) && made.ids.size > distinct(ids!).length ? await cutOf(file, ids!, most, release, room) : undefined;
         continue;
       }
       const part: string = made.part;
@@ -502,13 +552,13 @@ async function ask(
       }
     }
     if (stops !== before) cancel();
-    const room = { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 };
-    if (onlyCut && ofTheCut) throw ofGroup(ofTheCut, room);
+    const memory = { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 };
+    if (onlyCut && ofTheCut) throw ofGroup(ofTheCut, memory);
     try {
       return await read(args, 'whole');
     } catch (error) {
       if (!(error instanceof EngineError)) throw error;
-      if (ofTheCut) throw both(error, ofTheCut, room);
+      if (ofTheCut) throw both(error, ofTheCut, memory);
       throw !cutting && ids && (canvasSize(file) ?? 0) >= WORTH_CUTTING ? withoutCut(error) : error;
     }
   } finally {

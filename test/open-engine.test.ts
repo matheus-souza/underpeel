@@ -15,12 +15,15 @@ process.env['UNDERPEEL_CACHE'] = 'off';
 const fig = join(dir, 'a.fig'), other = join(dir, 'b.fig'), log = join(dir, 'log'), engine = join(dir, 'engine');
 /** A fake engine that stays open with `mcp`, and answers once without it. It writes each start and each question. */
 const SCRIPT = `
-const { appendFileSync } = require('node:fs');
+const { appendFileSync, existsSync } = require('node:fs');
+// The process of the last open engine.
+const alive = () => '/proc/' + (/open (\\d+)(?![^]*open )/.exec(require('node:fs').readFileSync(${JSON.stringify(log)}, 'utf8'))?.[1] ?? 'none');
 const log = line => appendFileSync(${JSON.stringify(log)}, line + '\\n');
 const reply = query => JSON.stringify({ results: [{ ref: { nodeId: '1:1' }, type: 'TEXT', name: query, path: [] }], coverage: { complete: true } });
 const [command, , query] = process.argv.slice(2);
 if (command !== 'mcp') {
   log('once ' + command);
+  if (command === 'nodes' && query === '6:6' && existsSync(alive())) { console.error('memory allocation of 9 bytes failed'); process.exit(134); }
   console.log(command === 'search' ? reply(query) : command === 'tree' ? '{"children":[]}' : '{"document":{"id":"1:1"}}');
 } else {
   log('open ' + process.pid);
@@ -65,8 +68,8 @@ beforeEach(() => {
   writeFileSync(other, 'two');
   keepEngineOpen(120_000, enough);
 });
-afterEach(() => {
-  closeEngine();
+afterEach(async () => {
+  await closeEngine();
   delete process.env['UNDERPEEL_ENGINE_TIMEOUT'];
 });
 
@@ -160,6 +163,25 @@ test('a cancel stops the open engine', async () => {
   await search;
 });
 
+test('a cancel of another read does not reach the next search', async () => {
+  await findNodes(fig, 'a', 5);
+  stopEngines();
+  assert.equal((await findNodes(fig, 'b', 5)).results[0]?.name, 'b');
+  assert.equal(starts(), 2);
+});
+
+test('a question about a node that crashes the engine goes the usual way', async () => {
+  await findNodes(fig, 'a', 5);
+  assert.equal((await findNodes(fig, 'crash', 5, undefined, '1:1')).results[0]?.name, 'crash');
+});
+
+test('a refused question about a node says nothing about the file', async () => {
+  await findNodes(fig, 'a', 5);
+  assert.equal((await findNodes(fig, 'refuse', 5, undefined, '1:1')).results[0]?.name, 'refuse');
+  await findNodes(fig, 'b', 5);
+  assert.deepEqual([starts(), lines().at(-1)], [1, 'search {"query":"b","limit":5}']);
+});
+
 test('other lines of the engine are not the answer', async () => {
   assert.equal((await findNodes(fig, 'noise', 5)).results[0]?.name, 'noise');
 });
@@ -167,6 +189,23 @@ test('other lines of the engine are not the answer', async () => {
 test('with little free memory, the engine ends after its answer', async () => {
   keepEngineOpen(120_000, () => true);
   await findNodes(fig, 'a', 5);
+  await findNodes(fig, 'b', 5);
+  assert.equal(starts(), 2);
+});
+
+test('a read that lacks memory runs again without the open engine', { skip: process.platform !== 'linux' }, async () => {
+  await findNodes(fig, 'a', 5);
+  assert.equal((await readNode(fig, '6:6')).id, '1:1');
+  assert.deepEqual(lines().filter(line => line === 'once nodes').length, 2);
+});
+
+test('the engine ends while it is idle when the memory gets little', async () => {
+  let tight = false;
+  keepEngineOpen(60, () => tight);
+  await findNodes(fig, 'a', 5);
+  tight = true;
+  await sleep(150);
+  tight = false;
   await findNodes(fig, 'b', 5);
   assert.equal(starts(), 2);
 });
