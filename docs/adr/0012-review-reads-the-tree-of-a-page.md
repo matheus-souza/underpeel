@@ -22,6 +22,7 @@ A false line costs more than an unknown one, because the agent changes the code.
 - A spacing is unknown when another text, image or box is between its two sides, or when they do not face each other.
 - A text with another width says where it is only on the side that it is aligned to.
 - A flexible space next to a text of another size is unknown: it takes what the text leaves.
+- In a row where a text has another height, the bottom space of each card is unknown: the row can stretch the card.
 - The script records only the part of an element that is visible, and refuses a page that is not at its start: a bar that stays in its place would be over the content.
 - The node is always the page, or the element of the selector, and never a box found inside.
 - The two values come from other sources: the design gives the box of a text, and the page the box of its lines.
@@ -32,7 +33,7 @@ The pages are the React components of [Simple Design System](https://github.com/
 
 | Pages | Checked | Checked, other texts | Changes seen | Wrong values |
 |---|---|---|---|---|
-| 5 used to build the method | 54% | 48% | 73 of 99 | 0 of 4,369 |
+| 5 used to build the method | 51% | 45% | 70 of 99 | 0 of 4,125 |
 | 9 that then changed some rules | 51% | 54% | 82 of 124 | 0 of 4,100 |
 | 5 that changed only one limit | 51% | 53% | 24 of 46 | 0 of 985 |
 
@@ -42,8 +43,8 @@ A harder test takes one text or image out of each page, or puts one more in, one
 
 | Texts | Values | Wrong |
 |---|---|---|
-| As in the design | 5,835 | 4 |
-| All changed | 5,559 | 19 |
+| As in the design | 5,631 | 4 |
+| All changed | 5,356 | 19 |
 
 In this test the page does not flow again, so some of the 23 are real holes that the test left. For 107 of the values, nothing says which one is right.
 

@@ -72,10 +72,12 @@ test('an icon is what it draws, a hidden text is out, and a field keeps its alig
     <input type="submit" value="Go"><input value="End" style="text-align:right">
     <div style="height:0;overflow:hidden">Closed</div><div style="position:absolute;width:1px;height:1px;overflow:hidden">Reader</div><div style="clip-path:inset(50%)">Clipped</div>
     <div style="width:50px;height:30px;overflow:hidden"><img width="80" height="60" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>
+    <p style="margin:0;font:16px/40px Arial"><span id="cut" style="overflow:hidden">Inline</span></p>
     <details><summary>Open me</summary>Inside</details><div style="height:3000px"></div>`)) as Page;
   assert.deepEqual(items.filter(item => item.kind === 'image').map(({ box, ink }) => ink ? [ink[0] - box[0], ink[1] - box[1], ink[2], ink[3]] : box.slice(2)), [[4, 6, 10, 8], [10, 10, 10, 8], [10, 4, 8, 10], [50, 30]]);
   const texts = items.filter(item => item.kind === 'text');
-  assert.deepEqual(texts.map(item => item.text), ['Go', 'End', 'Open me']);
+  assert.deepEqual(texts.map(item => item.text), ['Go', 'End', 'Inline', 'Open me']);
+  assert.ok(Math.abs(texts[2]!.box[3] - 40) < 1);
   assert.ok(Math.abs(texts[0]!.box[0] * 2 + texts[0]!.box[2] - 200) < 1);
   assert.ok(Math.abs(texts[1]!.box[0] + texts[1]!.box[2] - 200) < 1);
   assert.ok(root[3] > 3000);

@@ -73,19 +73,26 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   };
   /** The containers with a text of another size, by axis. There, a space that takes what is left says nothing. */
   const loose = { x: new Set<string>(), y: new Set<string>() };
+  /** What is in a row where a text has another height: the row can stretch it, and its bottom goes down. */
+  const stretched = new Set<string>();
+  const stretch = (node: DesignNode): void => {
+    stretched.add(node.id);
+    node.children?.filter(child => child.layoutSizingVertical === 'FILL').forEach(stretch);
+  };
   const visit = (node: DesignNode, above: DesignNode[]): void => {
     const path = [...above, node], fit = node.type === 'TEXT' ? known.get(node.id)?.fit : undefined;
     if (fit && !fit.whole) path.forEach(({ id }) => loose.x.add(id));
     if (fit && !fit.high) {
       path.forEach(({ id }) => loose.y.add(id));
-      // The other cards of a row take the height of the one that grew.
       const row = above.find(one => one.layoutMode === 'HORIZONTAL');
       if (row) idsOf(row).forEach(id => loose.y.add(id));
+      row?.children?.forEach(stretch);
     }
     node.children?.forEach(child => visit(child, path));
   };
   visit(root, []);
   return limits.map(({ spacing, sides: [[first, firstSide], [second, secondSide]] }) => {
+    if (spacing.kind === 'edge' && spacing.side === 'bottom' && stretched.has(spacing.container.id)) return undefined;
     if (isFlexible(spacing, root) && loose[AXIS[firstSide]].has(spacing.container.id)) return undefined;
     const trailing = spacing.kind === 'edge' && (spacing.side === 'bottom' || spacing.side === 'right');
     const from = first.length ? reach(first, firstSide, spacing.kind === 'pair') : place(root, firstSide);

@@ -30,7 +30,7 @@ const SCRIPT = String.raw`(selector => {
     if (r.width && r.height && seen(r.left, r.top, r.right, r.bottom, 0) && (line || !clear(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none')) add(node.childNodes.length || node.shadowRoot || /^(input|textarea|select)$/i.test(node.tagName) ? 'box' : 'image', r.x, r.y, r.width, r.height);
     if (/^(input|textarea)$/i.test(node.tagName)) return field(node, s, r);
     const inside = node.shadowRoot || node, slotted = node.tagName === 'SLOT' ? node.assignedNodes() : [];
-    const before = clip, hides = v => v === 'hidden' || v === 'clip';
+    const before = clip, hides = v => s.display !== 'inline' && s.display !== 'contents' && (v === 'hidden' || v === 'clip');
     if (hides(s.overflowX)) clip = [Math.max(clip[0], r.left), clip[1], Math.min(clip[2], r.right), clip[3]];
     if (hides(s.overflowY)) clip = [clip[0], Math.max(clip[1], r.top), clip[2], Math.min(clip[3], r.bottom)];
     const closed = node.tagName === 'DETAILS' && !node.open;
