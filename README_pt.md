@@ -249,7 +249,7 @@ Libere só o underpeel, por uma sessão. A primeira linha é para os comandos, e
 
 ```bash
 copilot --allow-tool='shell(underpeel:*)'
-copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(audit), underpeel(render), underpeel(review)'
+copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(tokens), underpeel(audit), underpeel(render), underpeel(review)'
 ```
 
 MCP:
@@ -295,11 +295,12 @@ Um agente que constrói uma tela precisa do que uma pessoa lê no Figma. O under
 - **Telas**: as telas de uma section, as variações e o que muda entre elas.
 - **Componentes**: componente, variante, propriedades em uso, e todas as variantes de um conjunto com o estilo de cada uma.
 - **Propriedades**: tamanho, cor, borda, raio, sombra, tipografia, texto, e os nomes das variáveis e dos estilos.
+- **Variáveis**: cada variável, com o valor em cada modo e o nome no código.
 - **Espaços**: o espaço que a pessoa vê, e do que ele é feito.
 - **Imagens**: qualquer nó em png, jpg, webp ou svg.
 - **Revisão**: uma captura da tela construída contra o design.
 
-Ele ainda não lê: todos os tokens do arquivo com seus modos, os links de protótipo e os arquivos originais das imagens.
+Ele ainda não lê: os links de protótipo e os arquivos originais das imagens.
 
 O espaço é fácil de errar. Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
 
@@ -338,13 +339,15 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel measure ... --own`, `--part` | Mede uma linha do mapa de uma resposta grande. Veja [Arquivos grandes](#arquivos-grandes) |
 | `underpeel props <file.fig> <node>` | Mostra o que escrever para um nó, além dos espaços. Veja [O que escrever para um nó](#o-que-escrever-para-um-nó) |
 | `underpeel props ... --expand` | Abre todas as instâncias |
+| `underpeel tokens <file.fig> [node]` | Lista as variáveis com o valor em cada modo. Veja [Variáveis e seus modos](#variáveis-e-seus-modos) |
+| `underpeel tokens ... --collection <name>` | Mostra só uma coleção |
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala. Sem escala, lista os valores que o design usa |
 | `underpeel audit ... --all` | Sem escala, mostra todos os valores |
 | `underpeel review <file.fig> <node> <capture.png>` | Compara uma captura da tela pronta com o nó |
 | `underpeel <command> ... --from N` | Mostra a parte seguinte de uma resposta incompleta |
 | `underpeel <command> ... --out <file>` | Grava a resposta inteira em um arquivo novo e mostra o caminho, o tamanho e o resumo |
 | `underpeel <command> --help` | Mostra a ajuda de um comando |
-| `underpeel mcp` | Serve `find`, `tree`, `screens`, `compare`, `measure`, `props`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
+| `underpeel mcp` | Serve `find`, `tree`, `screens`, `compare`, `measure`, `props`, `tokens`, `audit`, `render` e `review` por MCP, em stdio. Veja [MCP](#mcp) |
 | `underpeel init [-g]` | Instala a skill nos seus agentes, no projeto ou, com `-g`, na sua home. Lista os agentes customizados do Kiro sem ela |
 | `underpeel init --kiro-agent <nome>` | Acrescenta a skill a um agente customizado do Kiro. Veja [Agentes](#agentes) |
 | `underpeel doctor` | Diz o que falta para os seus agentes. Só lê |
@@ -523,6 +526,37 @@ components used:
 - O que o `props` não lê diz `not read`.
 - O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
 
+### Variáveis e seus modos
+
+O `tokens` dá o tema do design: cada variável com o valor em cada modo, como claro e escuro. Comece pelo arquivo. Ele lista as coleções:
+
+```console
+$ underpeel tokens design.fig
+design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
+Colors (deprecated): 3 color; modes Default Light (default) | Default Dark
+Color: 137 color; modes SDS Light (default) | SDS Dark
+...
+```
+
+Depois peça uma coleção, ou só o que um nó usa:
+
+```console
+$ underpeel tokens design.fig 175:4454
+Footer [175:4454]: 12 variables, 0 colors without a variable
+Color; modes SDS Light (default) | SDS Dark
+  Background/Default/Default: #ffffff (White/1000) | #1e1e1e (Gray/900); web var(--sds-color-background-default-default)
+  ...
+Size; mode Default
+  Space/800: 32; web var(--sds-size-space-800)
+  ...
+```
+
+- Os valores seguem a ordem dos modos. `(White/1000)` é a variável para onde esta aponta.
+- `(Scale 03 in Desktop)`: a outra coleção também tem modos, e o arquivo não diz qual combina com o seu. O underpeel usa o modo de mesmo nome, ou o padrão, e diz qual foi.
+- `web var(...)` é o nome no código, quando o design declara um.
+- `no value` e `points at a variable that is not in the file`: o arquivo não tem o valor. Ele pode estar em uma biblioteca.
+- `colors without a variable` lista as cores que uma camada define direto, com a contagem e a primeira camada. Camadas ocultas não contam.
+
 ## Arquivos grandes
 
 Nenhuma resposta passa de 16.000 bytes, para nenhum agente cortar: o texto, o `--json` e o MCP. Desça pela árvore e peça uma parte por vez. O `tree` sem nó lista as páginas, e com um nó lista os filhos:
@@ -580,7 +614,7 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 
 São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
 
-- `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` e `tree` leem um recorte.
+- `measure`, `props`, `render`, `review`, `screens`, `compare`, `tokens`, `audit` e `tree` leem um recorte.
 - `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB, e minutos para uma palavra comum com um `--limit` alto. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando ele não cabe no motor, os nomes vêm de um recorte da página. Se isso também falha, os resultados vêm com um aviso que diz o motivo.
 - Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.

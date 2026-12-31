@@ -103,7 +103,7 @@ const OS_ERRORS = new Map((['ENOENT', 'EPERM', 'EACCES', 'EISDIR', 'ENOSPC', 'ER
 function tooMany(said: string, { command, narrow }: Happened): EngineError | undefined {
   const [, what, limit] = /parse budget exceeded: (.+?) \(limit (\d+)\)/.exec(said) ?? [];
   if (!what) return undefined;
-  const size = what.includes('bytes') ? `its layers take more than ${Math.floor(Number(limit) / 1024 / 1024)} MB`
+  const size = /bytes|memory/.test(what) ? `its layers take more than ${Math.floor(Number(limit) / 1024 / 1024)} MB`
     : `it has more than ${limit} ${what.replace('decoded ', '')}`;
   const advice = command === 'search' && !narrow
     ? 'Search inside one screen: give its link, or its id with find --node.'
@@ -140,6 +140,9 @@ function known(happened: Happened): EngineError | undefined {
       + `Save a new local copy (${SAVE}). If it fails again, update underpeel.`);
   }
   if (/^node .+ not found/.test(said) || /^--ignore .+ is not a layer/.test(said)) return new EngineError('node', said);
+  if (said.includes('the scale or the maximum size')) {
+    return new EngineError('items', 'the image has more pixels than the engine can make.\nUse a smaller --scale or a smaller node, or write a .svg.');
+  }
   // It says the two sizes and the options that solve it.
   if (/^screenshot is \d+(?:x\d+)? px/.test(said)) return new EngineError('file', said);
   if (said === 'screenshot must be a PNG') return new EngineError('file', 'the capture is not a PNG.\nSave the capture as a PNG.');

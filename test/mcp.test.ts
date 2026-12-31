@@ -14,9 +14,10 @@ import { writeScript } from './script.ts';
  * It went to 3400 bytes for the tool `props`: a tool takes about 350 bytes in its name, schema and the shared `file` and
  * `node` descriptions, and shorter descriptions of the other tools cannot make that room. It went to 3800 bytes for the
  * tool `screens`, for the same reason: its schema has a list of nodes, after the other descriptions got shorter. It went
- * to 4100 bytes for the tool `compare`, which also takes a list of nodes, after its own description got minimal.
+ * to 4100 bytes for the tool `compare`, which also takes a list of nodes, after its own description got minimal. It went to
+ * 4450 bytes for the tool `tokens`, for the room of one tool.
  */
-const MAX_LIST_BYTES = 4100;
+const MAX_LIST_BYTES = 4450;
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-mcp-'));
 // The turn of the engine stays out of the cache of the person.
@@ -45,7 +46,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<{ text
 
 test('there is one tool for each command that reads a .fig', async () => {
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'screens', 'compare', 'measure', 'props', 'audit', 'render', 'review']);
+  assert.deepEqual(tools.map(t => t.name), ['find', 'tree', 'screens', 'compare', 'measure', 'props', 'tokens', 'audit', 'render', 'review']);
 });
 
 test(`the tool list takes at most ${MAX_LIST_BYTES} bytes`, async t => {
@@ -150,7 +151,7 @@ test('a usage error and a wrong argument come back as errors of the tool', async
   assert.deepEqual(usage, { text: 'the output must end in .png, .jpg, .webp or .svg', isError: true });
   assert.ok((await call('measure', { file: 'a.fig' })).isError);
   assert.ok((await call('measure', { file: 'a.fig', node: '1:2', json: true })).isError);
-  assert.equal((await client.listTools()).tools.length, 9);
+  assert.equal((await client.listTools()).tools.length, 10);
 });
 
 test('calls that arrive together run one after the other, and an error does not stop the queue', async () => {
@@ -316,7 +317,7 @@ for (const protocolVersion of ['2024-11-05', '2025-06-18', '2025-11-25']) {
     assert.equal(started['protocolVersion'], protocolVersion);
     assert.match(String(started['instructions']), /Flow: screens/);
     await near.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    assert.equal((await ask('tools/list', {}) as { tools: unknown[] }).tools.length, 9);
+    assert.equal((await ask('tools/list', {}) as { tools: unknown[] }).tools.length, 10);
     const answer = await ask('tools/call', { name: 'tree', arguments: { file: 'a.fig' } });
     assert.match(JSON.stringify(answer), /figlens: engine: tree a\.fig/);
     await near.close();
