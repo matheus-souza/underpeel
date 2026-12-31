@@ -246,7 +246,7 @@ const distinct = (ids: string[]): string[] => [...new Set(ids.map(id => NODE_ID.
 
 /** A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again. */
 async function cutOf(
-  file: string, ids: string[], limit: number | undefined, turn: Turn, room: () => Promise<number | undefined>,
+  file: string, ids: string[], limit: number | undefined, turn: Turn, room?: () => Promise<number | undefined>,
 ): Promise<Cut | undefined> {
   const found = await stat(file).catch(() => undefined);
   if (!found || (canvasSize(file) ?? 0) < WORTH_CUTTING) return undefined;
@@ -255,7 +255,7 @@ async function cutOf(
   const known = knownCut(key, wanted);
   if (known) return known;
   let part = await writeCut(file, wanted, limit, turn);
-  if (typeof part !== 'string' && opened && ofMemory(part.error)) part = await writeCut(file, wanted, await room(), turn);
+  if (typeof part !== 'string' && room && ofMemory(part.error)) part = await writeCut(file, wanted, await room(), turn);
   return keepCut(key, { ids: new Set(wanted), part });
 }
 
@@ -304,17 +304,25 @@ export function keepEngineOpen(idle = IDLE, tight: () => boolean = isTight): voi
   keeping = { idle, tight };
 }
 
+/** The end of the last open engine. Also a close that nobody waited for, as the one of a cancel, holds memory until then. */
+let closing: Promise<unknown> = Promise.resolve();
+
 /** Ends the open engine. Its memory is free when the result is ready, not at the signal. */
 export async function closeEngine(): Promise<void> {
   const one = opened;
-  if (!one) return;
+  if (!one) {
+    await closing;
+    return;
+  }
   opened = undefined;
   clearInterval(one.idle);
   one.close();
   const { child } = one;
   // Without a process id, it never started.
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
-  await new Promise(resolve => child.once('exit', resolve));
+  child.ref();
+  closing = new Promise(resolve => child.once('exit', resolve));
+  await closing;
 }
 
 /** The open engine ends after a time without a question, or as soon as another program needs the memory. */
@@ -478,6 +486,10 @@ async function ask(
     const version = opened || question ? versionOf(file) : undefined;
     // Before the limit, which counts the free memory.
     if (opened && (opened.over || opened.file !== version || keeping?.tight())) await closeEngine();
+    await closing;
+    if (stops !== before) cancel();
+    /** An open engine had a part of the memory when the limit was set. It can end during the read. */
+    let shared = opened !== undefined;
     // The limit comes from the memory that is free now, after the engine before this one.
     let limit = memoryLimit();
     const watched = watchedLimit();
@@ -492,6 +504,7 @@ async function ask(
       debug('little memory: closing the open engine');
       await closeEngine();
       if (stops !== before) cancel();
+      shared = false;
       limit = memoryLimit();
       return most = limit ?? watched;
     };
@@ -499,7 +512,7 @@ async function ask(
       try {
         return await readOnce(all, phase);
       } catch (error) {
-        if (!opened || !ofMemory(error)) throw error;
+        if (!shared || !ofMemory(error)) throw error;
         await room();
         return readOnce(all, phase);
       }
@@ -524,16 +537,17 @@ async function ask(
       // The usual read shares the memory with the open engine.
       limit = memoryLimit();
       most = limit ?? watched;
+      shared = opened !== undefined;
     }
     // Why the cut gave no answer, when the whole file does not either.
     let ofTheCut: CutFailure | undefined;
-    let made = cutting && ids ? await cutOf(file, [...ids, ...also], most, release, room) : undefined;
+    let made = cutting && ids ? await cutOf(file, [...ids, ...also], most, release, shared ? room : undefined) : undefined;
     while (made) {
       if (stops !== before) cancel();
       if (typeof made.part !== 'string') {
         ofTheCut = made.part;
         // A cut with more than this read needs did not fit: a smaller one can.
-        made = tooLarge(ofTheCut.error) && made.ids.size > distinct(ids!).length ? await cutOf(file, ids!, most, release, room) : undefined;
+        made = tooLarge(ofTheCut.error) && made.ids.size > distinct(ids!).length ? await cutOf(file, ids!, most, release, shared ? room : undefined) : undefined;
         continue;
       }
       const part: string = made.part;

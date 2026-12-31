@@ -24,6 +24,12 @@ const [command, , query] = process.argv.slice(2);
 if (command !== 'mcp') {
   log('once ' + command);
   if (command === 'nodes' && query === '6:6' && existsSync(alive())) { console.error('memory allocation of 9 bytes failed'); process.exit(134); }
+  // It fails after the open engine ended, the first time.
+  if (command === 'nodes' && query === '7:7' && existsSync(alive())) {
+    while (existsSync(alive())) {}
+    console.error('memory allocation of 9 bytes failed');
+    process.exit(134);
+  }
   console.log(command === 'search' ? reply(query) : command === 'tree' ? '{"children":[]}' : '{"document":{"id":"1:1"}}');
 } else {
   log('open ' + process.pid);
@@ -197,6 +203,23 @@ test('a read that lacks memory runs again without the open engine', { skip: proc
   await findNodes(fig, 'a', 5);
   assert.equal((await readNode(fig, '6:6')).id, '1:1');
   assert.deepEqual(lines().filter(line => line === 'once nodes').length, 2);
+});
+
+test('a read that lacked memory runs again also when the open engine ended during it', { skip: process.platform !== 'linux' }, async () => {
+  await findNodes(fig, 'a', 5);
+  const read = readNode(fig, '7:7');
+  while (!lines().includes('once nodes')) await sleep(5);
+  void closeEngine();
+  assert.equal((await read).id, '1:1');
+  assert.equal(lines().filter(line => line === 'once nodes').length, 2);
+});
+
+test('a question right after a cancel waits for the end of the engine', { skip: process.platform !== 'linux' }, async () => {
+  await findNodes(fig, 'a', 5);
+  const pid = Number(lines()[0]!.split(' ')[1]);
+  stopEngines();
+  await readNode(fig, '1:1');
+  assert.equal(existsSync(`/proc/${pid}`), false);
 });
 
 test('the engine ends while it is idle when the memory gets little', async () => {
