@@ -13,7 +13,7 @@ import { screensCommand } from './commands/screens.ts';
 import { tokensCommand } from './commands/tokens.ts';
 import { treeCommand } from './commands/tree.ts';
 import { removeCuts } from './cuts.ts';
-import { stopEngines } from './engine.ts';
+import { keepEngineOpen, stopEngines } from './engine.ts';
 import { respond } from './reply.ts';
 import { clip } from './limit.ts';
 import { fileLink, ID, isFigmaLink, labelled, parseLink } from './target.ts';
@@ -277,5 +277,6 @@ export function createServer(): McpServer {
 
 /** Serves on stdin and stdout until the client closes the input. */
 export function serve(): void {
+  keepEngineOpen();
   serveStdio(createServer, { onerror: error => console.error(`underpeel: ${error.message}`) });
 }

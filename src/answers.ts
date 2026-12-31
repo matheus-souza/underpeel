@@ -36,7 +36,7 @@ export function answersEnabled(): boolean {
 }
 
 /** What changes when a file changes. The change time also tells a new content with an old date. */
-function identity(path: string): string {
+export function identity(path: string): string {
   const { dev, ino, size, mtimeNs, ctimeNs } = statSync(path, { bigint: true });
   return [dev, ino, size, mtimeNs, ctimeNs].join(' ');
 }

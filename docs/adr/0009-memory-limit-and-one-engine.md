@@ -1,6 +1,6 @@
 # A memory limit for the engine, and one engine at a time
 
-The engine can hold the whole `.fig` in memory. Before figlens 0.15.0, that was up to 4 GB for a large file. Without protection, a Linux system can end the whole terminal, with every program in it. So underpeel limits the engine and runs one at a time for each user.
+The engine can hold the whole `.fig` in memory. Before figlens 0.15.0, that was up to 4 GB for a large file. Without protection, a Linux system can end the whole terminal, with every program in it. So underpeel limits the engine and runs one at a time for each user. The MCP server can also keep one that does nothing between two searches (ADR 0014).
 
 - On Linux, `/bin/sh` sets `ulimit -S -v` and then becomes the engine with `exec`. The process id stays, so the time limit, the cancel and the signals do not change. The values are arguments, never text of the script.
 - The shell waits for a line of input before it becomes the engine. underpeel sends it after the turn names the process. So an underpeel that is killed at the start leaves no engine outside the turn.
