@@ -221,7 +221,8 @@ jobs:
           case $published in
             *'"code": "E404"'*) echo "::notice::underpeel is not on npm yet: publish $VERSION by hand" ;;
             *"\"$VERSION\""*) echo "::notice::$VERSION is on npm already" ;;
-            *) npm publish ;;
+            # The page on npm is shorter, and its links are absolute.
+            *) cp docs/npm.md README.md && npm publish ;;
           esac
 
   # What a person gets, on systems that have no underpeel.

@@ -79,7 +79,7 @@ function main(args: string[]): void {
   run('git', 'switch', '--quiet', '--create', branch, 'origin/main');
   run('npm', 'version', version, '--no-git-tag-version');
   writeFileSync('CHANGELOG.md', addSection(readFileSync('CHANGELOG.md', 'utf8'), section, published));
-  for (const file of ['README.md', 'README_pt.md']) {
+  for (const file of ['docs/guide/install.md', 'docs/guide/install_pt.md']) {
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll(`UNDERPEEL_VERSION=${current} `, `UNDERPEEL_VERSION=${version} `));
   }
   run('git', 'commit', '--quiet', '--all', '--message', `chore: prepare version ${version}`);

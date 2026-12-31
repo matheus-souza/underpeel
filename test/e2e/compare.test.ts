@@ -230,8 +230,8 @@ test('the response of two large pages that differ in all fits the limit', async 
   assert.ok(bytes(text) < MAX_BYTES);
 });
 
-test('the examples of the README are what the command says, within the limit', async t => {
-  const blocks = [...readFileSync('README.md', 'utf8').matchAll(/^```console\n\$ underpeel compare design\.fig (.+)\n([\s\S]*?)```$/gm)];
+test('the examples of the guide are what the command says, within the limit', async t => {
+  const blocks = [...readFileSync('docs/guide/screens.md', 'utf8').matchAll(/^```console\n\$ underpeel compare design\.fig (.+)\n([\s\S]*?)```$/gm)];
   assert.equal(blocks.length, 2);
   for (const [, args, shown] of blocks) {
     const output = await respond(compareCommand, [SDS, ...args!.split(' ')]);
