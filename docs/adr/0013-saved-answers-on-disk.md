@@ -16,7 +16,7 @@ A saved answer also needs no turn and no memory for an engine (ADR 0009).
 - What is saved is the answer of the engine, and not the response of underpeel. So another profile, or an option such as `--json`, uses it too.
 - The name of an answer is a SHA-256 of the identity of the `.fig`, the identity of the engine, the version of underpeel, the question and the nodes of the cut. The version is there because the answer also depends on our cut. The identity is the device, the inode, the size, the date of the content and the date of the last change. A program can set the date of the content back, but not the other one.
 - The identity is read again after the engine. A file that changed during the read is not saved.
-- Only complete answers are saved: valid JSON, up to 32 MB. An error is never saved, and neither is a search that ran out of time.
+- Only complete answers are saved: valid JSON, up to 32 MB. An error is not saved, and neither is a search that ran out of time. The exception is a node that is not in the file, such as a style of a library: that is a fact of the file.
 - Images are not saved: `render` and `review` with a capture always run the engine.
 - An answer has names and texts of the design. The folder is `~/.cache/underpeel/answers`, or the same in `XDG_CACHE_HOME`, and only the person can read it.
 - The folder has at most 200 MB. The answers used longest ago leave first, and an answer without use for 7 days leaves at the next run. The person removes all with `underpeel cache --clear`.
