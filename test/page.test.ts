@@ -122,6 +122,7 @@ test('the file of the page is checked before it is used', () => {
   for (const data of ['null', [], {}, { ...good, root: [0, 0, 10] }, { ...good, root: [0, 0, -1, 10] }, { ...good, items: {} }]) fails(data, /is not the tree of a page/);
   for (const item of [null, { kind: 'text', box: [0, 0, 1, 1] }, { kind: 'other', box: [0, 0, 1, 1] }, { kind: 'box', box: ['0', 0, 1, 1] },
     { kind: 'box', box: [0, 0, 1, 1], text: 'a' }, { kind: 'image', box: [0, 0, 1, 1], ink: [0] }]) fails({ ...good, items: [item] }, /element 1 is not valid/);
+  fails({ ...good, root: [0, 0, 1e300, 10] }, /is not the tree of a page/);
   fails({ ...good, items: Array.from({ length: 5001 }, () => good.items[0]) }, /5001 elements, and the limit is 5000\.\nGive the script the CSS selector/);
 });
 
@@ -129,4 +130,36 @@ test('the script is one expression, with the selector as text', () => {
   assert.doesNotThrow(() => new Function(`return () => ${pageScript()}`));
   assert.ok(pageScript().endsWith('()'));
   assert.ok(pageScript(`#a "b"`).endsWith(String.raw`("#a \"b\"")`));
+});
+
+test('a space that takes what is left says nothing next to a text of another size', () => {
+  const button = (align: string) => node('button', 'FRAME', [0, 0, 200, 36], { fills: WHITE, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: align, children: [label('go', 'Go', [90, 8, 20, 20])] });
+  const screen = page([0, 0, 200, 36], [text('Save changes', [55, 8, 90, 20])]);
+  assert.deepEqual(lines(button('CENTER'), screen).lines, []);
+});
+
+test('the node is the page, and never a box inside it', () => {
+  const root = node('root', 'FRAME', [0, 0, 1200, 148], { fills: WHITE, layoutMode: 'VERTICAL', paddingLeft: 200, paddingTop: 64, paddingRight: 200, paddingBottom: 64, children: [label('h', 'Hello', [200, 64, 800, 20])] });
+  assert.deepEqual(lines(root, page([0, 0, 1200, 148], [{ kind: 'box', box: [184, 40, 832, 68] }, text('Hello', [200, 64, 50, 20])])).lines, []);
+});
+
+test('with an item more or less among other texts, nothing tells which one is which', () => {
+  const cards = (count: number) => Array.from({ length: count }, (_, i) => i);
+  const list = node('root', 'FRAME', [0, 0, 200, 196], { layoutMode: 'VERTICAL', itemSpacing: 8, children: cards(3).map(i => node(`card${i}`, 'FRAME', [0, i * 68, 200, 60], {
+    fills: WHITE, layoutMode: 'VERTICAL', paddingTop: 8, paddingLeft: 8, itemSpacing: 4, children: [label(`t${i}`, 'Title', [8, 8 + i * 68, 40, 20]), label(`b${i}`, 'Body', [8, 32 + i * 68, 40, 20])] })) });
+  const items = (words: (i: number) => [string, string]) => cards(3).flatMap((i): Item[] => [{ kind: 'box', box: [0, i * 68, 200, 60] },
+    text(words(i)[0], [8, 8 + i * 68, 40, 20]), text(words(i)[1], [8, 32 + i * 68, 40, 20])]);
+  const other = items(i => [`A${i}`, `Z${i}`]);
+  const whole = lines(list, page([0, 0, 200, 196], other));
+  assert.deepEqual([whole.lines, whole.checked > 0], [[], true]);
+  assert.deepEqual(lines(list, page([0, 0, 200, 196], other.toSpliced(5, 1))).lines, []);
+  // An equal text is found with an item less too.
+  const same = lines(list, page([0, 0, 200, 196], items(() => ['Title', 'Body']).toSpliced(5, 1)));
+  assert.deepEqual([same.lines, same.checked > 0], [[], true]);
+});
+
+test('an empty box between two texts makes their space unknown', () => {
+  const column = node('root', 'FRAME', [0, 0, 200, 48], { layoutMode: 'VERTICAL', itemSpacing: 8, children: [label('a', 'Name', [0, 0, 60, 20]), label('b', 'Help', [0, 28, 60, 20])] });
+  const screen = page([0, 0, 200, 96], [text('Name', [0, 0, 60, 20]), { kind: 'box', box: [0, 28, 200, 40] }, text('Help', [0, 76, 60, 20])]);
+  assert.ok(!lines(column, screen).lines.some(line => line.startsWith('a >')));
 });

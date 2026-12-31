@@ -3,11 +3,13 @@ import type { Side } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import type { Page, Rect } from './page.ts';
 import { around, leavesOf, pairPage, type Fit, type Leaf } from './pair-page.ts';
-import { AXIS, limitsOf, summary, type Check, type Difference, type Limits } from './spacing.ts';
+import { AXIS, isFlexible, limitsOf, summary, type Check, type Difference, type Limits } from './spacing.ts';
 
 export interface PageCheck extends Check {
   /** The layers that the page does not show, or that nothing tells apart there. */
   missing: { id: string; name: string }[];
+  /** False when the page has too few of the layers. */
+  compared: boolean;
   layers: number;
   /** Set when the widths differ by more than 1 px: a flexible space then differs too. */
   widths?: { design: number; page: number };
@@ -29,8 +31,9 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   const known = new Map([...fits].flatMap(([leaf, fit]) => leaf.ids.map(id => [id, { leaf, fit }] as const)));
   const boxOf = (fit: Fit): Rect => around(fit.items.map(i => page.items[i]!.box));
   const place = (node: DesignNode, side: Side): number | undefined => {
+    if (node.id === root.id) return sideOf(page.root, side);
     const hit = known.get(node.id);
-    if (!hit) return node.id === root.id ? sideOf(page.root, side) : undefined;
+    if (!hit?.fit.sure) return undefined;
     const { leaf, fit } = hit, box = boxOf(fit);
     if (leaf.kind === 'text' && AXIS[side] === 'x' && !fit.whole) {
       // Another text, or one in a wider box, says where it is only on the side that it is aligned to.
@@ -48,7 +51,7 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   };
   const across = (node: DesignNode, axis: 'x' | 'y'): [number, number] => {
     const fit = known.get(node.id)?.fit;
-    return span(fit ? boxOf(fit) : page.root, axis === 'x' ? 'y' : 'x');
+    return span(fit && node.id !== root.id ? boxOf(fit) : page.root, axis === 'x' ? 'y' : 'x');
   };
   /**
    * True when the two sides face each other in the page too, with nothing between them. Layers in a row can share a
@@ -60,12 +63,25 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
       const from = Math.max(one[0], other[0]), to = Math.min(one[1], other[1]);
       return to - from > 1 ? [[from, to]] : [];
     }));
-    return shared.length > 0 && !page.items.some(({ kind, box }) => {
+    const own = new Set([...first, ...second].flatMap(node => known.get(node.id)?.fit.items ?? []));
+    return shared.length > 0 && !page.items.some(({ kind, box }, i) => {
       const [a, b] = span(box, axis), [c, d] = span(box, axis === 'x' ? 'y' : 'x');
-      return kind !== 'box' && a >= start - 1 && b <= end + 1 && shared.some(([from, to]) => Math.min(d, to) - Math.max(c, from) > 1);
+      // A box as thin as the slack can be the border of one of the two.
+      if (own.has(i) || (kind === 'box' && b - a <= 2)) return false;
+      return a >= start - 1 && b <= end + 1 && shared.some(([from, to]) => Math.min(d, to) - Math.max(c, from) > 1);
     });
   };
+  /** The containers with a text of another size, by axis. There, a space that takes what is left says nothing. */
+  const loose = { x: new Set<string>(), y: new Set<string>() };
+  const visit = (node: DesignNode, above: string[]): void => {
+    const path = [...above, node.id], fit = node.type === 'TEXT' ? known.get(node.id)?.fit : undefined;
+    if (fit && !fit.whole) path.forEach(id => loose.x.add(id));
+    if (fit && !fit.high) path.forEach(id => loose.y.add(id));
+    node.children?.forEach(child => visit(child, path));
+  };
+  visit(root, []);
   return limits.map(({ spacing, sides: [[first, firstSide], [second, secondSide]] }) => {
+    if (isFlexible(spacing, root) && loose[AXIS[firstSide]].has(spacing.container.id)) return undefined;
     const trailing = spacing.kind === 'edge' && (spacing.side === 'bottom' || spacing.side === 'right');
     const from = first.length ? reach(first, firstSide, spacing.kind === 'pair') : place(root, firstSide);
     const to = reach(second, secondSide, trailing);
@@ -95,7 +111,7 @@ export function checkPage(root: DesignNode, page: Page, ignore: string[] = []): 
   return {
     ...summary(root, differences),
     total: limits.length, checked: values.filter(value => value !== undefined).length, estimated: 0, notFound: 0,
-    missing, layers: wanted.length,
+    missing, layers: wanted.length, compared,
     ...(Math.abs(page.root[2] - width) > TOLERANCE && { widths: { design: width, page: page.root[2] } }),
   };
 }

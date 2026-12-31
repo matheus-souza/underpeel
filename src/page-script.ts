@@ -4,31 +4,44 @@
  */
 const SCRIPT = String.raw`(selector => {
   const items = [], round = v => Math.round(v * 100) / 100;
-  const clear = c => /^rgba\(.*, 0\)$|^transparent$/.test(c);
+  const clear = c => /^rgba\(.*, 0\)$|^transparent$|\/ 0(\.0+)?%?\)$/.test(c);
   const add = (kind, x, y, width, height, more) => items.push({ kind, box: [x, y, width, height].map(round), ...more });
   const canvas = document.createElement('canvas').getContext('2d');
+  // The part of the page that the elements around do not hide.
+  let clip = [-Infinity, -Infinity, Infinity, Infinity];
+  const seen = (x, y, right, bottom, least) => Math.min(right, clip[2]) - Math.max(x, clip[0]) > least && Math.min(bottom, clip[3]) - Math.max(y, clip[1]) > least;
   const visit = node => {
     if (node.nodeType === 3) return text(node);
     if (node.nodeType !== 1) return;
     const s = getComputedStyle(node), r = node.getBoundingClientRect();
-    if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return;
+    if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0 || (node.checkVisibility && s.display !== 'contents' && !node.checkVisibility())) return;
     // Text for screen readers only.
-    if (s.position !== 'static' && /^rect\((0px, ){3}0px\)$/.test(s.clip)) return;
+    if ((s.position !== 'static' && /^rect\((0px, ){3}0px\)$/.test(s.clip)) || /^inset\((50|100)%/.test(s.clipPath)) return;
     if (/^(svg|img|canvas|video|picture)$/i.test(node.tagName)) {
-      if (r.width && r.height) add('image', r.x, r.y, r.width, r.height, drawn(node));
+      if (r.width && r.height && seen(r.left, r.top, r.right, r.bottom, 0)) add('image', r.x, r.y, r.width, r.height, drawn(node));
       return;
     }
     const line = ['Top', 'Right', 'Bottom', 'Left'].some(k => parseFloat(s['border' + k + 'Width']) > 0 && !clear(s['border' + k + 'Color']));
-    if (r.width && r.height && (line || !clear(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none')) add(node.childNodes.length || node.shadowRoot || /^(input|textarea|select)$/i.test(node.tagName) ? 'box' : 'image', r.x, r.y, r.width, r.height);
+    if (r.width && r.height && seen(r.left, r.top, r.right, r.bottom, 0) && (line || !clear(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none')) add(node.childNodes.length || node.shadowRoot || /^(input|textarea|select)$/i.test(node.tagName) ? 'box' : 'image', r.x, r.y, r.width, r.height);
     if (/^(input|textarea)$/i.test(node.tagName)) return field(node, s, r);
     const inside = node.shadowRoot || node, slotted = node.tagName === 'SLOT' ? node.assignedNodes() : [];
-    (slotted.length ? slotted : inside.childNodes).forEach(visit);
+    const before = clip, hides = v => v === 'hidden' || v === 'clip';
+    if (hides(s.overflowX)) clip = [Math.max(clip[0], r.left), clip[1], Math.min(clip[2], r.right), clip[3]];
+    if (hides(s.overflowY)) clip = [clip[0], Math.max(clip[1], r.top), clip[2], Math.min(clip[3], r.bottom)];
+    const closed = node.tagName === 'DETAILS' && !node.open;
+    (closed ? [...node.children].filter(c => c.tagName === 'SUMMARY').slice(0, 1) : slotted.length ? slotted : inside.childNodes).forEach(visit);
+    clip = before;
   };
   // What an icon draws is smaller than its element. A design gives the shape without its stroke.
   const drawn = node => {
     const ends = [...node.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon')].filter(p => !p.closest('defs,clipPath,mask,symbol')).flatMap(p => {
-      const b = p.getBBox(), m = p.getScreenCTM();
-      return m && (b.width || b.height) ? [[b.x * m.a + m.e, b.y * m.d + m.f, (b.x + b.width) * m.a + m.e, (b.y + b.height) * m.d + m.f]] : [];
+      const b = p.getBBox(), m = p.getScreenCTM(), s = getComputedStyle(p);
+      if (!m || !(b.width || b.height) || s.display === 'none' || s.visibility === 'hidden') return [];
+      // Many icons have an empty square around them.
+      if ((s.fill === 'none' || clear(s.fill)) && (s.stroke === 'none' || clear(s.stroke))) return [];
+      const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => [x * m.a + y * m.c + m.e, x * m.b + y * m.d + m.f]);
+      const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+      return [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]];
     });
     if (!ends.length) return {};
     const [x, y, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((f, i) => f(...ends.map(e => e[i])));
@@ -43,7 +56,9 @@ const SCRIPT = String.raw`(selector => {
     // A design has the height of the line, which is not the one of the font.
     const height = lines[0].height, extra = ((parseFloat(getComputedStyle(node.parentElement || node.getRootNode().host).lineHeight) || height) - height) / 2;
     const x = Math.min(...lines.map(l => l.left)), y = Math.min(...lines.map(l => l.top)) - extra;
-    add('text', x, y, Math.max(...lines.map(l => l.right)) - x, Math.max(...lines.map(l => l.bottom)) + extra - y, { text: node.data.replace(/\s+/g, ' ').trim().slice(0, 200) });
+    const end = Math.max(...lines.map(l => l.right)), bottom = Math.max(...lines.map(l => l.bottom)) + extra;
+    // Text for screen readers is in a box of 1 px.
+    if (seen(x, y, end, bottom, 1)) add('text', x, y, end - x, bottom - y, { text: node.data.replace(/\s+/g, ' ').trim().slice(0, 200) });
   };
   const field = (node, s, r) => {
     const secret = node.type === 'password', value = secret ? '' : node.value || node.placeholder;
@@ -51,13 +66,18 @@ const SCRIPT = String.raw`(selector => {
     const size = k => parseFloat(s[k]) || 0, height = size('lineHeight') || size('fontSize') * 1.2;
     canvas.font = s.font;
     const top = r.y + size('borderTopWidth') + size('paddingTop'), room = r.height - size('borderTopWidth') - size('paddingTop') - size('borderBottomWidth') - size('paddingBottom');
-    add('text', r.x + size('borderLeftWidth') + size('paddingLeft'), node.tagName === 'TEXTAREA' ? top : top + (room - height) / 2, canvas.measureText(value).width, height, { text: value.replace(/\s+/g, ' ').trim().slice(0, 200) });
+    const width = canvas.measureText(value).width, left = r.x + size('borderLeftWidth') + size('paddingLeft');
+    const free = r.right - size('borderRightWidth') - size('paddingRight') - left - width, end = s.direction === 'rtl' ? 'start' : 'end';
+    const x = free > 0 ? left + (s.textAlign === 'center' ? free / 2 : s.textAlign === 'right' || s.textAlign === end ? free : 0) : left;
+    if (seen(r.left, r.top, r.right, r.bottom, 1)) add('text', x, node.tagName === 'TEXTAREA' ? top : top + (room - height) / 2, width, height, { text: value.replace(/\s+/g, ' ').trim().slice(0, 200) });
   };
   const root = selector ? document.querySelector(selector) : document.body;
   if (!root) throw new Error('no element for ' + selector);
-  const r = selector ? root.getBoundingClientRect() : document.documentElement.getBoundingClientRect();
+  const page = document.documentElement, r = (selector ? root : page).getBoundingClientRect();
+  // The content of a page can be larger than its first element.
+  const size = selector ? [r.width, r.height] : [Math.max(r.width, page.scrollWidth), Math.max(r.height, page.scrollHeight)];
   visit(root);
-  return JSON.stringify({ underpeel: 'page', root: [r.x, r.y, r.width, r.height].map(round), items });
+  return JSON.stringify({ underpeel: 'page', root: [r.x, r.y, ...size].map(round), items });
 })`;
 
 /** The script for the whole page, or for the first element of a CSS selector. */

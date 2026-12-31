@@ -14,6 +14,10 @@ export interface Fit {
   items: number[];
   /** True when the text is as wide in the two, so both its sides say where it is. */
   whole: boolean;
+  /** True when the text is as high in the two. */
+  high: boolean;
+  /** False when another element fits the layer almost as well: with an item more or less in a list, it can be the next one. */
+  sure: boolean;
 }
 
 const SHAPES = new Set(['VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'STAR', 'REGULAR_POLYGON', 'BOOLEAN_OPERATION']);
@@ -74,10 +78,14 @@ const PIECES = 5;
 const SAME_LINE = 0.3;
 /** Below this, a pair says nothing. An equal text says more than any place. */
 const MIN_SCORE = 0.5, EQUAL_TEXT = 10;
+/** The least that the chosen way is better than any other, for its pair to be sure. */
+const MARGIN = 0.5;
 /** Above this many pairs to try, the lists are too long to align. */
-const MAX_PAIRS = 6e6;
+const MAX_PAIRS = 4e6;
 /** A text as wide in the two says where its two sides are. With another font, a wider limit gives false lines. */
 const SAME_WIDTH = 0.5;
+/** The same for its height, which only the number of its lines changes. */
+const SAME_HEIGHT = 2;
 /** Px that a text can reach out of its box. */
 const SLACK = 1.5;
 
@@ -141,20 +149,51 @@ export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items }
       if (best[i]![j + 1]! > value) [value, choice] = [best[i]![j + 1]!, SKIP_ITEM];
       choices[j]!.forEach((option, n) => {
         const own = score(i, j, option), sum = own + best[i + 1]![option.last + 1]!;
-        if (own > MIN_SCORE && sum > value) [value, choice] = [sum, n];
+        if (own > MIN_SCORE && sum >= value) [value, choice] = [sum, n];
       });
       best[i]![j] = value;
       chosen[i]![j] = choice;
     }
   }
+  // The same from the start, to know the best way that goes through any pair.
+  const before = Array.from({ length: rows + 1 }, () => new Float64Array(columns + 1));
+  const raise = (i: number, j: number, value: number): void => { if (value > before[i]![j]!) before[i]![j] = value; };
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j <= columns; j++) {
+      const value = before[i]![j]!;
+      raise(i + 1, j, value);
+      if (j === columns) continue;
+      raise(i, j + 1, value);
+      for (const option of choices[j]!) {
+        const own = score(i, j, option);
+        if (own > MIN_SCORE) raise(i + 1, option.last + 1, value + own);
+      }
+    }
+  }
+  /** The best way to align the lists with another element for the layer, or with none. */
+  const rival = (i: number, at: number, choice: number): number => {
+    let value = 0;
+    for (let j = 0; j <= columns; j++) {
+      value = Math.max(value, before[i]![j]! + best[i + 1]![j]!);
+      choices[j]?.forEach((option, n) => {
+        if (j === at && n === choice) return;
+        const own = score(i, j, option);
+        if (own > MIN_SCORE) value = Math.max(value, before[i]![j]! + own + best[i + 1]![option.last + 1]!);
+      });
+    }
+    return value;
+  };
   const out = new Map<Leaf, Fit>(), places = new Map<Leaf, Rect>();
+
   for (let i = 0, j = 0; i < rows && j < columns;) {
     const choice = chosen[i]![j]!;
     if (choice === SKIP_ITEM) j++;
     else if (choice === SKIP_LAYER) i++;
     else {
-      const { last, box } = choices[j]![choice]!, leaf = wanted[i++]!;
-      out.set(leaf, { items: index.slice(j, last + 1), whole: Math.abs(leaf.box[2] - box[2]) <= SAME_WIDTH });
+      const { last, box } = choices[j]![choice]!, leaf = wanted[i]!;
+      out.set(leaf, { items: index.slice(j, last + 1), sure: rival(i, j, choice) < best[0]![0]! - MARGIN,
+        whole: Math.abs(leaf.box[2] - box[2]) <= SAME_WIDTH, high: Math.abs(leaf.box[3] - box[3]) <= SAME_HEIGHT });
+      i++;
       places.set(leaf, box);
       j = last + 1;
     }
@@ -163,18 +202,20 @@ export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items }
   // A painted box is the one with the same things inside, and nothing else that was found.
   const found = [...places], used = new Set<number>();
   const area = (b: Rect): number => b[2] * b[3];
-  for (const leaf of boxes.toSorted((a, b) => area(b.box) - area(a.box))) {
+  // The node itself is the page. A box of the page with all of it inside can be another one.
+  for (const leaf of boxes.filter(one => one.node.id !== root.id).toSorted((a, b) => area(b.box) - area(a.box))) {
     const under = new Set(idsOf(leaf.node));
-    const inside = found.filter(([one]) => under.has(one.node.id)).map(([, box]) => box);
+    const inside = found.filter(([one]) => under.has(one.node.id));
     if (!inside.length) continue;
+    const content = around(inside.map(([, box]) => box));
     const outside = found.filter(([one]) => !under.has(one.node.id)).map(([, box]) => box);
     const near = items.flatMap((item, i) => item.kind === 'box' && !used.has(i)
-      && inside.every(box => holds(item.box, box, SLACK)) && !outside.some(box => holds(item.box, box, 0)) ? [i] : []);
+      && holds(item.box, content, SLACK) && !outside.some(box => holds(item.box, box, 0)) ? [i] : []);
     const off = (i: number): number => Math.abs(area(items[i]!.box) - area(leaf.box));
     const [first] = near.toSorted((a, b) => off(a) - off(b));
     if (first === undefined) continue;
     used.add(first);
-    out.set(leaf, { items: [first], whole: true });
+    out.set(leaf, { items: [first], whole: true, high: true, sure: inside.some(([one]) => out.get(one)!.sure) });
   }
   return out;
 }

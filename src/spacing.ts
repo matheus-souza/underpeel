@@ -177,7 +177,7 @@ function offset(group: number[], fits: (Fit | undefined)[], axis: 'x' | 'y', out
 }
 
 /** True for a spacing that a size or an alignment sets: it changes when something else does. */
-function isFlexible(s: Spacing, root: DesignNode): boolean {
+export function isFlexible(s: Spacing, root: DesignNode): boolean {
   if (s.kind === 'pair') return s.gapSource === 'auto';
   return Math.abs(outerFree(s)) > 0.5 || (s.container.id === root.id && (s.side === 'bottom' || s.side === 'right'));
 }

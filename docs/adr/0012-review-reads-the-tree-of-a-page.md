@@ -8,6 +8,7 @@ The search in an image (ADR 0006) checks less than half of the spacings and sees
 
 1. The design gives what a person sees: texts, images and painted boxes. A layer with only shapes is one image.
 2. The two lists are aligned in order, by dynamic programming. An equal text decides first. Then the place, the height of the line, the size and the box around it decide. Pieces of one text side by side count as one text.
+   A pair is sure only when each other way to align the lists, with another element for that layer, is worse by a margin. With an item more or less in a list, two ways tie, and the pair is not used.
 3. A painted box is the smallest difference of area among the ones with the same things inside, and nothing else.
 4. Each spacing of `measure` gets the value of the same two sides in the page. A difference above 1 px is a line.
 
@@ -20,6 +21,8 @@ A false line costs more than an unknown one, because the agent changes the code.
 - Below 60% of the layers, nothing is compared: the page has other content, and each value would be a guess.
 - A spacing is unknown when another text or image is between its two sides, or when they do not face each other.
 - A text with another width says where it is only on the side that it is aligned to.
+- A flexible space next to a text of another size is unknown: it takes what the text leaves.
+- The node is always the page, or the element of the selector, and never a box found inside.
 - The two values come from other sources: the design gives the box of a text, and the page the box of its lines.
 
 ## Measures
@@ -28,18 +31,28 @@ The pages are the React components of [Simple Design System](https://github.com/
 
 | Pages | Checked | Checked, other texts | Changes seen | Wrong values |
 |---|---|---|---|---|
-| 5 used to build the method | 69% | 65% | 83 of 99 | 0 of 5,704 |
-| 9 that then changed three rules | 76% | 74% | 90 of 96 | 0 of 3,863 |
-| 5 that changed only one limit, to a safer value | 61% | 63% | 34 of 46 | 0 of 1,181 |
+| 5 used to build the method | 54% | 48% | 73 of 99 | 0 of 4,369 |
+| 9 that then changed some rules | 51% | 54% | 82 of 124 | 0 of 4,100 |
+| 5 that changed only one limit | 51% | 53% | 24 of 46 | 0 of 985 |
 
-A change is seen when at least one line shows it. In two more pages, the code has other content than the design. underpeel refuses to compare them as they are. In one of them it compares some of the changed pages, and those values have no truth to check.
+A change is seen when at least one line shows it. One more page of the first group has other content in the code, and underpeel refuses to compare it.
+
+A harder test takes one text or image out of each page, or puts one more in, one at a time:
+
+| Texts | Values | Wrong |
+|---|---|---|
+| As in the design | 5,836 | 4 |
+| All changed | 5,559 | 19 |
+
+In this test the page does not flow again, so some of the 23 are real holes that the test left. For 107 of the values, nothing says which one is right.
 
 The code of the system differs from its own design in a few places, such as 8 px between an avatar and a name, where the design has 12.
 
 ## Limits
 
 - One design system, one browser and pages on a desktop. A theme, a right to left page and a phone width were not measured.
-- About a third of the spacings stays unknown. Most are the ends of texts.
+- About half of the spacings stays unknown: the ends of texts, and lists with another number of items. An earlier version checked two thirds, but gave wrong values when an item was missing.
+- A page with other texts and with items missing at the same time can still give a wrong value, as the second table shows.
 - `::before`, `::after` and the inside of an `iframe` are not in the tree.
 - Android and iOS have trees too, such as the ones of Roborazzi and `uiautomator`. They are not read yet.
 

@@ -64,3 +64,18 @@ test('the script gives what a person sees, and nothing else', { skip }, async ()
   assert.deepEqual(items.filter(item => item.kind === 'image').map(({ box, ink }) => [box[2], box[3], ink?.slice(2)]), [[24, 24, [10, 8]], [320, 1, undefined]]);
   await assert.rejects(treeOf(form(24), '#missing'));
 });
+
+test('an icon is what it draws, a hidden text is out, and a field keeps its alignment', { skip }, async () => {
+  const square = '<path d="M0 0h24v24H0z" fill="none"/><path d="M4 6h10v8z"/>';
+  const { root, items } = JSON.parse(await treeOf(`<style>html,body{height:100%;margin:0} svg,input{display:block} input{box-sizing:border-box;width:200px;border:0;padding:0}</style>
+    <svg width="24" height="24">${square}</svg><svg width="24" height="24" style="transform:rotate(180deg)">${square}</svg><svg width="24" height="24" style="transform:rotate(90deg)">${square}</svg>
+    <input type="submit" value="Go"><input value="End" style="text-align:right">
+    <div style="height:0;overflow:hidden">Closed</div><div style="position:absolute;width:1px;height:1px;overflow:hidden">Reader</div><div style="clip-path:inset(50%)">Clipped</div>
+    <details><summary>Open me</summary>Inside</details><div style="height:3000px"></div>`)) as Page;
+  assert.deepEqual(items.filter(item => item.kind === 'image').map(({ box, ink }) => ink && [ink[0] - box[0], ink[1] - box[1], ink[2], ink[3]]), [[4, 6, 10, 8], [10, 10, 10, 8], [10, 4, 8, 10]]);
+  const texts = items.filter(item => item.kind === 'text');
+  assert.deepEqual(texts.map(item => item.text), ['Go', 'End', 'Open me']);
+  assert.ok(Math.abs(texts[0]!.box[0] * 2 + texts[0]!.box[2] - 200) < 1);
+  assert.ok(Math.abs(texts[1]!.box[0] + texts[1]!.box[2] - 200) < 1);
+  assert.ok(root[3] > 3000);
+});

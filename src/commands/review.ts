@@ -199,10 +199,10 @@ const NAMED = 5;
 
 /** The spacings of a page, then what the check leaves open. */
 export function formatPage(result: PageCheck, limit: number): string {
-  const { missing, layers, widths, total, checked, differences } = result;
+  const { missing, layers, compared, widths, checked, differences } = result;
   const found = layers - missing.length;
   const lines = widths ? [`warning: the page is ${num(widths.page)} px wide and the node is ${num(widths.design)}: open it at the width of the node, or a flexible space differs too`] : [];
-  if (layers && !checked && total) {
+  if (!compared) {
     lines.push(`not compared: only ${found} of the ${layers} layers of the node were found on the page. Check the node, the page and the selector of the script`);
   } else lines.push(...formatSpacings(result, limit));
   if (missing.length) {

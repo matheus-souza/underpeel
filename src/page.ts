@@ -10,13 +10,15 @@ export interface Item {
 }
 export interface Page { root: Rect; items: Item[] }
 
+/** No page is larger, in px. */
+const MAX_PX = 1e6;
 /** Above this, the search for the layers takes too much memory and time. */
 const MAX_ITEMS = 5000;
 const HOW = 'Run the script of `underpeel review --page-script` in the page, and save what it returns.';
 const KINDS = new Set(['text', 'image', 'box']);
 
 const isRect = (value: unknown): value is Rect => Array.isArray(value) && value.length === 4
-  && value.every(n => typeof n === 'number' && Number.isFinite(n)) && value[2] >= 0 && value[3] >= 0;
+  && value.every(n => typeof n === 'number' && Math.abs(n) <= MAX_PX) && value[2] >= 0 && value[3] >= 0;
 
 export function parsePage(json: string, path: string): Page {
   let data: { underpeel?: unknown; root?: unknown; items?: unknown } | string | null;
