@@ -22,7 +22,7 @@ In MCP, the limit applies to the decoded text that the agent receives. The JSON 
 
 ## Why `--part`
 
-`measure` measures the edges of the node that you ask for, also without paint. In the whole, a container without paint has no edge line: its inset counts in the parent. Without `--part`, a child measured alone has lines that the whole does not have. Then the parts add up to more than the whole.
+`measure` measures the edges of the node that you ask for, also without paint. In the whole, a container without paint has no edge line, except where a child placed by position hides a padding (ADR 0004): its inset counts in the parent. Without `--part`, a child measured alone has lines that the whole does not have. Then the parts add up to more than the whole.
 
 ## `--out`
 

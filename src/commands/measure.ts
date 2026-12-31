@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { findConfig } from '../config.ts';
 import { readNode } from '../engine.ts';
-import { formatText, isShown } from '../format.ts';
+import { formatText, shown } from '../format.ts';
 import { bytes, isOver, MAX_BYTES } from '../limit.ts';
 import { formatMap, split, type Part } from '../map.ts';
 import { measure, withApply, type Chains } from '../measure.ts';
@@ -57,7 +57,7 @@ export const measureCommand: Command = {
     const render = (at: DesignNode, list: typeof lines): string => {
       if (!values.json) return formatText(at, list, values.all, result);
       const all = result ? list : list.map(withApply);
-      const listed = values.all ? all : all.filter(isShown);
+      const listed = values.all ? all : shown(all);
       return JSON.stringify(result ? { ...result, spacings: listed } : listed);
     };
     const full = render(root, lines);

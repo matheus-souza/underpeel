@@ -3,7 +3,7 @@
  * no file, process or network.
  */
 import { bandOf, type Anchor, type Fit } from './locate.ts';
-import { measure, outerFree, type Ends, type Side, type Spacing } from './measure.ts';
+import { isPainted, measure, outerFree, type Ends, type Side, type Spacing } from './measure.ts';
 import type { Box, DesignNode } from './node.ts';
 
 export interface Plan {
@@ -137,6 +137,8 @@ export function plan(root: DesignNode, ignore: string[] = []): Plan {
   for (const spacing of all) {
     const painted = ends.get(spacing)!;
     const named = spacing.kind === 'pair' ? [spacing.from.id, spacing.to.id] : [spacing.to.id];
+    // A container without paint has no edge in an image. Nothing there can check its padding.
+    if (spacing.kind === 'edge' && spacing.container.id !== root.id && !isPainted(nodes.get(spacing.container.id)!)) continue;
     if ([spacing.container.id, ...named, ...painted.flat().map(n => n.id)].some(id => ignored.has(id))) continue;
     let limits: [DesignNode[], Side][];
     if (spacing.kind === 'pair') {
