@@ -35,6 +35,8 @@ test('the release note of a pull request takes the place of its title', () => {
 test('a release note is one paragraph that starts a line', () => {
   assert.equal(releaseNote('Text.\r\n\r\nRelease note: `find` says\r\nwhat failed.\r\n\r\nMore.'), '`find` says what failed.');
   assert.equal(releaseNote('Release note: one line'), 'one line');
+  assert.equal(releaseNote('**Release note:** in bold\n## Verification'), 'in bold');
+  assert.equal(releaseNote('release note: a\n```\ncode\n```'), 'a');
   assert.equal(releaseNote('Release note:\n\n## Verification'), undefined);
   assert.equal(releaseNote('See the Release note: of 0.1.1'), undefined);
   assert.equal(releaseNote(''), undefined);

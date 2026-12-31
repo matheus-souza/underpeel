@@ -28,9 +28,9 @@ export function nextVersion(published: string, titles: string[], current = publi
 
 const HEADINGS: [string, string][] = [['!', 'Breaking'], ['feat', 'New'], ['fix', 'Fixed'], ['perf', 'Faster'], ['', 'Changed']];
 
-/** The `Release note:` paragraph of a pull request, in one line. */
+/** The `Release note:` paragraph of a pull request, in one line. A heading or a block of code ends it too. */
 export const releaseNote = (body: string): string | undefined =>
-  /^Release note:[ \t]*(\S.*(?:\r?\n(?!\s*$).+)*)/m.exec(body)?.[1]!.replace(/\s+/g, ' ').trim();
+  /^(?:\*\*)?Release note:(?:\*\*)?[ \t]*(\S.*(?:\r?\n(?!\s*$|#|```).+)*)/im.exec(body)?.[1]!.replace(/\s+/g, ' ').trim();
 
 /** The section of a version. Only what changes for a person who uses underpeel has a line. A note takes the place of its title. */
 export function sectionOf(version: string, date: string, titles: string[], notes = new Map<string, string>()): string {
@@ -81,7 +81,12 @@ function main(args: string[]): void {
   if (!titles.length) throw new Error(`nothing new after ${published}`);
   const version = asked ?? nextVersion(published, titles, current);
   const merged = JSON.parse(run('gh', 'pr', 'list', '--state', 'merged', '--base', 'main', '--limit', '200', '--json', 'number,body')) as { number: number; body: string }[];
-  const notes = new Map(merged.flatMap(({ number, body }): [string, string][] => { const note = releaseNote(body); return note ? [[`${number}`, note]] : []; }));
+  const notes = new Map<string, string>();
+  for (const { number, body } of merged) {
+    const note = releaseNote(body);
+    if (note) notes.set(`${number}`, note);
+    else if (/release note:/i.test(body) && titles.some(title => title.endsWith(` (#${number})`))) console.error(`warning: the release note of #${number} was not read`);
+  }
   const section = sectionOf(version, new Date().toISOString().slice(0, 10), titles, notes);
   console.log(section);
   if (dry) return;

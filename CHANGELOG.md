@@ -1,6 +1,6 @@
 # Changelog
 
-Each version has the notes of its release. `npm run release` writes a new section from the merged pull requests: the `Release note:` of each one, or its title. Edit it in the pull request of the version.
+Each version has the notes of its release. `npm run release` writes a new section from the merged pull requests: the `Release note:` of each one, or the title of a feature or a fix. Edit it in the pull request of the version.
 
 ## 0.2.0 (2026-12-31)
 
