@@ -8,6 +8,7 @@ import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comp
 import { systemError } from '../failure.ts';
 import { locate, shrink, type Gray } from '../locate.ts';
 import { cropPng, readGray } from '../png.ts';
+import { undrawn, type DesignNode } from '../node.ts';
 import { check, plan, type Check, type Difference } from '../spacing.ts';
 import { sameFile, target } from '../target.ts';
 import { oneLine } from '../text.ts';
@@ -30,11 +31,40 @@ function rowsBelow(below: number, { capture, total }: Comparison, { top, bottom 
   return `${start}; system bars can take ${bars} px in total: look at the capture, then split them between --crop-top and --crop-bottom`;
 }
 
-function formatRegion({ x, y, width, height, text, image, layers }: Region): string {
+/** The layers with a mark, in the whole tree of the node. */
+const marked = (node: DesignNode): DesignNode[] =>
+  [...undrawn(node).length ? [node] : [], ...(node.children ?? []).flatMap(marked)];
+
+/**
+ * Adds to each region the layers there that the engine does not draw as Figma does. By area and not by the layers of the
+ * region: the engine names the deepest ones, and the mark can be on what is behind them.
+ */
+export function blameEngine(regions: Region[], root: DesignNode): Region[] {
+  const origin = root.absoluteBoundingBox;
+  const layers = marked(root);
+  if (!origin) return regions;
+  return regions.map(region => {
+    const x = region.x + origin.x, y = region.y + origin.y;
+    const engine = layers.filter(({ absoluteBoundingBox: b }) => b
+      && b.x < x + region.width && b.x + b.width > x && b.y < y + region.height && b.y + b.height > y)
+      .map(layer => ({ id: layer.id, name: layer.name, what: undrawn(layer) }));
+    return engine.length ? { ...region, engine } : region;
+  });
+}
+
+/** How many layers a region names as a possible fault of the engine. */
+const MAX_BLAMED = 2;
+
+function formatBlame(engine: NonNullable<Region['engine']>): string {
+  const shown = engine.slice(0, MAX_BLAMED).map(({ id, name, what }) => `${what.map(oneLine).join(', ')} in ${oneLine(name)} [${id}]`);
+  return `; can be the engine: ${shown.join('; ')}${engine.length > MAX_BLAMED ? ` +${engine.length - MAX_BLAMED}` : ''}`;
+}
+
+function formatRegion({ x, y, width, height, text, image, layers, engine }: Region): string {
   const [left, top, wide, high] = [x, y, width, height].map(Math.round);
   const mark = text ? ' (text)' : image ? ' (image)' : '';
   const names = layers.map(l => `${oneLine(l.name)} [${l.id}]`).join(', ') || 'no layer';
-  return `x=${left} y=${top} ${wide}x${high}${mark}: ${names}`;
+  return `x=${left} y=${top} ${wide}x${high}${mark}: ${names}${engine ? formatBlame(engine) : ''}`;
 }
 
 /** Rows in capture px, 0 when the option is absent. */
@@ -215,6 +245,14 @@ export const reviewCommand: Command<string> = {
     await assertCapture(capture);
     let comparison = await withCrop(capture, crop, path =>
       compareImage(file, node, path, { limit, scale, ignore, fullPage: values['full-page'], strict: values.strict, diff }));
+    if (comparison.regions.length) {
+      try {
+        comparison = { ...comparison, regions: blameEngine(comparison.regions, await readNode(file, node)) };
+      } catch (error) {
+        // The regions are true without it.
+        comparison = { ...comparison, warnings: [...comparison.warnings, `not checked what the engine draws in another way: ${(error as Error).message}`] };
+      }
+    }
     let spacings: Check | undefined;
     // Experimental: it costs time and misses many spacings, so only who asks gets it.
     if (values.spacing) {

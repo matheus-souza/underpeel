@@ -707,6 +707,8 @@ export interface Region {
   image: boolean;
   /** The deepest layers under the area. The engine shows only some of them. */
   layers: { id: string; type: string; name: string }[];
+  /** The layers under the area that the engine does not draw as Figma does: the difference can be of the engine. */
+  engine?: { id: string; name: string; what: string[] }[];
 }
 export interface Comparison {
   capture: Size;

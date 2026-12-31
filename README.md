@@ -520,7 +520,7 @@ components used:
 - `clips` shows when the node cuts something that paints: what passes its box or its round corners.
 - `colors match mode "Dark"` on the first node is a deduction: that one mode explains every color that a variable sets. When it is not sure, there is no such note.
 - `differs inside: --expand` says that two lines read the same, but their instances are not the same inside.
-- What `props` does not read says `not read`.
+- What `props` does not read says `not read`. What an image of `render` leaves out or shows in another way says `not drawn in render` or `approximate in render`: the values on the line are still right.
 - The end lists each variable and component once. `--json` has the same data. A response over the limit is a map, with one `<node>` to ask for in each line.
 
 ## Large files
@@ -688,6 +688,7 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 
 - The first line is the summary. Each other line is a region: position and size in node pixels, then up to three layers under it.
 - `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
+- `can be the engine` names a layer there that the engine draws in another way, or does not draw. Compare that layer with Figma before you change the code. No such mark does not mean that the image is equal to Figma.
 - The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.
 - A status bar at the top moves everything down: cut it with `--crop-top`. Rows below the node are not compared, and a warning says so.
 - A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.

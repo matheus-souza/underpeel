@@ -1,6 +1,6 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
 import { isHidden } from './measure.ts';
-import type { Alias, Color, DesignNode, Paint, TextStyle } from './node.ts';
+import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
 
 /** What the nodes refer to by id. */
@@ -457,15 +457,15 @@ function hasLine(node: DesignNode): boolean {
     || !!blendOf(node.blendMode).length || !!degreesOf(node.rotation) || !!node.isMask || clips(node);
 }
 
-/** What the engine does not give, by name. */
+/** What the engine does not give, and what its images do not show as Figma does, by name. */
 function notRead(node: DesignNode): string[] {
   const paints = [...node.fills ?? [], ...node.strokes ?? []].filter(shown);
   const styles = [node.style, ...Object.values(node.styleOverrideTable ?? {})];
-  return [...new Set([
+  return [...[...new Set([
     ...(node['_figlens']?.unrepresented ?? []).map(u => name(u.feature)),
     ...(styles.some(s => s?.opentypeFlags) ? ['opentypeFlags'] : []),
     ...(paints.some(p => p.imageTransform) ? ['imageTransform'] : []),
-  ])].map(feature => `${feature} not read`);
+  ])].map(feature => `${feature} not read`), ...undrawn(node).map(what => `${name(what)} in render`)];
 }
 
 /** The instances right inside an instance, with their variants: what a person can change in a component. */

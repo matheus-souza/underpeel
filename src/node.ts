@@ -101,7 +101,14 @@ export interface DesignNode {
   annotations?: { label?: string; properties?: { type: string }[] }[];
   devStatus?: { type?: string };
   clipsContent?: boolean;
-  /** What the engine says about its own answer. `unrepresented` names what it does not give. */
-  _figlens?: { unrepresented?: { feature: string }[] };
+  /**
+   * What the engine says about its own answer. `unrepresented` names what it does not give, and `renderDiagnostics`
+   * what its images leave out or show in another way.
+   */
+  _figlens?: { unrepresented?: { feature: string }[]; renderDiagnostics?: { feature: string; state: string }[] };
   children?: DesignNode[];
 }
+
+/** What an image of the engine does not show as Figma does in this layer, without its children. */
+export const undrawn = (node: DesignNode): string[] => [...new Set((node['_figlens']?.renderDiagnostics ?? [])
+  .map(({ feature, state }) => `${feature} ${state === 'skipped' ? 'not drawn' : 'approximate'}`))];
