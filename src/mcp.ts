@@ -10,6 +10,7 @@ import { propsCommand } from './commands/props.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { screensCommand } from './commands/screens.ts';
+import { tokensCommand } from './commands/tokens.ts';
 import { treeCommand } from './commands/tree.ts';
 import { removeCuts } from './cuts.ts';
 import { stopEngines } from './engine.ts';
@@ -87,6 +88,13 @@ const TOOLS: Record<string, Tool> = {
     description: 'UI of a node but spacing: size, color, type, text.',
     positionals: ['file', 'node'],
     properties: { ...TARGET, expand: { type: 'boolean', description: 'open instances' }, from: FROM },
+    required: [],
+  },
+  tokens: {
+    command: tokensCommand,
+    description: 'Variables of the file or a node, by mode.',
+    positionals: ['file', 'node'],
+    properties: { ...TARGET, collection: STRING, from: FROM },
     required: [],
   },
   audit: {

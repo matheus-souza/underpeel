@@ -249,7 +249,7 @@ Allow only underpeel, for one session. The first line is for the commands, and t
 
 ```bash
 copilot --allow-tool='shell(underpeel:*)'
-copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(audit), underpeel(render), underpeel(review)'
+copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(tokens), underpeel(audit), underpeel(render), underpeel(review)'
 ```
 
 MCP:
@@ -295,11 +295,12 @@ An agent that builds a screen needs what a person reads in Figma. underpeel give
 - **Screens**: the screens of a section, their variations and what changes between them.
 - **Components**: component, variant, properties in use, and every variant of a set with its style.
 - **Properties**: size, color, border, radius, shadow, type, text, and the names of the variables and styles.
+- **Variables**: every variable, with its value in each mode and its name in code.
 - **Spacing**: the space that a person sees, and what it is made of.
 - **Images**: any node as png, jpg, webp or svg.
 - **Review**: a capture of the built screen against the design.
 
-It does not read these yet: all the tokens of the file with their modes, prototype links, and the original image files.
+It does not read these yet: prototype links, and the original image files.
 
 Spacing is easy to get wrong. A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
 
@@ -338,13 +339,15 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel measure ... --own`, `--part` | Measures one line of the map of a large response. See [Large files](#large-files) |
 | `underpeel props <file.fig> <node>` | Shows what to write for a node, apart from the spaces. See [What to write for a node](#what-to-write-for-a-node) |
 | `underpeel props ... --expand` | Opens every instance |
+| `underpeel tokens <file.fig> [node]` | Lists the variables with their value in each mode. See [Variables and their modes](#variables-and-their-modes) |
+| `underpeel tokens ... --collection <name>` | Shows only one collection |
 | `underpeel audit <file.fig> <node>` | Lists the declared spaces that are off your scale. Without a scale, lists the values that the design uses |
 | `underpeel audit ... --all` | Without a scale, shows every value |
 | `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
 | `underpeel <command> ... --from N` | Shows the next part of a response that is not complete |
 | `underpeel <command> ... --out <file>` | Writes the whole response to a new file, and prints the path, the size and the summary |
 | `underpeel <command> --help` | Shows the help of one command |
-| `underpeel mcp` | Serves `find`, `tree`, `screens`, `compare`, `measure`, `props`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
+| `underpeel mcp` | Serves `find`, `tree`, `screens`, `compare`, `measure`, `props`, `tokens`, `audit`, `render` and `review` over MCP, on stdio. See [MCP](#mcp) |
 | `underpeel init [-g]` | Installs the skill for your agents, in the project or, with `-g`, in your home. Lists the Kiro custom agents without it |
 | `underpeel init --kiro-agent <name>` | Adds the skill to one Kiro custom agent. See [Agents](#agents) |
 | `underpeel doctor` | Says what is missing for your agents. It only reads |
@@ -523,6 +526,34 @@ components used:
 - What `props` does not read says `not read`.
 - The end lists each variable and component once. `--json` has the same data. A response over the limit is a map, with one `<node>` to ask for in each line.
 
+### Variables and their modes
+
+`tokens` gives the theme of the design: each variable with its value in each mode, such as light and dark. Start with the file. It lists the collections:
+
+```console
+$ underpeel tokens design.fig
+design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
+Radius: 2 number; modes Medium (default) | Large | Small
+Color: 137 color; modes SDS Light (default) | SDS Dark
+```
+
+Then ask one collection, or only what a node uses:
+
+```console
+$ underpeel tokens design.fig 175:4454
+Footer [175:4454]: 12 variables, 0 colors without a variable
+Color; modes SDS Light (default) | SDS Dark
+  Background/Default/Default: #ffffff (White/1000) | #1e1e1e (Gray/900); web var(--sds-color-background-default-default)
+Size; mode Default
+  Space/800: 32; web var(--sds-size-space-800)
+```
+
+- The values are in the order of the modes. `(White/1000)` is the variable that this one points at.
+- `(Scale 03 in Desktop)`: the other collection has modes too, and the file does not say which one goes with yours. underpeel takes the mode of the same name, or the default one, and names it.
+- `web var(...)` is the name in code, when the design declares one.
+- `no value` and `points at a variable that is not in the file`: the file has no value. It can be in a library.
+- `colors without a variable` lists the colors that a layer sets directly, with the count and the first layer. Hidden layers do not count.
+
 ## Large files
 
 No response passes 16,000 bytes, so that no agent cuts it: the text, `--json` and MCP. Go down the tree, and ask for one part at a time. `tree` without a node lists the pages, and with a node it lists the children:
@@ -580,7 +611,7 @@ For most reads, underpeel does not give the whole file to the engine. It gives a
 
 These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
 
-- `measure`, `props`, `render`, `review`, `screens`, `compare`, `audit` and `tree` read a cut.
+- `measure`, `props`, `render`, `review`, `screens`, `compare`, `tokens`, `audit` and `tree` read a cut.
 - `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that does not fit in the engine, they come from a cut of the page. If that also fails, the results come with a warning that says why.
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there.
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
