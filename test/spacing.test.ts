@@ -92,3 +92,11 @@ test('a frame without children can change on one side only, so each side is foun
   const wanted = plan(frame([picture, block('b', 56, 10)]));
   assert.deepEqual(wanted.anchors.filter((_, i) => wanted.layers[i] === 'p').map(a => a.side).filter(side => !side), []);
 });
+
+test('the padding of a container without paint is not checked: an image does not show its edge', () => {
+  const inner = (fills: DesignNode['fills']) => plan(frame([block('inner', 0, 0, { type: 'FRAME', layoutMode: 'VERTICAL', paddingTop: 10, ...(fills && { fills }),
+    children: [block('text', 0, 10), block('badge', 0, 2, { layoutPositioning: 'ABSOLUTE' })] })]));
+  const edges = (fills?: DesignNode['fills']) => inner(fills).spacings.filter(s => s.kind === 'edge' && s.container.id === 'inner');
+  assert.equal(edges().length, 0);
+  assert.ok(edges([{ opacity: 1 }]).length > 0);
+});

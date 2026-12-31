@@ -100,7 +100,7 @@ const shows = (paints?: Paint[]): boolean => (paints ?? []).some(p => p.visible 
 export const isHidden = (n: DesignNode): boolean => n.visible === false || n.opacity === 0;
 
 /** A painted node has something a person sees at its own box: a fill, a stroke, an effect or content. */
-function isPainted(n: DesignNode): boolean {
+export function isPainted(n: DesignNode): boolean {
   return SHAPES.has(n.type) || shows(n.fills) || (shows(n.strokes) && (n.strokeWeight ?? 0) > 0) || shows(n.effects);
 }
 
@@ -260,9 +260,12 @@ class Measurer {
         -round(distanceTo), round(paddingOf(n, side, child).padding + inset.padding), round(inset.total), -distanceTo,
         // Less padding in a component wins: the mark shows only what all of these layers have.
         -(inset.component?.padding ?? 0),
+        // Only the layer that the line names depends on these: the first in reading order.
+        -child.absoluteBoundingBox.y, -child.absoluteBoundingBox.x,
       ];
       const first = rank.findIndex((value, i) => value !== bestRank[i]);
-      if (!best || (first >= 0 && rank[first]! > bestRank[first]!)) [best, bestRank] = [{ child, outer, inset }, rank];
+      const wins = first < 0 ? best && child.id < best.child.id : rank[first]! > bestRank[first]!;
+      if (!best || wins) [best, bestRank] = [{ child, outer, inset }, rank];
     }
     return best;
   }
@@ -408,9 +411,10 @@ export function measure(root: DesignNode, chains?: Chains, part = false, ends?: 
 
   /**
    * On each side, one line for the closest child of the flow. A child placed by position gets its own line when it is
-   * closer than that one: it does not take the padding of the container away.
+   * closer than that one: it does not take the padding of the container away. With `onlyHidden`, only the sides where
+   * such a child hides a padding have lines: a container without paint has no others.
    */
-  const edges = (n: DesignNode): void => {
+  const edges = (n: DesignNode, onlyHidden = false): void => {
     const only = (absolute: boolean): DesignNode =>
       ({ ...n, children: (n.children ?? []).filter(c => (c.layoutPositioning === 'ABSOLUTE') === absolute) });
     const flow = only(false), placed = only(true);
@@ -426,8 +430,10 @@ export function measure(root: DesignNode, chains?: Chains, part = false, ends?: 
           ...(group === placed ? { position: round(first.outer) } : {}), toInset: tidy(first.inset),
         }, () => [{ side, paths: measurer.pathsInside(group, side) }], () => [measurer.paintedInside(group, side)]);
       };
+      const closer = absolute && (!inFlow || distanceOf(absolute) < distanceOf(inFlow) - TOLERANCE);
+      if (onlyHidden && !(inFlow && closer && paddingOf(n, side, inFlow.child).padding > TOLERANCE)) continue;
       if (inFlow) edge(flow, inFlow);
-      if (absolute && (!inFlow || distanceOf(absolute) < distanceOf(inFlow) - TOLERANCE)) edge(placed, absolute);
+      if (closer) edge(placed, absolute);
     }
   };
 
@@ -435,7 +441,7 @@ export function measure(root: DesignNode, chains?: Chains, part = false, ends?: 
     if (isHidden(n)) return;
     if (n.layoutMode === 'VERTICAL' || n.layoutMode === 'HORIZONTAL') {
       // An unpainted container has no visible edge: its insets count in the container that shows one.
-      if ((n === root && !part) || isPainted(n)) edges(n);
+      edges(n, !((n === root && !part) || isPainted(n)));
       pairs(n);
     } else if ((!n.layoutMode || n.layoutMode === 'NONE') && FREE_CONTAINERS.has(n.type)) {
       freePairs(n);

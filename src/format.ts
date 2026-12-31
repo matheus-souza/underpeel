@@ -23,8 +23,15 @@ type Line = Unprofiled | Applied;
 /** True when a discount makes the spacing differ from what the design says. */
 const isAdjusted = (s: Line): boolean => !!s.discounts?.length;
 
-/** True when the spacing is worth a line without `--all`. */
-export const isShown = (s: Line): boolean => isComposed(s) || isAdjusted(s);
+/**
+ * The spacings that are worth a line without `--all`. The plain padding of a side is one of them when a layer placed by
+ * position has a line there: alone, that line looks like the padding.
+ */
+export function shown<T extends Line>(spacings: T[]): T[] {
+  const sideOf = (s: Line): string | undefined => s.kind === 'edge' ? `${s.container.id} ${s.side}` : undefined;
+  const placed = new Set(spacings.flatMap(s => s.kind === 'edge' && s.position !== undefined ? [sideOf(s)] : []));
+  return spacings.filter(s => isComposed(s) || isAdjusted(s) || (s.kind === 'edge' && (s.position !== undefined || placed.has(sideOf(s)))));
+}
 
 function applied(s: Line): string {
   if (s.discounts) return ` → ${s.conflict ? 'conflict' : 'apply'} ${num(s.apply)}`;
@@ -76,9 +83,9 @@ function summary(spacings: Line[]): string[] {
 
 /** One line per spacing, grouped by container. Containers with the same lines are listed once. */
 export function formatText(root: DesignNode, spacings: Line[], all = false, names: Partial<Pick<Result, 'noProfile' | 'unidentified'> & { sameName: string[] }> = {}): string {
-  const shown = all ? spacings : spacings.filter(isShown);
+  const listed = all ? spacings : shown(spacings);
   const containers = new Map<string, Line[]>();
-  for (const s of shown) containers.set(s.container.id, [...containers.get(s.container.id) ?? [], s]);
+  for (const s of listed) containers.set(s.container.id, [...containers.get(s.container.id) ?? [], s]);
   const bodyOf = (list: Line[]): string => {
     const plain = list.filter(isPlainDerived);
     const crowded = !all && new Set(plain.map(line)).size > CROWDED;
