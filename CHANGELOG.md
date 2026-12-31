@@ -2,6 +2,19 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the merged pull requests: the `Release note:` of each one, or the title of a feature or a fix. Edit it in the pull request of the version.
 
+## 0.2.1 (2026-12-31)
+
+**Fixed**
+- `find` in a very large file says what failed and what helps. Before, it could say only that the time ended (#55)
+- `measure` shows the padding that a layer placed by position was hiding, such as the close button of a dialog. The two spaces now have a line (#53)
+- `render --originals` gives the images of a `.fig` of the old format, which has no ZIP. Before, it said that they were not in the file (#51)
+
+**Faster**
+- `audit` and `compare` read the file once, not twice. A comparison of two screens went from 1.2 to 0.8 s in one test (#54)
+
+**Changed**
+- Read files with figlens 0.15.1. A section is rendered at its own size, with no margin of 40 px, and a file with long prototype expressions opens (#57)
+
 ## 0.2.0 (2026-12-31)
 
 **New**
