@@ -39,7 +39,7 @@ Para obter uma linha, ponha no mesmo comando o que vem depois do id:
 underpeel measure design.fig 373:12778 --all --part
 ```
 
-- `--part` mede um nó como parte de outro maior: sem pintura, ele não tem bordas próprias, como no todo. `--own` mantém só os espaços do próprio nó. A soma das partes é o todo.
+- `--part` mede um nó como parte de outro maior: sem pintura, ele não tem bordas próprias, como no todo, exceto onde uma camada de posição absoluta esconde um padding. `--own` mantém só os espaços do próprio nó. A soma das partes é o todo.
 - Uma parte que ainda é grande devolve o mapa dela.
 - As outras respostas longas, como `find`, `audit`, `review` e `tree`, vêm em linhas inteiras. A última linha diz o que acrescentar: `--from N`. Uma linha acima de 4.000 bytes sai cortada: mostra o início e o tamanho.
 - Com `--json`, a resposta continua JSON válido, com um campo `incomplete`.

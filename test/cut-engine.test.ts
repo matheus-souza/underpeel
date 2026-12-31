@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { treeCommand } from '../src/commands/tree.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
-import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readOutline, renderNode, stopEngines } from '../src/engine.ts';
+import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readNodesAndNames, readOutline, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
 
@@ -102,6 +102,45 @@ test('the reads of the whole file that need little of it take a cut, and a searc
   const [pages, variables, search, inside] = read();
   assert.ok(isCut(pages!) && isCut(variables!) && isCut(inside!));
   assert.equal(search, file);
+});
+
+test('a cut with the variables serves for the read of the variables, and a cut of two nodes does not serve for one', async () => {
+  engine(`case $1 in\n  variables) echo '{"variables":[]}' ;;\n  *) echo ${REPLY} ;;\nesac`);
+  await readNode(file, '1:1', true);
+  await readGapVariables(file);
+  assert.equal(new Set(read()).size, 1);
+  assert.equal(left().length, 1);
+  await readNodesAndNames(file, ['1:1', '2:1']);
+  await readNode(file, '2:1');
+  assert.equal(new Set(read()).size, 3);
+});
+
+test('when a cut with the variables fails, the variables have a cut of their own', async () => {
+  engine(`case "$1 $2" in\n  variables*) echo '{"variables":[]}' ;;\n  "nodes ${file}") echo ${REPLY} ;;\n  *) exit 1 ;;\nesac`);
+  await readNode(file, '1:1', true);
+  await readGapVariables(file);
+  const [cut, whole, variables] = read();
+  assert.ok(isCut(cut!) && isCut(variables!));
+  assert.equal(whole, file);
+  assert.notEqual(variables, cut);
+});
+
+test('when the variables make a cut too large, each read takes its own cut, also when the whole file does not fit', async () => {
+  // Only the first cut and the whole file do not fit.
+  const only = (first: string): void => engine(`if [ "$2" = '${file}' ] || { [ "$1" = ${first} ] && [ "$(grep -c "^${first}" '${log}')" = 1 ]; }; then ${TOO_MANY}; fi
+case $1 in variables) echo '{"variables":[]}' ;; *) echo ${REPLY} ;; esac`);
+  only('nodes');
+  assert.equal((await readNode(file, '1:1', true)).id, '1:1');
+  assert.deepEqual([read().length, new Set(read()).size], [2, 2]);
+  removeCuts();
+  rmSync(log);
+  only('variables');
+  await readNode(file, '1:1', true);
+  await readGapVariables(file);
+  const [first, shared, own] = read();
+  assert.equal(shared, first);
+  assert.ok(isCut(own!) && own !== first);
+  assert.equal(read().length, 3);
 });
 
 const TOO_MANY = 'echo "figlens: $2: parse budget exceeded: decoded items (limit 16777216)" >&2; exit 1';

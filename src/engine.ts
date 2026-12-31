@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { homedir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cutEnabled, cuts, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
+import { cutEnabled, type Cut, keepCut, knownCut, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
 import { canvasSize, WORTH_CUTTING, worthCutting, type CutResult } from './fig/cut-file.ts';
 import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
 import { CUT_ENTRY } from './fig/entry.ts';
@@ -239,14 +239,16 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
   return failure;
 }
 
-/** The cut of the file for these nodes, when the file is worth one. One run of a command cuts the same file once. */
-async function cutOf(file: string, ids: string[], limit: number | undefined, turn: Turn): Promise<{ key: string; part: string | CutFailure } | undefined> {
+/** The ids as the cut has them, each one once. */
+const distinct = (ids: string[]): string[] => [...new Set(ids.map(id => NODE_ID.test(id) ? id.replaceAll('-', ':') : id))];
+
+/** A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again. */
+async function cutOf(file: string, ids: string[], limit: number | undefined, turn: Turn): Promise<Cut | undefined> {
   const found = await stat(file).catch(() => undefined);
   if (!found || (canvasSize(file) ?? 0) < WORTH_CUTTING) return undefined;
-  const wanted = [...new Set(ids.map(id => NODE_ID.test(id) ? id.replaceAll('-', ':') : id))].sort();
-  const key = JSON.stringify([absolute(file), found.size, found.mtimeMs, wanted]);
-  if (!cuts.has(key)) cuts.set(key, await writeCut(file, wanted, limit, turn));
-  return { key, part: cuts.get(key)! };
+  const wanted = distinct(ids);
+  const key = JSON.stringify([absolute(file), found.size, found.mtimeMs]);
+  return knownCut(key, wanted) ?? keepCut(key, { ids: new Set(wanted), part: await writeCut(file, wanted, limit, turn) });
 }
 
 /** True when both paths reach one file, through any link. */
@@ -276,9 +278,9 @@ let swept = false;
 /**
  * The second argument is always the .fig file. `ids` are the nodes that the answer is about: then the engine can read a
  * cut of the file. `words` puts our names in place of those of the engine. With `onlyCut`, a cut that fails is an error:
- * the whole file failed before.
+ * the whole file failed before. `also` is what the cut has for the next read: without room for it, the cut goes without it.
  */
-async function run(args: string[], ids?: string[], words = (said: string): string => said, onlyCut = false): Promise<string> {
+async function run(args: string[], ids?: string[], words = (said: string): string => said, onlyCut = false, also: string[] = []): Promise<string> {
   const [command, file] = args as [string, string];
   assertLocal(file);
   const before = stops;
@@ -325,13 +327,18 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
         phase, limit: most, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'],
       })), release.engine, limit === undefined ? undefined : 'go\n', watched);
     };
-    const made = cutting && ids ? await cutOf(file, ids, most, release) : undefined;
-    if (stops !== before) cancel();
     // Why the cut gave no answer, when the whole file does not either.
     let ofTheCut: CutFailure | undefined;
-    if (made && typeof made.part !== 'string') ofTheCut = made.part;
-    else if (made) {
-      const part = made.part as string;
+    let made = cutting && ids ? await cutOf(file, [...ids, ...also], most, release) : undefined;
+    while (made) {
+      if (stops !== before) cancel();
+      if (typeof made.part !== 'string') {
+        ofTheCut = made.part;
+        // A cut with more than this read needs did not fit: a smaller one can.
+        made = tooLarge(ofTheCut.error) && made.ids.size > distinct(ids!).length ? await cutOf(file, ids!, most, release) : undefined;
+        continue;
+      }
+      const part: string = made.part;
       // As the JSON of an answer has a path, and then as a plain text has it. By a function, because a name can have
       // the marks of a replacement, such as `$&`.
       const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
@@ -342,12 +349,11 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
         // A node that the cut does not have is not in the file either: the whole file gives the same error.
         if (!(error instanceof EngineError) || error.kind === 'node') throw error;
         // Whatever the cut did, the whole file has the last word, if it has room for one.
-        ofTheCut = { phase: 'cut', error: new EngineError(error.kind, said(error.message)) };
+        made.part = { phase: 'cut', error: new EngineError(error.kind, said(error.message)) };
         debug(`no answer from the cut: ${error.kind}`);
-        cuts.set(made.key, ofTheCut);
-        if (stops !== before) cancel();
       }
     }
+    if (stops !== before) cancel();
     const room = { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 };
     if (onlyCut && ofTheCut) throw ofGroup(ofTheCut, room);
     try {
@@ -388,16 +394,17 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
-async function readReply(file: string, node: string): Promise<EngineReply & { document: EngineNode }> {
-  const reply = parsed<EngineReply>(await run(['nodes', file, node], [node]));
+/** With `variables`, the cut has every variable too, for a command that reads them next: it makes one cut, not two. */
+async function readReply(file: string, node: string, variables = false): Promise<EngineReply & { document: EngineNode }> {
+  const reply = parsed<EngineReply>(await run(['nodes', file, node], [node], undefined, false, variables ? [VARIABLES] : []));
   if (!reply.document?.id) throw badAnswer('the engine returned no document for this node');
   nameComponents(reply.document, reply);
   return reply as EngineReply & { document: EngineNode };
 }
 
-/** Reads one node with its instances expanded and its final geometry. */
-export async function readNode(file: string, node: string): Promise<DesignNode> {
-  return (await readReply(file, node)).document;
+/** Reads one node with its instances expanded and its final geometry. `variables` as in `readReply`. */
+export async function readNode(file: string, node: string, variables = false): Promise<DesignNode> {
+  return (await readReply(file, node, variables)).document;
 }
 
 export interface Names {
@@ -419,10 +426,10 @@ export async function readNodeAndNames(file: string, node: string): Promise<Node
 
 /**
  * Reads many nodes with one read of the file, in the order of `nodes`, each an id or a Figma link. The engine takes
- * an argument that starts with a dash as an option: the caller gives only ids and links.
+ * an argument that starts with a dash as an option: the caller gives only ids and links. `variables` as in `readReply`.
  */
-export async function readNodesAndNames(file: string, nodes: string[]): Promise<Names & { documents: DesignNode[] }> {
-  const output = await run(['nodes', file, '--ids', ...nodes], nodes);
+export async function readNodesAndNames(file: string, nodes: string[], variables = false): Promise<Names & { documents: DesignNode[] }> {
+  const output = await run(['nodes', file, '--ids', ...nodes], nodes, undefined, false, variables ? [VARIABLES] : []);
   const styles: Names['styles'] = {}, components: Names['components'] = {};
   const documents = output.trim().split('\n').map(line => {
     const reply = parsed<EngineReply & { error?: string }>(line);

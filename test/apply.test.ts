@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatText, isShown } from '../src/format.ts';
+import { formatText, shown } from '../src/format.ts';
 import { isDeclared, measure, withApply, type Chains, type EdgeSpacing, type Spacing } from '../src/measure.ts';
 import type { DesignNode } from '../src/node.ts';
 import { applyProfile, type Profile } from '../src/profile.ts';
@@ -116,8 +116,8 @@ test('rule 4: apply does not change the visual spacing or its parts', () => {
 test('a line without a profile has apply and no discounts, and is not treated as discounted', () => {
   const root = node('Cell', [0, 0, 100, 100], { layoutMode: 'VERTICAL', children: [text('T', [0, 40, 100, 20])] });
   const plain = measure(root).map(withApply);
-  assert.doesNotThrow(() => plain.filter(isShown));
-  assert.deepEqual(plain.filter(isShown), []);
+  assert.doesNotThrow(() => shown(plain));
+  assert.deepEqual(shown(plain), []);
   assert.doesNotMatch(formatText(root, plain), /→ T/);
 });
 
@@ -142,6 +142,43 @@ test('an absolute child closer to the edge does not hide the padding of the flow
   const out = formatText(root, measure(root), true);
   assert.match(out, /top → Text: 32 = 32 padding$/m);
   assert.match(out, /top → Close: 21 = 8 position \+ 8 padding in component Close \+ 5 free in Close → apply 8 between boxes$/m);
+});
+
+test('without --all, the padding of the flow comes with the line of the absolute child on that side', () => {
+  const out = formatText(floating(), measure(floating()));
+  assert.match(out, /top → Text: 32 = 32 padding$/m);
+  assert.match(out, /top → Close: 21 = 8 position/);
+  assert.doesNotMatch(out, /left → Text/);
+});
+
+test('in a container without paint, an absolute child does not hide the padding of the flow', () => {
+  const root = node('Root', [0, 0, 200, 100], { children: [floating({ fills: [] })] });
+  const lines = measure(root).filter(s => s.kind === 'edge').map(s => [s.side, s.to.name, s.outerPadding, s.position]);
+  // The other sides have no padding that something hides.
+  assert.deepEqual(lines, [['top', 'Text', 32, undefined], ['top', 'Close', 0, 8]]);
+});
+
+test('a padding deeper in the flow is not hidden either', () => {
+  const root = node('Root', [0, 0, 200, 100], { children: [node('Field', [0, 0, 200, 60], { layoutMode: 'VERTICAL', children: [
+    node('Inner', [0, 0, 200, 60], { layoutMode: 'VERTICAL', paddingTop: 16, children: [text('Text', [0, 16, 200, 20])] }),
+    node('Label', [10, 2, 40, 10], { type: 'TEXT', layoutPositioning: 'ABSOLUTE' }),
+  ] })] });
+  assert.match(formatText(root, measure(root)), /top → Inner: 16 = 16 padding in Inner$/m);
+});
+
+test('a background that is placed by position and fills the box brings no lines without --all', () => {
+  const root = node('Card', [0, 0, 200, 52], { layoutMode: 'VERTICAL', paddingTop: 16, paddingBottom: 16, children: [
+    node('Back', [0, 0, 200, 52], { type: 'RECTANGLE', layoutPositioning: 'ABSOLUTE' }), text('Text', [0, 16, 200, 20]),
+  ] });
+  assert.doesNotMatch(formatText(root, measure(root)), /→/);
+  assert.match(formatText(root, measure(root), true), /top → Text: 16 = 16 padding/);
+});
+
+test('between two layers that are equal in all, the order of the file does not change the name', () => {
+  const twin = (id: string, x: number) => node(id, [x, 10, 20, 20], { id: `9:${id}`, type: 'TEXT' });
+  const named = (...children: DesignNode[]) => edgesOn(measure(node('Card', [0, 0, 100, 40], { layoutMode: 'HORIZONTAL', paddingTop: 10, children })), 'top')[0]?.to.name;
+  const a = twin('A', 10), b = twin('B', 40), same = twin('C', 10);
+  assert.deepEqual([named(a, b), named(b, a), named(a, same), named(same, a)], ['A', 'A', 'A', 'A']);
 });
 
 test('an absolute child farther than the flow has no line, and without flow it has one', () => {
