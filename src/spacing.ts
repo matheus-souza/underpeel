@@ -41,7 +41,7 @@ const ESTIMATE_TOLERANCE = 2;
 const UNIFORM = 0.8;
 /** The side of a text that each horizontal alignment keeps in place. */
 const ALIGNED: Record<string, Side> = { LEFT: 'left', RIGHT: 'right', JUSTIFIED: 'left' };
-const AXIS: Record<Side, 'x' | 'y'> = { top: 'y', bottom: 'y', left: 'x', right: 'x' };
+export const AXIS: Record<Side, 'x' | 'y'> = { top: 'y', bottom: 'y', left: 'x', right: 'x' };
 
 /** The ids of the ignored nodes and of everything inside them. */
 function idsUnder(root: DesignNode, ignore: string[]): Set<string> {
@@ -95,7 +95,11 @@ function coverage(root: DesignNode): (node: DesignNode, side?: Side) => boolean 
   };
 }
 
-export function plan(root: DesignNode, ignore: string[] = []): Plan {
+/** The layers that limit the two sides of a spacing. The edge of the node itself has none on its own side. */
+export interface Limits { spacing: Spacing; sides: [[DesignNode[], Side], [DesignNode[], Side]] }
+
+/** The spacings that a screen can show, without those of ignored layers. */
+export function limitsOf(root: DesignNode, ignore: string[] = []): { limits: Limits[]; ignored: Set<string> } {
   const ends: Ends = new Map();
   const all = measure(root, undefined, false, ends);
   const ignored = idsUnder(root, ignore);
@@ -105,6 +109,24 @@ export function plan(root: DesignNode, ignore: string[] = []): Plan {
     node.children?.forEach(index);
   };
   index(root);
+  const limits = all.flatMap((spacing): Limits[] => {
+    const [first = [], second = []] = ends.get(spacing)!;
+    const named = spacing.kind === 'pair' ? [spacing.from.id, spacing.to.id] : [spacing.to.id];
+    // A container without paint has no edge on a screen. Nothing there can check its padding.
+    if (spacing.kind === 'edge' && spacing.container.id !== root.id && !isPainted(nodes.get(spacing.container.id)!)) return [];
+    if ([spacing.container.id, ...named, ...first.map(n => n.id), ...second.map(n => n.id)].some(id => ignored.has(id))) return [];
+    if (spacing.kind === 'pair') {
+      const [end, start] = spacing.axis === 'y' ? ['bottom', 'top'] as const : ['right', 'left'] as const;
+      return [{ spacing, sides: [[first, end], [second, start]] }];
+    }
+    const container = spacing.container.id === root.id ? [] : [nodes.get(spacing.container.id)!];
+    return [{ spacing, sides: [[container, spacing.side], [first, spacing.side]] }];
+  });
+  return { limits, ignored };
+}
+
+export function plan(root: DesignNode, ignore: string[] = []): Plan {
+  const { limits: all } = limitsOf(root, ignore);
   const origin = root.absoluteBoundingBox!;
   const boxOf = (node: DesignNode): Box => {
     const box = node.absoluteBoundingBox!;
@@ -134,20 +156,7 @@ export function plan(root: DesignNode, ignore: string[] = []): Plan {
   };
 
   const spacings: Spacing[] = [], sides: number[][][] = [];
-  for (const spacing of all) {
-    const painted = ends.get(spacing)!;
-    const named = spacing.kind === 'pair' ? [spacing.from.id, spacing.to.id] : [spacing.to.id];
-    // A container without paint has no edge in an image. Nothing there can check its padding.
-    if (spacing.kind === 'edge' && spacing.container.id !== root.id && !isPainted(nodes.get(spacing.container.id)!)) continue;
-    if ([spacing.container.id, ...named, ...painted.flat().map(n => n.id)].some(id => ignored.has(id))) continue;
-    let limits: [DesignNode[], Side][];
-    if (spacing.kind === 'pair') {
-      const [end, start] = spacing.axis === 'y' ? ['bottom', 'top'] as const : ['right', 'left'] as const;
-      limits = [[painted[0]!, end], [painted[1]!, start]];
-    } else {
-      const container = spacing.container.id === root.id ? [] : [nodes.get(spacing.container.id)!];
-      limits = [[container, spacing.side], [painted[0]!, spacing.side]];
-    }
+  for (const { spacing, sides: limits } of all) {
     spacings.push(spacing);
     // A side without anchors that is not the edge of the node stays unchecked: one layer that cannot be located is enough.
     sides.push(limits.map(([list, side]) => list.every(node => locatable(node, side)) ? list.map(node => anchor(node, side)) : []));
@@ -168,9 +177,16 @@ function offset(group: number[], fits: (Fit | undefined)[], axis: 'x' | 'y', out
 }
 
 /** True for a spacing that a size or an alignment sets: it changes when something else does. */
-function isFlexible(s: Spacing, root: DesignNode): boolean {
+export function isFlexible(s: Spacing, root: DesignNode): boolean {
   if (s.kind === 'pair') return s.gapSource === 'auto';
   return Math.abs(outerFree(s)) > 0.5 || (s.container.id === root.id && (s.side === 'bottom' || s.side === 'right'));
+}
+
+/** One cause, one line: a flexible space takes what a fixed one gained or lost. */
+export function summary(root: DesignNode, differences: Difference[]): Pick<Check, 'differences' | 'hidden'> {
+  const fixed = new Set(differences.filter(d => !isFlexible(d.spacing, root)).map(d => axisOf(d.spacing)));
+  const shown = differences.filter(d => !isFlexible(d.spacing, root) || !fixed.has(axisOf(d.spacing)));
+  return { differences: shown, hidden: differences.length - shown.length };
 }
 
 export function check({ root, spacings, anchors, layers, sides }: Plan, fits: (Fit | undefined)[]): Check {
@@ -196,10 +212,7 @@ export function check({ root, spacings, anchors, layers, sides }: Plan, fits: (F
     differences.push({ spacing, design, screen: Math.round((design + change) * 100) / 100, change,
       ...(guess && { estimate: true as const }) });
   });
-  const fixed = new Set(differences.filter(d => !isFlexible(d.spacing, root)).map(d => axisOf(d.spacing)));
   const missing = new Set(anchors.flatMap((_, i) => fits[i] ? [] : [layers[i]!]));
-  // One cause, one line: a flexible space takes what a fixed one gained or lost.
-  const shown = differences.filter(d => !isFlexible(d.spacing, root) || !fixed.has(axisOf(d.spacing)));
   const down = fits.flatMap((f, i) => f && anchors[i]!.axis === 'y' ? [f.dy] : []);
   const middle = [...down].sort((a, b) => a - b)[down.length >> 1] ?? 0;
   const together = (dy: number): boolean => Math.abs(dy - middle) <= TOLERANCE;
@@ -213,9 +226,8 @@ export function check({ root, spacings, anchors, layers, sides }: Plan, fits: (F
     checked,
     estimated,
     notFound: missing.size,
-    hidden: differences.length - shown.length,
+    ...summary(root, differences),
     ...(uniform && { shifted: Math.round(middle) }),
-    differences: shown,
   };
 }
 

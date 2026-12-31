@@ -31,6 +31,39 @@ underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
 
 The capture file does not change. Cropping reads 8-bit RGB or RGBA PNG without interlace.
 
+## Spacings of a web page
+
+In a browser, underpeel can read the place of each element, in place of an image. It is the best check of the spaces of a web page. Print the script, run it in the page and save what it returns:
+
+```bash
+underpeel review --page-script '#pricing' > page-script.js
+```
+
+```js
+// Playwright
+const script = await fs.readFile('page-script.js', 'utf8');
+await fs.writeFile('page.json', await page.evaluate(script));
+```
+
+```console
+$ underpeel review design.fig 2236:16106 page.json
+Avatar Block [2236:16098]
+  x Avatar → Info: 12 in the design, 8 on the screen (-4)
+12 of 13 spacings checked; 1 unknown
+```
+
+- `--page-script` takes the CSS selector of the element that is the node. Without it, the script reads the whole page.
+- The script works in any tool that runs JavaScript in the page: Playwright, Puppeteer or the console of the browser. It returns the box of each text, image and painted element. It changes nothing and sends nothing.
+- Open the page at the width of the node. If not, a warning says so. Scroll it to the start: the script stops if it is not there.
+- The texts of the page can be others, such as real data. underpeel finds the layers by the text, the order and the place.
+- `unknown` counts the spaces that the page does not tell, such as the end of a text in a wider box, or a list with another number of items. In our tests, it was about half of them. They are not checked: use `underpeel measure`.
+- `not found on the page` names the layers that the page does not show. Look first if the code has them.
+- A page with other texts and with layers missing can give a wrong line. Look at the page before you change the code.
+- `not compared` says that less than 60% of the layers were found. The page has other content, or it is another node.
+- Each space tolerates 1 px. Colors, fonts and images are not checked: compare a PNG capture too.
+- The file has the texts of the page, without passwords. Do not commit it. The limit is 5,000 elements.
+- It does not see what CSS draws with `::before` and `::after`, nor the inside of an `iframe`.
+
 ## Spacing check (experimental)
 
 `--spacing` also tells how many px each space differs from the design, before the regions:

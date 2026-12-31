@@ -31,6 +31,39 @@ underpeel review design.fig 12:34 screen.png --crop-top 48 --crop-bottom 96
 
 O arquivo da captura não muda. O recorte lê PNG RGB ou RGBA de 8 bits, sem entrelaçamento.
 
+## Espaços de uma página web
+
+No navegador, o underpeel lê o lugar de cada elemento, em vez de uma imagem. É a melhor conferência dos espaços de uma página web. Imprima o script, execute na página e salve o que ele devolve:
+
+```bash
+underpeel review --page-script '#pricing' > page-script.js
+```
+
+```js
+// Playwright
+const script = await fs.readFile('page-script.js', 'utf8');
+await fs.writeFile('page.json', await page.evaluate(script));
+```
+
+```console
+$ underpeel review design.fig 2236:16106 page.json
+Avatar Block [2236:16098]
+  x Avatar → Info: 12 in the design, 8 on the screen (-4)
+12 of 13 spacings checked; 1 unknown
+```
+
+- `--page-script` recebe o seletor CSS do elemento que é o nó. Sem ele, o script lê a página inteira.
+- O script funciona em qualquer ferramenta que executa JavaScript na página: Playwright, Puppeteer ou o console do navegador. Ele devolve a caixa de cada texto, imagem e elemento pintado. Ele não muda nada e não envia nada.
+- Abra a página na largura do nó. Se não, um aviso diz isso. Role a página até o início: o script para se ela não estiver lá.
+- Os textos da página podem ser outros, como dados reais. O underpeel acha as camadas pelo texto, pela ordem e pelo lugar.
+- `unknown` conta os espaços que a página não informa, como o fim de um texto em uma caixa mais larga, ou uma lista com outro número de itens. Nos nossos testes, foi cerca de metade. Eles não são conferidos: use `underpeel measure`.
+- `not found on the page` diz o nome das camadas que a página não mostra. Veja primeiro se o código tem essas camadas.
+- Uma página com outros textos e com camadas a menos pode dar uma linha errada. Olhe a página antes de mudar o código.
+- `not compared` diz que menos de 60% das camadas foram achadas. A página tem outro conteúdo, ou é outro nó.
+- Cada espaço tolera 1 px. Cores, fontes e imagens não são conferidas: compare também uma captura PNG.
+- O arquivo tem os textos da página, sem senhas. Não faça commit dele. O limite é de 5.000 elementos.
+- Ele não vê o que o CSS desenha com `::before` e `::after`, nem o interior de um `iframe`.
+
 ## Conferência de espaços (experimental)
 
 `--spacing` diz também quantos px cada espaço difere do design, antes das regiões:

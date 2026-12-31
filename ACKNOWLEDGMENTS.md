@@ -8,7 +8,7 @@ This project learns from the work of the people and communities below.
 | [openfig-core and openfig-cli](https://github.com/OpenFig-org) | OpenFig | MIT | Reference for reading .fig files and resolving instances. |
 | [openfig-mcp](https://github.com/AmirShokry/openfig-mcp) | AmirShokry | MIT | Reference for comparing the finished screen with the design. |
 | [fig-mcp](https://github.com/bilalba/fig-mcp) | bilalba | MIT | Tool that we used before, and the starting point of the project. |
-| [GUIPilot](https://github.com/code-philia/GUIPilot) | code-philia (ISSTA 2025) | MIT | Reference for how `compare` matches the layers of two screens. No code is copied. |
+| [GUIPilot](https://github.com/code-philia/GUIPilot) | code-philia (ISSTA 2025) | MIT | Reference for how `compare` matches the layers of two screens, and `review` the ones of a page. No code is copied. |
 | [fig2json](https://github.com/kreako/fig2json) | kreako | MIT | Reference for cleaning the JSON before the agent gets it. |
 | [figma-extractor](https://github.com/hellenic-development/figma-extractor) | Hellenic Development | BSD-3-Clause | Reference for compact output, one layer per line. |
 | [figma-extractor](https://github.com/shakurocom/figma-extractor) | Shakuro | MIT | Reference for style tokens and icons. |

@@ -28,6 +28,7 @@
 | `underpeel audit <file.fig> <node>` | Lista os espaços declarados que estão fora da sua escala. Sem escala, lista os valores que o design usa |
 | `underpeel audit ... --all` | Sem escala, mostra todos os valores |
 | `underpeel review <file.fig> <node> <capture.png>` | Compara uma captura da tela pronta com o nó |
+| `underpeel review <file.fig> <node> <page.json>` | Compara os espaços de uma página web com o nó. `underpeel review --page-script [selector]` imprime o script que dá o `page.json`. Veja [Espaços de uma página web](review_pt.md#espaços-de-uma-página-web) |
 | `underpeel <command> ... --from N` | Mostra a parte seguinte de uma resposta incompleta |
 | `underpeel <command> ... --out <file>` | Grava a resposta inteira em um arquivo novo e mostra o caminho, o tamanho e o resumo |
 | `underpeel <command> --help` | Mostra a ajuda de um comando |

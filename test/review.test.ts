@@ -439,3 +439,37 @@ test('the warnings about the layers come together, and a region marks a layer th
   const { regions } = JSON.parse(await reviewCommand.run(['a.fig', '1:1', capture, '--json'])) as { regions: { layers: { drawn?: string }[] }[] };
   assert.deepEqual(regions.map(r => r.layers.map(l => l.drawn)), [['approximate', undefined], [undefined]]);
 });
+
+test('a .json is the tree of a page: only the spacings are checked', async () => {
+  const paint = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }];
+  const line = (id: string, y: number) => ({ id, name: `Text\n${id}`, type: 'TEXT', characters: id, fills: paint, absoluteBoundingBox: { x: 0, y, width: 100, height: 20 } });
+  const root = { ...LEAF, layoutMode: 'VERTICAL', itemSpacing: 10, children: [line('a', 0), line('b', 30), line('c', 60)] };
+  fakeEngine({}, root);
+  const page = join(dir, 'page.json');
+  const show = (gap: number, last = 'c', width = 100) => writeFileSync(page, JSON.stringify({ underpeel: 'page', root: [0, 0, width, 200],
+    items: ['a', 'b', last].map((text, i) => ({ kind: 'text', text, box: [0, i * (20 + (i ? gap : 0)), 100, i === 2 && last !== 'c' ? 90 : 20] })) }));
+  show(14);
+  const found = await reviewCommand.run(['design.fig', '1:1', page]);
+  assert.match(found, /^Frame \[1:1\]\n {2}y Text a → Text b: 10 in the design, 14 on the screen \(\+4\)/);
+  show(10, 'c', 120);
+  const equal = await reviewCommand.run(['design.fig', '1:1', page]);
+  assert.match(equal, /^warning: the page is 120 px wide and the node is 100: /);
+  assert.match(equal, / {2}right → Text a: 0 in the design, 20 on the screen \(\+20\)/);
+  show(10);
+  assert.match(await reviewCommand.run(['design.fig', '1:1', page]), /^6 of 6 spacings checked, all within 1 px\nthis checks only positions: /);
+  const { total, checked } = JSON.parse(await reviewCommand.run(['design.fig', '1:1', page, '--json'])) as { total: number; checked: number };
+  assert.ok(checked > 0 && checked <= total);
+  writeFileSync(page, JSON.stringify({ underpeel: 'page', root: [0, 0, 100, 200], items: [] }));
+  assert.equal(await reviewCommand.run(['design.fig', '1:1', page]), 'not compared: only 0 of the 3 layers of the node were found on the page. '
+    + 'Check the node, the page and the selector of the script\nnot found on the page: Text a [a], Text b [b], Text c [c]');
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', page, '--strict']), new UsageError('--strict is for a PNG capture'));
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', page, '--ignore=-x']), UsageError);
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', join(dir, 'none.json')]), /capture not found/);
+  fakeEngine({}, { ...LEAF, absoluteBoundingBox: null });
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', page]), /has no size/);
+});
+
+test('--page-script gives the script, with no file and no engine', async () => {
+  assert.match(await reviewCommand.run(['--page-script', '#root > *']), /\("#root > \*"\)$/);
+  await assert.rejects(reviewCommand.run(['--page-script', 'a', 'b']), UsageError);
+});

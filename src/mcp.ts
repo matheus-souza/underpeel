@@ -113,13 +113,13 @@ const TOOLS: Record<string, Tool> = {
   },
   review: {
     command: reviewCommand,
-    description: 'Compare a PNG capture with a node. Not proof: '
-      + 'it misses 1 px shifts, light borders and small color differences.',
+    description: 'Compare a node with a PNG or page.json (CLI: review --page-script). '
+      + 'PNG misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {
       ...TARGET, capture: STRING,
-      'crop-top': { type: 'integer', description: 'system bar px' }, 'crop-bottom': { type: 'integer' },
-      spacing: { type: 'boolean', description: 'experimental px lines: can be wrong' },
+      'crop-top': { type: 'integer', description: 'bar px' }, 'crop-bottom': { type: 'integer' },
+      spacing: { type: 'boolean', description: 'experimental, can err' },
       strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, comma separated' },
       'full-page': { type: 'boolean' }, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING, from: FROM,
     },

@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
+import { checkPage, type PageCheck } from '../check-page.ts';
 import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
 import { systemError } from '../failure.ts';
 import { locate, shrink, type Gray } from '../locate.ts';
+import { pageScript } from '../page-script.ts';
+import { parsePage } from '../page.ts';
 import { cropPng, readGray } from '../png.ts';
 import { check, plan, type Check, type Difference } from '../spacing.ts';
 import { sameFile, target } from '../target.ts';
@@ -44,12 +47,18 @@ function rows(option: string, value: string | undefined): number {
   return Number(value);
 }
 
+/** The ids of `--ignore`. The engine would read one that starts with a dash as an option. */
+function ignoredIds(ignore: string[] = []): string[] {
+  if (ignore.some(id => !id.trim() || id.trim().startsWith('-'))) throw new UsageError('--ignore takes a node id');
+  return ignore.flatMap(ids => ids.split(',')).map(id => id.trim());
+}
+
 /** The engine says no path when it cannot read the capture, and it reads the .fig first: so this comes before it. */
 async function assertCapture(capture: string): Promise<void> {
   const found = await stat(capture).catch((e: NodeJS.ErrnoException) => {
     throw e.code === 'ENOENT' ? new Error(`capture not found: ${capture}`) : systemError(e.code ?? '', capture) ?? e;
   });
-  if (found.isDirectory()) throw new Error(`the capture ${capture} is a folder.\nGive the PNG file.`);
+  if (found.isDirectory()) throw new Error(`the capture ${capture} is a folder.\nGive the PNG file, or the .json of the page.`);
   await access(capture, constants.R_OK).catch((e: NodeJS.ErrnoException) => { throw systemError(e.code ?? '', capture) ?? e; });
 }
 
@@ -92,7 +101,7 @@ const LARGE = 8e6;
 /** Measures on the capture each spacing of the node, against the image of the design at the same density. */
 async function checkSpacings(file: string, node: string, capture: string, crop: Crop, scale: number, ignore?: string[]): Promise<Check> {
   // The engine reads the file again in each call, so the calls go one at a time.
-  const wanted = plan(await readNode(file, node), ignore?.flatMap(ids => ids.split(',')).map(id => id.trim()));
+  const wanted = plan(await readNode(file, node), ignoredIds(ignore));
   if (!wanted.spacings.length) return check(wanted, []);
   // A large capture is reduced by a whole number, to 1x or a little more: the offsets stay in node px.
   const { width, height } = wanted.root.absoluteBoundingBox!;
@@ -185,8 +194,38 @@ export function formatReview(comparison: Comparison, limit: number, crop: Crop, 
   return lines.join('\n');
 }
 
+/** The layers named in the line of the ones that were not found. */
+const NAMED = 5;
+
+/** The spacings of a page, then what the check leaves open. */
+export function formatPage(result: PageCheck, limit: number): string {
+  const { missing, layers, compared, widths, checked, differences } = result;
+  const found = layers - missing.length;
+  const lines = widths ? [`warning: the page is ${num(widths.page)} px wide and the node is ${num(widths.design)}: open it at the width of the node, or a flexible space differs too`] : [];
+  if (!compared) {
+    lines.push(`not compared: only ${found} of the ${layers} layers of the node were found on the page. Check the node, the page and the selector of the script`);
+  } else lines.push(...formatSpacings(result, limit));
+  if (missing.length) {
+    const names = new Map<string, { id: string; count: number }>();
+    for (const { id, name } of missing) {
+      const known = names.get(name);
+      if (known) known.count++;
+      else names.set(name, { id, count: 1 });
+    }
+    const shown = [...names].slice(0, NAMED).map(([name, { id, count }]) => `${oneLine(name)} [${id}]${count > 1 ? ` ×${count}` : ''}`);
+    lines.push(`not found on the page: ${shown.join(', ')}${names.size > NAMED ? `, and ${names.size - NAMED} more` : ''}`);
+  }
+  if (checked && !differences.length) lines.push('this checks only positions: compare a PNG capture for the colors, the fonts and the images');
+  return lines.join('\n');
+}
+
+/** What only makes sense for an image. */
+const FOR_IMAGES = ['diff', 'crop-top', 'crop-bottom', 'full-page', 'strict', 'scale', 'spacing'] as const;
+
 export const reviewCommand: Command<string> = {
-  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design'],
+  usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design',
+    'review <file.fig> <node> <page.json> [--ignore <id>] [--limit N] [--json]   spacings of a web page',
+    'review --page-script [selector]   the script that gives page.json, to run in the page'],
   async run(args) {
     const { values, positionals } = parseArgs({
       args, allowPositionals: true,
@@ -194,18 +233,33 @@ export const reviewCommand: Command<string> = {
         diff: { type: 'string' }, ignore: { type: 'string', multiple: true }, 'full-page': { type: 'boolean' }, strict: { type: 'boolean' },
         scale: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' },
         'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' }, spacing: { type: 'boolean' },
+        'page-script': { type: 'boolean' },
       },
     });
+    if (values['page-script']) {
+      if (positionals.length > 1) throw new UsageError('--page-script takes one CSS selector, between quotes');
+      return pageScript(positionals[0]);
+    }
     const { file, asked, rest: [capture, extra] } = await target(positionals);
     const node = asked[0]?.node;
     if (!file || !node || !capture || extra !== undefined) throw new UsageError('review needs a file, a node and a capture');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REGIONS) throw new UsageError(`--limit takes 1 to ${MAX_REGIONS}`);
+    if (/\.json$/i.test(capture)) {
+      const wrong = FOR_IMAGES.find(option => values[option] !== undefined);
+      if (wrong) throw new UsageError(`--${wrong} is for a PNG capture`);
+      assertLocal(capture);
+      await assertCapture(capture);
+      const page = parsePage(await readFile(capture, 'utf8'), capture);
+      const root = await readNode(file, node);
+      if (!root.absoluteBoundingBox) throw new Error(`the node ${node} has no size, so it cannot be compared`);
+      const result = checkPage(root, page, ignoredIds(values.ignore));
+      return values.json ? JSON.stringify(result) : formatPage(result, limit);
+    }
     const scale = parseScale(values.scale);
     const { diff, ignore } = values;
+    ignoredIds(ignore);
     const crop = { top: rows('--crop-top', values['crop-top']), bottom: rows('--crop-bottom', values['crop-bottom']) };
-    // The engine would read an id that starts with a dash as an option.
-    if (ignore?.some(id => !id.trim() || id.trim().startsWith('-'))) throw new UsageError('--ignore takes a node id');
     if (diff !== undefined && !/\.png$/i.test(diff)) throw new UsageError('--diff takes a path that ends in .png');
     assertLocal(capture);
     assertLocal(diff);
