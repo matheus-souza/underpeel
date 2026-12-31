@@ -88,3 +88,13 @@ test('wrong find arguments exit with code 2', async () => {
       e.code === 2 && /underpeel find <file\.fig>/.test(e.stderr ?? ''));
   }
 });
+
+test('the catalog has each set once, with its variants, and a page of icons only as a number', async () => {
+  const tree = async (...args: string[]) => (await run(process.execPath, ['src/cli.ts', 'tree', SAMPLE, ...args, '--components'])).stdout.split('\n');
+  const lines = await tree();
+  assert.equal(lines[0], `${SAMPLE}: 1846 components in 21 pages. Ask one: underpeel props ${SAMPLE} <id>`);
+  assert.equal(lines.filter(line => line === '  4185:3778 Button: 18 variants by Variant, State, Size').length, 1);
+  assert.ok(lines.some(line => line.startsWith('7809:18809 CANVAS Icons: 1722, list them: ')));
+  assert.ok(!lines.some(line => line.includes('Internal Only Canvas')));
+  assert.deepEqual((await tree('128:10284')).slice(0, 2), ['Buttons [128:10284]: 4 components', '4185:3778 Button: 18 variants by Variant, State, Size']);
+});
