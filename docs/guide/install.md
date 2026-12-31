@@ -93,4 +93,4 @@ To uninstall:
 rm -rf ~/.local/bin/underpeel ~/.local/share/underpeel
 ```
 
-Uninstall does not remove the skill: delete its `underpeel` folder. If you installed underpeel with npm, run `npm uninstall -g underpeel` before you use the installer.
+Run `underpeel cache --clear` before it, to remove the [saved answers](large-files.md#saved-answers). Uninstall does not remove the skill: delete its `underpeel` folder. If you installed underpeel with npm, run `npm uninstall -g underpeel` before you use the installer.

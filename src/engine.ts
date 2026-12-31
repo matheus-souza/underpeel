@@ -2,9 +2,10 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { closeSync, constants, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { homedir, totalmem } from 'node:os';
+import { totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { answerKey, answersEnabled, cacheFolder, savedAnswer, saveAnswer, sweepAnswers } from './answers.ts';
 import { cutEnabled, type Cut, keepCut, knownCut, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
 import { canvasSize, WORTH_CUTTING, worthCutting, type CutResult } from './fig/cut-file.ts';
 import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
@@ -199,8 +200,6 @@ async function binary(): Promise<string> {
  */
 export const LIMITED = 'read -r go || exit 1; now=$(ulimit -S -v); [ "$now" != unlimited ] && [ "$now" -le "$1" ] || ulimit -S -v "$1"; shift; exec "$@"';
 
-const cacheFolder = (): string => process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
-
 /**
  * Writes a cut of `file` in a process of its own, which gives its memory back and can be killed. When there is no cut,
  * for any reason, the answer says why: then the engine reads the whole file. Only a cancel is an error.
@@ -276,23 +275,49 @@ function headOf(file: string): { size: number; zip: boolean } | undefined {
 let swept = false;
 
 /**
+ * `ask`, or the answer that it gave before for the same file. `UNDERPEEL_CUT=off` is to see what the engine says, so it
+ * always asks.
+ */
+async function run(args: string[], ids?: string[], words?: (said: string) => string, onlyCut?: boolean, also?: string[]): Promise<string> {
+  assertLocal(args[1]);
+  // Wrong values fail also when the answer is there.
+  memoryLimit();
+  timeLimit();
+  const cutting = cutEnabled(), saving = answersEnabled() && cutting;
+  const before = stops;
+  const engine = await binary();
+  if (stops !== before) throw new Cancelled('the call was cancelled');
+  if (!swept) {
+    swept = true;
+    sweepCuts();
+    sweepAnswers();
+  }
+  const key = saving ? answerKey(engine, args, ids) : undefined;
+  const known = key === undefined ? undefined : savedAnswer(key);
+  if (known !== undefined) {
+    debug(`${args[0]}: a saved answer`);
+    return known;
+  }
+  const answer = await ask(engine, cutting, args, ids, words, onlyCut, also);
+  // A file that changed during the read has another key now.
+  if (key !== undefined && key === answerKey(engine, args, ids)) {
+    saveAnswer(key, args, answer);
+    sweepAnswers();
+  }
+  return answer;
+}
+
+/**
  * The second argument is always the .fig file. `ids` are the nodes that the answer is about: then the engine can read a
  * cut of the file. `words` puts our names in place of those of the engine. With `onlyCut`, a cut that fails is an error:
  * the whole file failed before. `also` is what the cut has for the next read: without room for it, the cut goes without it.
  */
-async function run(args: string[], ids?: string[], words = (said: string): string => said, onlyCut = false, also: string[] = []): Promise<string> {
+async function ask(
+  engine: string, cutting: boolean, args: string[], ids?: string[], words = (said: string): string => said, onlyCut = false, also: string[] = [],
+): Promise<string> {
   const [command, file] = args as [string, string];
-  assertLocal(file);
   const before = stops;
   const cancel = (): never => { throw new Cancelled('the call was cancelled'); };
-  // A wrong value fails before any wait.
-  memoryLimit();
-  const cutting = cutEnabled();
-  const engine = await binary();
-  if (!swept) {
-    swept = true;
-    sweepCuts();
-  }
   // One engine at a time for each user: each one holds the whole file in memory.
   const seconds = timeLimit();
   const folder = join(cacheFolder(), 'underpeel');

@@ -71,6 +71,8 @@ jobs:
       - name: End-to-end tests
         env:
           PART: ${{ matrix.part }}
+          # As in `npm run test:e2e`: every test asks the engine.
+          UNDERPEEL_CACHE: 'off'
         run: |
           if [ "$PART" = rest ]; then
             find test/e2e -name '*.test.ts' ! -name limit.test.ts ! -name review.test.ts -exec node --test {} +

@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { COMMON_USAGE, UsageError, type Command } from './command.ts';
 import { auditCommand } from './commands/audit.ts';
+import { cacheCommand } from './commands/cache.ts';
 import { compareCommand } from './commands/compare.ts';
 import { doctorCommand } from './commands/doctor.ts';
 import { findCommand } from './commands/find.ts';
@@ -33,6 +34,7 @@ const COMMANDS: Record<string, Command> = {
   init: initCommand,
   doctor: doctorCommand,
   update: updateCommand,
+  cache: cacheCommand,
 };
 
 const usage = (): string => [

@@ -8,6 +8,7 @@
 - O motor tem 120 s para cada resposta, e depois o underpeel o encerra. `UNDERPEEL_ENGINE_TIMEOUT` define outro número de segundos. Uma chamada que espera outro motor tem o mesmo tempo, à parte.
 - `UNDERPEEL_MEMORY` define o teto de memória do motor, em MB. Veja [Arquivos grandes](large-files_pt.md).
 - `UNDERPEEL_CUT=off` entrega o arquivo inteiro ao motor em toda leitura. Veja [O recorte](large-files_pt.md#o-recorte).
+- `UNDERPEEL_CACHE=off` pergunta ao motor toda vez. Veja [Respostas guardadas](large-files_pt.md#respostas-guardadas).
 - O motor para uma busca em 15 s. O `find` então avisa na primeira linha, ou falha quando não tem resultado. Rode de novo com a CPU livre.
 - O formato `.fig` não é público. Uma atualização do Figma pode exigir uma versão nova do motor.
 - A medida de um texto usa a caixa da linha, e não o contorno das letras.

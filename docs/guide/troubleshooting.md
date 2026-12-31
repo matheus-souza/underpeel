@@ -8,6 +8,7 @@
 - The engine has 120 s for each answer, and then underpeel stops it. `UNDERPEEL_ENGINE_TIMEOUT` sets another number of seconds. A call that waits for another engine has the same time, apart.
 - `UNDERPEEL_MEMORY` sets the memory limit of the engine, in MB. See [Large files](large-files.md).
 - `UNDERPEEL_CUT=off` gives the engine the whole file in every read. See [The cut](large-files.md#the-cut).
+- `UNDERPEEL_CACHE=off` asks the engine every time. See [Saved answers](large-files.md#saved-answers).
 - The engine stops a search after 15 s. `find` then warns in the first line, or fails when it has no result. Run it again with a free CPU.
 - The `.fig` format is not public. A Figma update can require a new version of the engine.
 - A text is measured by its line box, not by the shape of the letters.
