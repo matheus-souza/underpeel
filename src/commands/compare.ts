@@ -46,7 +46,7 @@ export const compareCommand: Command<string> = {
     const { file, asked, link, linked } = await target(positionals, { nodes: 'all', labels: true });
     if (!file || asked.length < 2) throw new UsageError('compare needs a file, a base and one or more others');
     // One read of the file for every node.
-    const { documents, styles, components } = await readNodesAndNames(file, asked.map(a => a.node));
+    const { documents, styles, components } = await readNodesAndNames(file, asked.map(a => a.node), true);
     if (HOLDERS.has(documents[0]!.type)) {
       // A first link with a node-id was the base of the person. Over MCP, a link that gives only the file has none.
       const [first] = positionals as [string];
