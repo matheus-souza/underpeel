@@ -45,10 +45,14 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run check
 
-  e2e:
+  # One engine runs at a time on a computer, so more test files at once do not help. These two take most of the time, and
+  # each one has a computer of its own. A new file goes to `rest`.
+  e2e-part:
+    name: e2e ${{ matrix.part }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
+        part: [limit, review, rest]
         os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -64,10 +68,34 @@ jobs:
           key: samples-${{ hashFiles('scripts/samples.sha256') }}
       - run: npm ci --ignore-scripts
       - run: npm run samples
-      - run: npm run test:e2e
+      - name: End-to-end tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = rest ]; then
+            find test/e2e -name '*.test.ts' ! -name limit.test.ts ! -name review.test.ts -exec node --test {} +
+          else
+            node --test "test/e2e/$PART.test.ts"
+          fi
       # Only the Simple Design System: the large files stay out of CI.
-      - run: npm run validate -- "Simple Design System"
-      - run: npm run test:install
+      - if: matrix.part == 'review'
+        run: npm run validate -- "Simple Design System"
+      - if: matrix.part == 'review'
+        run: npm run test:install
+
+  # The rule of the main branch asks for a check with this name.
+  e2e:
+    name: e2e (ubuntu-latest)
+    needs: e2e-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-part.result }}
+        run: test "$RESULT" = success
 
   # The package of linux-x64 and install.sh. The release workflow tests the four systems.
   package:
