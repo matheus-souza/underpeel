@@ -78,6 +78,7 @@ test('an old .fig, with no ZIP, gives the same cut, also with no ZIP', () => {
   assert.deepEqual(readFileSync(out), contents(same)[0]!.data);
   assert.equal(worthCutting(bare(canvas)), false);
   assert.equal(worthCutting(bare(canvasBytes(message, { extra: [Buffer.alloc(WORTH_CUTTING)] }))), true);
+  assert.deepEqual(cutFile(bare(canvas), ['1:1'], path(), canvas.length - 1), { cut: false, reason: 'canvas.fig is too large to read', memory: true });
   // A canvas.fig that is cut short says what a ZIP with it says.
   assert.deepEqual(cutFile(bare(canvas.subarray(0, -1)), ['1:1'], path()), {
     cut: false, reason: 'not a .fig that underpeel can read: a chunk is longer than the file',

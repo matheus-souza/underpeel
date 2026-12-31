@@ -25,14 +25,12 @@ function bareEntry(fd: number): Entry | undefined {
   return { name: CANVAS, flags: 0, method: STORED, time: 0, crc: 0, compressed: size, size, at: 0 };
 }
 
-const entriesOf = (fd: number, bare = bareEntry(fd)): Entry[] => bare ? [bare] : readZip(fd);
-
 /** The bytes of `canvas.fig`, without a read of its content. Undefined when the file has none. */
 export function canvasSize(file: string): number | undefined {
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
-    return entriesOf(fd).find(e => e.name.equals(CANVAS))?.size;
+    return (bareEntry(fd) ?? readZip(fd).find(e => e.name.equals(CANVAS)))?.size;
   } catch {
     // The engine says what is wrong with the file.
     return undefined;
@@ -45,6 +43,7 @@ export function canvasSize(file: string): number | undefined {
 export const worthCutting = (file: string): boolean => (canvasSize(file) ?? 0) >= WORTH_CUTTING;
 
 function content(fd: number, { at, compressed, method }: Entry, maxOutputLength: number): Buffer {
+  if (compressed > maxOutputLength) throw new TooLarge('canvas.fig is too large to read');
   const data = readAt(fd, at, compressed);
   if (method === STORED) return data;
   try {
@@ -76,7 +75,7 @@ export function cutFile(file: string, ids: string[], out: string, most = MAX_INF
   const fd = openSync(file, 'r');
   try {
     const bare = bareEntry(fd);
-    const entries = entriesOf(fd, bare);
+    const entries = bare ? [bare] : readZip(fd);
     const canvases = entries.filter(e => e.name.equals(CANVAS));
     if (canvases.length !== 1) return { cut: false, reason: 'the file has no single canvas.fig' };
     const [entry] = canvases as [Entry];
