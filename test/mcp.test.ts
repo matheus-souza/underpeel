@@ -132,6 +132,7 @@ test('review gets each argument, and its description says what it misses', async
 test('tree and the options of a long response reach the commands', async () => {
   assert.equal((await call('tree', { file: 'a.fig' })).text, 'figlens: engine: tree a.fig --depth 1 --json');
   assert.equal((await call('tree', { file: 'a.fig', node: '1:2', depth: 2 })).text, 'figlens: engine: nodes a.fig 1:2');
+  assert.equal((await call('tree', { file: 'a.fig', node: '1:2', components: true })).text, 'figlens: engine: tree a.fig 1:2 --depth 60 --json');
   assert.equal((await call('measure', { file: 'a.fig', node: '1:2', own: true, part: true, from: 2 })).text, 'figlens: engine: nodes a.fig 1:2');
   assert.match((await call('find', { file: 'a.fig', query: 'x', from: 0 })).text, /--from takes a number/);
 });

@@ -32,7 +32,7 @@ const MAX_MISSING = 6;
 type Variant = Map<string, string>;
 
 /** The values in the name of a variant: `Size=Small, State=Hover`. Undefined for a name of another form. */
-function valuesOf(name: string): Variant | undefined {
+export function valuesOf(name: string): Variant | undefined {
   const pairs = name.split(',').map(part => /^\s*([^=]+?)\s*=\s*(.*?)\s*$/.exec(part));
   return pairs.every(p => p !== null) ? new Map(pairs.map(p => [oneLine(p[1]!), oneLine(p[2]!)])) : undefined;
 }

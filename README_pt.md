@@ -330,6 +330,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `underpeel tree <file.fig>` | Lista as páginas do arquivo |
 | `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis. Numa section com telas, a primeira linha traz o comando `screens`, que mostra os textos delas. Cada tela listada traz o texto que o `screens` dá a ela |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
+| `underpeel tree <file.fig> [node] --components` | Lista os componentes do arquivo, de uma página ou de um nó. Veja [Os componentes do arquivo](#os-componentes-do-arquivo) |
 | `underpeel screens <file.fig> <node>...` | Lista as telas de sections ou de uma lista de nós, as variações e o que não é tela. Veja [Telas de uma section](#telas-de-uma-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lista só o que cada outra tela ou parte muda em relação à base. Veja [O que muda entre telas](#o-que-muda-entre-telas) |
 | `underpeel measure <file.fig> <node>` | Mostra os espaços que nenhuma camada declara sozinha |
@@ -525,6 +526,28 @@ components used:
 - `differs inside: --expand` diz que duas linhas se leem iguais, mas as instâncias são diferentes por dentro.
 - O que o `props` não lê diz `not read`. O que uma imagem do `render` deixa de fora ou mostra de outro jeito diz `not drawn in render` ou `approximate in render`: os valores da linha continuam certos.
 - O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
+
+### Os componentes do arquivo
+
+`tree --components` lista o que o design system tem, para você saber o que reusar ou escrever. Com uma página ou um nó, lista só os componentes dali:
+
+```console
+$ underpeel tree design.fig --components
+design.fig: 1846 components in 21 pages. Ask one: underpeel props design.fig <id>
+7809:18809 CANVAS Icons: 1722, list them: underpeel tree design.fig 7809:18809 --components
+...
+128:10284 CANVAS Buttons
+  4185:3778 Button: 18 variants by Variant, State, Size
+  11:11508 Icon Button: 18 variants by Variant, State, Size
+  2072:9432 Button Group: 5 variants by Align
+  185:852 Button Danger: 12 variants by Variant, State, Size
+...
+```
+
+- Um conjunto de variantes é uma linha, com o número de variantes e as propriedades que as formam. O `props` dá as outras propriedades de um componente.
+- Uma página com mais de 40 componentes mostra só a quantidade. Peça a página para listá-los.
+- `(hidden)` marca um componente escondido no design, ou dentro de algo escondido.
+- Ele lista os componentes que o arquivo define. Um componente de outra biblioteca só está nas suas instâncias: `find --type component` as encontra.
 
 ### As propriedades de um componente
 
