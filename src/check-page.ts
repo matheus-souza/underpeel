@@ -84,9 +84,10 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
     if (fit && !fit.whole) path.forEach(({ id }) => loose.x.add(id));
     if (fit && !fit.high) {
       path.forEach(({ id }) => loose.y.add(id));
-      const row = above.find(one => one.layoutMode === 'HORIZONTAL');
-      if (row) idsOf(row).forEach(id => loose.y.add(id));
-      row?.children?.forEach(stretch);
+      for (const row of above.filter(one => one.layoutMode === 'HORIZONTAL')) {
+        idsOf(row).forEach(id => loose.y.add(id));
+        row.children?.forEach(stretch);
+      }
     }
     node.children?.forEach(child => visit(child, path));
   };

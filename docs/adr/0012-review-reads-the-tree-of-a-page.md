@@ -33,7 +33,7 @@ The pages are the React components of [Simple Design System](https://github.com/
 
 | Pages | Checked | Checked, other texts | Changes seen | Wrong values |
 |---|---|---|---|---|
-| 5 used to build the method | 51% | 45% | 70 of 99 | 0 of 4,125 |
+| 5 used to build the method | 50% | 45% | 69 of 99 | 0 of 4,083 |
 | 9 that then changed some rules | 51% | 54% | 82 of 124 | 0 of 4,100 |
 | 5 that changed only one limit | 51% | 53% | 24 of 46 | 0 of 985 |
 
@@ -43,7 +43,7 @@ A harder test takes one text or image out of each page, or puts one more in, one
 
 | Texts | Values | Wrong |
 |---|---|---|
-| As in the design | 5,631 | 4 |
+| As in the design | 5,617 | 4 |
 | All changed | 5,356 | 19 |
 
 In this test the page does not flow again, so some of the 23 are real holes that the test left. For 107 of the values, nothing says which one is right.

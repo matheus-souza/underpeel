@@ -143,6 +143,9 @@ test('a card does not count the height that a text of its neighbor gives to the 
   const row = node('row', 'FRAME', [0, 0, 200, 52], { layoutMode: 'HORIZONTAL', itemSpacing: 20, children: [one('a', 0), one('b', 110)] });
   const screen = page([0, 0, 200, 72], [{ kind: 'box', box: [0, 0, 90, 72] }, text('Two long lines', [8, 16, 60, 40]), { kind: 'box', box: [110, 0, 90, 72] }, text('b', [118, 16, 60, 20])]);
   assert.deepEqual(lines(row, screen).lines, []);
+  // The same with the row inside another one, such as the content next to a side menu.
+  const content = node('content', 'FRAME', [0, 0, 200, 52], { layoutMode: 'VERTICAL', children: [row] });
+  assert.deepEqual(lines(node('page', 'FRAME', [0, 0, 200, 52], { layoutMode: 'HORIZONTAL', children: [content] }), screen).lines, []);
   // The top of the card still counts.
   screen.items[3]!.box[1] = 22;
   assert.deepEqual(lines(row, screen).lines, ['top > bt: 16 22']);
