@@ -54,7 +54,7 @@ export interface Happened {
 export const MAX_ANSWER_MB = 500;
 
 /** How the engine, and Node in the cut, say that an allocation failed. Rust aborts, and some libraries answer or panic. */
-const NO_MEMORY = /memory allocation of \d+ bytes failed|(?:^|: )out of memory$|Cannot allocate memory|Allocating new space .* failed|heap out of memory|Array buffer allocation failed/m;
+const NO_MEMORY = /memory allocation of \d+ bytes failed|(?:^|: )out of memory$|Cannot allocate memory|Allocating new space .* failed|heap out of memory|Fatal process out of memory|Array buffer allocation failed/m;
 
 const SAVE = 'in Figma, File > Save local copy';
 const PAGE_COPY = `use a copy of the .fig with only this page (${SAVE})`;

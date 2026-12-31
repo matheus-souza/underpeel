@@ -2,6 +2,7 @@
 import { contract, formatContract, type Contract } from './contract.ts';
 import { isHidden } from './measure.ts';
 import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
+import { interactions, still } from './prototype.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
 
 /** What the nodes refer to by id. */
@@ -39,6 +40,8 @@ export interface NodeProps {
   texts?: Slot<string[]>;
   /** Annotations, whole. */
   notes?: string[];
+  /** Where a touch goes: `on click: navigate to "Cart" [1:2]`. */
+  prototype?: string[];
   /** What is inside a closed instance, apart from texts: equal siblings have the same. Not in the answer. */
   interior?: string;
   /** How many equal siblings this line is. */
@@ -456,7 +459,7 @@ function clips(node: DesignNode): boolean {
 function hasLine(node: DesignNode): boolean {
   // A shape that nothing paints shows nothing.
   return (PAINTED.has(node.type) ? node.type === 'TEXT' || paintsBox(node) : paintsBox(node)) || COMPONENTS.has(node.type)
-    || !!DIRECTIONS[node.layoutMode ?? ''] || (node.opacity ?? 1) < 1 || !!node.annotations?.length || !!node.devStatus?.type
+    || !!DIRECTIONS[node.layoutMode ?? ''] || (node.opacity ?? 1) < 1 || !!node.annotations?.length || !!interactions(node).length || !!node.devStatus?.type
     || !!blendOf(node.blendMode).length || !!degreesOf(node.rotation) || !!node.isMask || clips(node);
 }
 
@@ -530,6 +533,8 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
     if (texts.length) result.texts = texts;
     const all = [...notes(node, false), ...inside.flatMap(c => notes(c, true))];
     if (all.length) result.notes = all;
+    const touches = [...interactions(node), ...inside.flatMap(c => interactions(c).map(line => `on ${quote(name(c.name))}, ${line}`))];
+    if (touches.length) result.prototype = touches;
     return result;
   }
   result.attributes = [
@@ -553,6 +558,8 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
   }
   const all = notes(node, false);
   if (all.length) result.notes = all;
+  const touches = interactions(node);
+  if (touches.length) result.prototype = touches;
   return result;
 }
 
@@ -563,7 +570,7 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
 function shape(l: NodeProps, inside = true): string {
   // Written once: a string inside a string would double its escapes at each level.
   const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.attributes,
-    n.notes, n.spans !== undefined, n.properties?.map(p => p.text ? p.name : [p.name, p.value]), n.texts !== undefined,
+    n.notes, n.prototype, n.spans !== undefined, n.properties?.map(p => p.text ? p.name : [p.name, p.value]), n.texts !== undefined,
     n.children.map(parts)];
   return JSON.stringify(parts(l));
 }
@@ -629,9 +636,11 @@ function group(nodes: NodeProps[]): NodeProps[] {
  */
 /**
  * `above` is the rotation of what holds the node, in degrees, when the caller knows it. With `each`, every node has its
- * own entry with all its values: equal siblings are not joined, and styles are not listed apart.
+ * own entry with all its values: equal siblings are not joined, and styles are not listed apart. That is for a comparison,
+ * which leaves the prototype out.
  */
-export function props(root: DesignNode, context: Context, expand = false, above = 0, each = false): Props {
+export function props(asked: DesignNode, context: Context, expand = false, above = 0, each = false): Props {
+  const root = each ? still(asked) : asked;
   const variables = new Variables(context.variables, context.modes);
   const parts: Props['parts'] = [];
   const missing = new Set<string>();
@@ -713,6 +722,7 @@ export function lines(l: NodeProps, indent: string): string[] {
   return [
     `${indent}${head(l)}${rest.length ? ` ${rest.join(', ')}` : ''}${text}${runs}`,
     ...(l.notes ?? []).map(note => `${indent}  ${note}`),
+    ...(l.prototype ?? []).map(touch => `${indent}  prototype ${touch}`),
     ...l.children.flatMap(child => lines(child, `${indent}  `)),
   ];
 }

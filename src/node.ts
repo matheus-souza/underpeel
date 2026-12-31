@@ -1,4 +1,6 @@
 /** The part of an engine node that underpeel reads. Field names follow the Figma REST API. */
+import type { Interaction } from './prototype.ts';
+
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Color { r: number; g: number; b: number; a: number }
 export interface Alias { id: string }
@@ -107,7 +109,11 @@ export interface DesignNode {
    * What the engine says about its own answer. `unrepresented` names what it does not give, and `renderDiagnostics`
    * what its images leave out or show in another way.
    */
-  _figlens?: { unrepresented?: { feature: string }[]; renderDiagnostics?: { feature: string; state: string }[] };
+  _figlens?: {
+    unrepresented?: { feature: string }[];
+    renderDiagnostics?: { feature: string; state: string }[];
+    prototype?: { interactions?: Interaction[]; truncated?: boolean };
+  };
   children?: DesignNode[];
 }
 

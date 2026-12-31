@@ -110,6 +110,7 @@ test('memory, time, size and start errors have their own action', () => {
     assert.doesNotMatch(killed.message, /UNDERPEEL_MEMORY/);
   }
   says(run({ said: 'out of memory', command: 'export', limit: 700 }), 'memory', /smaller --scale/);
+  says(run({ said: '#\n# Fatal process out of memory: Failed to reserve virtual memory for CodeRange\n#', limit: 700 }), 'memory', /ran out of memory \(it could use 700 MB\)/);
   says(run({ said: 'a.fig: out of memory', command: 'search', narrow: false, limit: 700 }), 'memory', /find --node/);
   says(run({ late: 2 }), 'time', /did not answer in 2 s on the whole file/, /UNDERPEEL_ENGINE_TIMEOUT/);
   says(run({ late: 2, phase: 'cut' }), 'time', /on a cut of the file/);
