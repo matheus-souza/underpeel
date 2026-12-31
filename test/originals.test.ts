@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +7,7 @@ import { after, test } from 'node:test';
 import { renderCommand } from '../src/commands/render.ts';
 import { respond } from '../src/reply.ts';
 import { kindOf } from '../src/fig/images.ts';
-import { entry, writeFig } from './fig-fixture.ts';
+import { canvasBytes, encode, entry, node as record, writeFig } from './fig-fixture.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-originals-'));
 // The turn of the engine stays out of the cache of the person.
@@ -80,7 +81,7 @@ test('a folder that cannot be made or written, a cloud address and --scale are e
   await assert.rejects(renderCommand.run([fig, '--originals']) as Promise<string>, /needs a file and a node/);
 });
 
-test('a node without images says what to do with a drawing, and a .fig with no ZIP keeps no image file', async () => {
+test('a node without images says what to do with a drawing, and a damaged .fig is an error', async () => {
   answer({ id: '1:1', name: 'Icon', type: 'VECTOR' });
   const none = join(dir, 'none');
   assert.equal(await run(none), 'Icon [1:1]: 0 original images. A drawing or an icon has none: write it with render to a .svg');
@@ -90,7 +91,21 @@ test('a node without images says what to do with a drawing, and a .fig with no Z
   await assert.rejects(renderCommand.run([broken, '1:1', '--originals']) as Promise<string>, /the image aaaaaaaaaaaa is damaged/);
   const old = join(dir, 'old.fig');
   writeFileSync(old, 'fig-kiwi and more');
-  assert.equal(await renderCommand.run([old, '1:1', '--originals']), 'Old [1:1]: 1 original image\naaaaaaaaaaaa not in the file: "Old" [1:1]');
+  await assert.rejects(renderCommand.run([old, '1:1', '--originals']) as Promise<string>, /not a \.fig that underpeel can read/);
+});
+
+test('an old .fig, with no ZIP, gives the images that it keeps among its layers', async () => {
+  const photo = png(300, 200), name = createHash('sha1').update(photo).digest('hex');
+  answer({ id: '1:1', name: 'Old', type: 'FRAME', fills: [image(name), image(GONE)] });
+  const old = join(dir, 'photos.fig'), folder = join(dir, 'photos');
+  const blobs = [Buffer.from('a shape'), photo].map(data => ({ bytes: [...data] }));
+  writeFileSync(old, canvasBytes(encode({ nodeChanges: [record('0:0', 'DOCUMENT')], blobs, pasteKey: 'x' })));
+  assert.deepEqual((await renderCommand.run([old, '1:1', folder, '--originals']) as string).split('\n'), [
+    'Old [1:1]: 2 original images',
+    `${folder}/${name.slice(0, 12)}.png 300x200 png 40 bytes: "Old" [1:1]`,
+    'cccccccccccc not in the file: "Old" [1:1]',
+  ]);
+  assert.deepEqual(readFileSync(join(folder, `${name.slice(0, 12)}.png`)), photo);
 });
 
 test('the size of each format that Figma takes', () => {
