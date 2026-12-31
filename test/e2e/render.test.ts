@@ -31,8 +31,13 @@ test('--scale changes the size', async () => {
 });
 
 test('shows the engine warnings', async () => {
-  const lines = (await render(SAMPLE, '348:13002', join(dir, 'section.png'))).split('\n');
+  const lines = (await render(SAMPLE, '315:31960', join(dir, 'dialog.png'))).split('\n');
   assert.match(lines[1] ?? '', /^warning: the drawn area differs/);
+});
+
+test('a section has its own size, with no margin', async () => {
+  const out = join(dir, 'section.png');
+  assert.equal(await render(SAMPLE, '348:13002', out), `${out} 1895x1159`);
 });
 
 test('an invalid extension or scale is a usage error and writes nothing', async () => {

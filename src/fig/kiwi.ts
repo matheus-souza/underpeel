@@ -6,8 +6,8 @@ export const BOOL = -1, BYTE = -2, INT = -3, UINT = -4, FLOAT = -5, STRING = -6,
 
 export const ENUM = 0, STRUCT = 1, MESSAGE = 2;
 
-/** Values inside values. The real schemas need less than 20. */
-const MAX_DEPTH = 64;
+/** Values inside values: the limit of the engine. The real schemas need less than 20, but each expression of a prototype adds three. */
+const MAX_DEPTH = 384;
 
 export interface Field { name: string; type: number; array: boolean; value: number }
 export interface Definition { name: string; kind: number; fields: Field[]; byValue: Map<number, Field> }
