@@ -330,6 +330,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `underpeel tree <file.fig>` | Lists the pages of the file |
 | `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels. For a section with screens, the first line has the `screens` command, which shows their texts. Each screen listed has the text that `screens` gives it |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
+| `underpeel render ... [folder] --originals` | Lists the image files that a node uses, and writes them to the folder. See [The original images](#the-original-images) |
 | `underpeel tree <file.fig> [node] --components` | Lists the components of the file, of a page or of a node. See [The components of the file](#the-components-of-the-file) |
 | `underpeel screens <file.fig> <node>...` | Lists the screens of sections or of a list of nodes, their variations and what is not a screen. See [Screens of a section](#screens-of-a-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lists only what each other screen or part changes from the base. See [What changes between screens](#what-changes-between-screens) |
@@ -572,6 +573,24 @@ properties:
 - A variant has its options, in the order of the layers. The default is the variant at the top left of the set, as in Figma. When no variant is there, no option has the mark. A map shows up to 20 options, and the number of the others.
 - `576 preferred` is how many components the design suggests for that place.
 - `15 of 18 combinations exist, not: ...` says that some variants are not in the design. The missing ones are named when they are 6 or fewer.
+
+### The original images
+
+`render` gives a node as it looks, with its crop and its scale. `--originals` gives the image files that the design uses, as they came to it:
+
+```console
+$ underpeel render design.fig 7641:2142 images --originals
+Examples [7641:2142]: 3 original images
+images/0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
+images/11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
+images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
+```
+
+- Without a folder, it lists the images and writes nothing.
+- An image comes once, with the layers that use it. Layers of the same name have one id, and `+62` counts the others.
+- The name of a file comes from its content. It never writes over another file.
+- An image of a library can be out of the file: `not in the file`.
+- Icons and drawings have no image file. Write them with `render` to a `.svg`.
 
 ### Variables and their modes
 

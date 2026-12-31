@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { renderNode, type RenderedImage } from '../engine.ts';
+import { formatOriginals, originals } from '../originals.ts';
 import { oneLine } from '../text.ts';
 import { target } from '../target.ts';
 
@@ -19,11 +20,19 @@ export function formatRendered({ path, width, height, warnings }: RenderedImage)
 
 export const renderCommand: Command<string> = {
   plain: true,
-  usage: ['render <file.fig> <node> <out.png|jpg|webp|svg> [--scale N]   image of a node'],
+  usage: [
+    'render <file.fig> <node> <out.png|jpg|webp|svg> [--scale N]   image of a node',
+    'render <file.fig> <node> [folder] --originals   the image files that a node uses, as they came to the design',
+  ],
   async run(args) {
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { scale: { type: 'string' } } });
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { scale: { type: 'string' }, originals: { type: 'boolean' } } });
     const { file, asked, rest: [out, extra] } = await target(positionals);
     const node = asked[0]?.node;
+    if (values.originals && file && node && extra === undefined) {
+      if (values.scale !== undefined) throw new UsageError('--originals takes no --scale');
+      const { root, images } = await originals(file, node, out);
+      return formatOriginals(root, images);
+    }
     if (!file || !node || !out || extra !== undefined) throw new UsageError('render needs a file, a node and an output path');
     if (!/\.(png|jpg|webp|svg)$/i.test(out)) throw new UsageError('the output must end in .png, .jpg, .webp or .svg');
     const scale = parseScale(values.scale);

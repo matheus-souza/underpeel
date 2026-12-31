@@ -108,8 +108,8 @@ const TOOLS: Record<string, Tool> = {
     command: renderCommand,
     description: 'Save an image of a node.',
     positionals: ['file', 'node', 'out'],
-    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg' }, scale: { type: 'number' } },
-    required: ['out'],
+    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg, or a folder' }, scale: { type: 'number' }, originals: { type: 'boolean', description: 'source images' } },
+    required: [],
   },
   review: {
     command: reviewCommand,
@@ -215,7 +215,7 @@ const bare = (name: string): string => name.toLowerCase().replace(/[-_]/g, '');
 
 /** The schema of a tool, with our words for an argument that it does not take. The SDK does not say which one it is. */
 function schemaOf(properties: Record<string, object>, required: string[]) {
-  const schema = fromJsonSchema<Input>({ type: 'object', properties, required, additionalProperties: false });
+  const schema = fromJsonSchema<Input>({ type: 'object', properties, ...(required.length && { required }), additionalProperties: false });
   const names = Object.keys(properties);
   const { validate } = schema['~standard'];
   return {
