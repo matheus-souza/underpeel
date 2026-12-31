@@ -722,7 +722,7 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 
 - A primeira linha é o resumo. Cada outra linha é uma região: posição e tamanho em pixels do nó e até três camadas embaixo dela.
 - `(text)` diz que todas as camadas ali são textos. A captura pode usar outra fonte, então olhe antes de mudar o código. `(image)` diz que todas são imagens.
-- `can be the engine` diz qual camada ali o motor desenha de outro jeito, ou não desenha. Compare essa camada com o Figma antes de mudar o código. A falta dessa marca não quer dizer que a imagem é igual ao Figma.
+- `(approximate in render)` ou `(skipped in render)` depois de uma camada: o motor não a desenha como o Figma. Compare essa camada com o Figma antes de mudar o código. Um aviso `Render approximate` diz o motivo, com os ids das camadas. Sem aviso, a imagem ainda pode ser diferente do Figma.
 - A captura mostra só o nó, a partir do canto superior esquerdo. O underpeel tira a densidade da largura: uma captura três vezes mais larga é 3x.
 - Uma barra de status no topo empurra tudo para baixo: corte a barra com `--crop-top`. Linhas abaixo do nó não são comparadas, e um aviso diz isso.
 - Uma captura mais baixa é um erro. `--full-page` diz que a captura é a página inteira, e as linhas que faltam viram uma região.

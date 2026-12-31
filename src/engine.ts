@@ -672,6 +672,24 @@ export async function readOutline(file: string, pages: string[] = []): Promise<M
   return byId;
 }
 
+/** A warning of the engine about one layer: how it draws it, or an image that is not there, and why. */
+const OF_LAYER = /^(?:Render (approximate|skipped)|Image \S+) at node (\S+?)(?: \([^)]*\))?(?:: | is )(.+)$/;
+/** How many layers a warning names. */
+const MAX_NAMED = 3;
+
+/** The warnings of the engine, with one line for the layers that have the same one. */
+function gather(warnings: string[]): string[] {
+  const groups = new Map<string, Set<string>>();
+  for (const warning of warnings) {
+    const [, state, id, why] = OF_LAYER.exec(warning) ?? [];
+    const text = id === undefined ? warning : state === undefined ? `Image ${why}` : `Render ${state}: ${why}`;
+    const ids = groups.get(text) ?? new Set();
+    groups.set(text, id === undefined ? ids : ids.add(id));
+  }
+  return [...groups].map(([text, ids]) => ids.size === 0 ? text
+    : `${text} [${[...ids].slice(0, MAX_NAMED).join(', ')}]${ids.size > MAX_NAMED ? ` +${ids.size - MAX_NAMED}` : ''}`);
+}
+
 export interface RenderedImage { path: string; width: number; height: number; warnings: string[] }
 
 /** The engine says no path when it cannot write, and it reads the file first: so this comes before it. */
@@ -696,20 +714,20 @@ export async function renderNode(file: string, node: string, out: string, scale?
   const ids = await sameFile(out, file) ? undefined : [node];
   const { path, width, height, warnings = [] } = parsed<Partial<RenderedImage>>(await run(args, ids));
   if (!path || !width || !height) throw badAnswer('the engine returned no image');
-  return { path, width, height, warnings };
+  return { path, width, height, warnings: gather(warnings) };
 }
 
 export interface Size { width: number; height: number }
 /** One area where the capture and the node differ, in node px from its top-left corner. */
+/** `drawn`: the engine does not draw this layer as Figma does, so a difference there can be of the engine. */
+export interface Layer { id: string; type: string; name: string; drawn?: 'approximate' | 'skipped' }
 export interface Region {
   x: number; y: number; width: number; height: number;
   /** All layers under the area are texts, or all are image fills. */
   text: boolean;
   image: boolean;
   /** The deepest layers under the area. The engine shows only some of them. */
-  layers: { id: string; type: string; name: string }[];
-  /** The layers under the area that the engine does not draw as Figma does: the difference can be of the engine. */
-  engine?: { id: string; name: string; what: string[] }[];
+  layers: Layer[];
 }
 export interface Comparison {
   capture: Size;
@@ -753,12 +771,12 @@ export async function compareImage(file: string, node: string, capture: string, 
     ...(fullPage ? ['--full-page'] : []),
     ...(strict ? ['--threshold', String(STRICT_THRESHOLD)] : []),
     ...(diff === undefined ? [] : ['--out', diff])];
-  const layers = ignore.join(',').split(',').map(id => id.trim()).filter(Boolean);
-  const ids = diff !== undefined && await sameFile(diff, file) ? undefined : [node, ...layers];
+  const ignored = ignore.join(',').split(',').map(id => id.trim()).filter(Boolean);
+  const ids = diff !== undefined && await sameFile(diff, file) ? undefined : [node, ...ignored];
   const output = await run(args, ids, ownOptions);
   const reply = parsed<Partial<Omit<Comparison, 'regions'>> & {
     screenshot?: Size; frame?: Size; regionCount?: number; path?: string;
-    regions?: (Omit<Region, 'layers'> & { nodes?: Region['layers'] })[] | null;
+    regions?: (Omit<Region, 'layers'> & { nodes?: Layer[] })[] | null;
   }>(output);
   const { screenshot, frame, regions, regionCount, mismatch, uncompared, path, warnings = [] } = reply;
   // The whole document has no box, and the engine compares nothing.
@@ -766,16 +784,24 @@ export async function compareImage(file: string, node: string, capture: string, 
   if (!screenshot || !frame || !regions || regionCount === undefined || mismatch === undefined || !reply.scale) {
     throw badAnswer('the engine returned no comparison');
   }
+  const drawn = new Map(warnings.flatMap(warning => {
+    const [, state, id] = OF_LAYER.exec(warning) ?? [];
+    return state === undefined || id === undefined ? [] : [[id, state as 'approximate' | 'skipped'] as const];
+  }));
+  const layer = (one: Layer): Layer => {
+    const state = drawn.get(one.id);
+    return state === undefined ? one : { ...one, drawn: state };
+  };
   return {
     capture: screenshot,
     node: frame,
     scale: reply.scale,
     mismatch,
     total: regionCount,
-    regions: regions.map(({ x, y, width, height, text, image, nodes = [] }) => ({ x, y, width, height, text, image, layers: nodes })),
+    regions: regions.map(({ x, y, width, height, text, image, nodes = [] }) => ({ x, y, width, height, text, image, layers: nodes.map(layer) })),
     ...(uncompared && { uncompared }),
     ...(path && { diff: path }),
-    warnings,
+    warnings: gather(warnings),
   };
 }
 

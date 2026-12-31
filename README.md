@@ -722,7 +722,7 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 
 - The first line is the summary. Each other line is a region: position and size in node pixels, then up to three layers under it.
 - `(text)` means that all layers there are texts. The capture can use another font, so look before you change the code. `(image)` means that all are images.
-- `can be the engine` names a layer there that the engine draws in another way, or does not draw. Compare that layer with Figma before you change the code. No such mark does not mean that the image is equal to Figma.
+- `(approximate in render)` or `(skipped in render)` after a layer: the engine does not draw it as Figma does. Compare that layer with Figma before you change the code. A `Render approximate` warning says why, with the ids of the layers. No warning does not mean that the image is equal to Figma.
 - The capture shows the node only, from its top-left corner. underpeel takes the density from the width: a capture three times as wide is 3x.
 - A status bar at the top moves everything down: cut it with `--crop-top`. Rows below the node are not compared, and a warning says so.
 - A shorter capture is an error. `--full-page` says that the capture is the whole page, and the missing rows become a region.

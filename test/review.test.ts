@@ -417,26 +417,25 @@ test('a capture that starts above the node says so before the spacings', async (
   assert.ok(!(await spacings([8, 8, 8, 8]))[0]!.startsWith('warning'));
 });
 
-test('a region says when the engine draws a layer there in another way: the difference can be of the engine', async () => {
-  const box = (x: number, y: number, width: number, height: number) => ({ x: x + 500, y: y - 300, width, height });
-  const layer = (id: string, state: string, at: object, children: object[] = []) => ({
-    id, name: `Layer\n${id}`, type: 'FRAME', absoluteBoundingBox: at, children,
-    _figlens: { renderDiagnostics: [{ feature: state === 'skipped' ? 'effect' : 'gradient', state }] },
+test('the warnings about the layers come together, and a region marks a layer that the engine draws in another way', async () => {
+  const at = (id: string) => `Render approximate at node ${id} (effects[0]): Blur sees only the export`;
+  fakeEngine({
+    regionCount: 2,
+    regions: [region('Card', { nodes: [{ id: '1:3', type: 'FRAME', name: 'Card' }, { id: '1:9', type: 'TEXT', name: 'Title' }] }), region('Label')],
+    warnings: [
+      'font missing', at('1:3'), at('1:4'), at('1:3'), at('1:5'), at('I1:6;2:1'), 'Render skipped at node 1:7 (effects[1].type): Not rendered',
+      'Image aa at node 1:8 is not in the .fig; it is drawn empty', 'Image bb at node 1:9 is not in the .fig; it is drawn empty',
+    ],
   });
-  const under = [layer('1:3', 'approximate', box(0, 0, 100, 50), [layer('1:4', 'skipped', box(10, 20, 5, 5))]), layer('1:5', 'skipped', box(0, 100, 100, 50))];
-  const root = { ...LEAF, absoluteBoundingBox: box(0, 0, 100, 200), children: [...under, { id: '1:6', name: 'Hidden', type: 'FRAME' }] };
-  const reply = { regionCount: 2, regions: [region('Title', { height: 5 }), region('Label', { y: 160 })] };
-  fakeEngine(reply, root);
   const lines = await review();
-  assert.equal(lines[1], 'x=10 y=20 31x5: Title [1:2]; can be the engine: gradient approximate in Layer 1:3 [1:3]; effect not drawn in Layer 1:4 [1:4]');
-  assert.equal(lines[2], 'x=10 y=160 31x40: Label [1:2]');
-  const { regions } = JSON.parse(await reviewCommand.run(['a.fig', '1:1', capture, '--json'])) as { regions: { engine?: { id: string }[] }[] };
-  assert.deepEqual(regions.map(r => r.engine?.map(l => l.id)), [['1:3', '1:4'], undefined]);
-  fakeEngine(reply, { ...root, children: [...under, layer('1:7', 'skipped', box(0, 0, 100, 50))] });
-  assert.match((await review())[1]!, /\[1:4\] \+1$/);
-  fakeEngine(reply, { ...LEAF, absoluteBoundingBox: undefined });
-  assert.ok((await review())[1]!.endsWith('Title [1:2]'));
-  fakeEngine(reply, null as unknown as object);
-  const failed = await review();
-  assert.ok(failed[1]!.endsWith('Title [1:2]') && failed.at(-1)!.startsWith('warning: not checked what the engine draws in another way: '), failed.join('\n'));
+  assert.deepEqual(lines.slice(1), [
+    'x=10 y=20 31x40: Card [1:3] (approximate in render), Title [1:9]',
+    'x=10 y=20 31x40: Label [1:2]',
+    'warning: font missing',
+    'warning: Render approximate: Blur sees only the export [1:3, 1:4, 1:5] +1',
+    'warning: Render skipped: Not rendered [1:7]',
+    'warning: Image not in the .fig; it is drawn empty [1:8, 1:9]',
+  ]);
+  const { regions } = JSON.parse(await reviewCommand.run(['a.fig', '1:1', capture, '--json'])) as { regions: { layers: { drawn?: string }[] }[] };
+  assert.deepEqual(regions.map(r => r.layers.map(l => l.drawn)), [['approximate', undefined], [undefined]]);
 });
