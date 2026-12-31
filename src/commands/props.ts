@@ -66,7 +66,7 @@ export const propsCommand: Command = {
     });
     const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
     if (values.json) {
-      return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: top.id, name: top.name }, parts }) };
+      return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: top.id, name: top.name }, ...(answer.contract && { contract: answer.contract }), parts }) };
     }
     const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file, link).split('\n').slice(1);
     return { full, map: [
