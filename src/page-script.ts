@@ -5,11 +5,16 @@
 const SCRIPT = String.raw`(selector => {
   const items = [], round = v => Math.round(v * 100) / 100;
   const clear = c => /^rgba\(.*, 0\)$|^transparent$|\/ 0(\.0+)?%?\)$/.test(c);
-  const add = (kind, x, y, width, height, more) => items.push({ kind, box: [x, y, width, height].map(round), ...more });
   const canvas = document.createElement('canvas').getContext('2d');
   // The part of the page that the elements around do not hide.
   let clip = [-Infinity, -Infinity, Infinity, Infinity];
   const seen = (x, y, right, bottom, least) => Math.min(right, clip[2]) - Math.max(x, clip[0]) > least && Math.min(bottom, clip[3]) - Math.max(y, clip[1]) > least;
+  // What the elements around cut is not on the screen.
+  const cut = ([x, y, width, height]) => {
+    const left = Math.max(x, clip[0]), top = Math.max(y, clip[1]);
+    return [left, top, Math.max(0, Math.min(x + width, clip[2]) - left), Math.max(0, Math.min(y + height, clip[3]) - top)].map(round);
+  };
+  const add = (kind, x, y, width, height, { ink, ...more } = {}) => items.push({ kind, box: cut([x, y, width, height]), ...more, ...(ink && { ink: cut(ink) }) });
   const visit = node => {
     if (node.nodeType === 3) return text(node);
     if (node.nodeType !== 1) return;
@@ -71,6 +76,8 @@ const SCRIPT = String.raw`(selector => {
     const x = free > 0 ? left + (s.textAlign === 'center' ? free / 2 : s.textAlign === 'right' || s.textAlign === end ? free : 0) : left;
     if (seen(r.left, r.top, r.right, r.bottom, 1)) add('text', x, node.tagName === 'TEXTAREA' ? top : top + (room - height) / 2, width, height, { text: value.replace(/\s+/g, ' ').trim().slice(0, 200) });
   };
+  // A bar that stays in its place would be over the content.
+  if (Math.round(scrollX) || Math.round(scrollY)) throw new Error('scroll the page to its start, and run the script again');
   const root = selector ? document.querySelector(selector) : document.body;
   if (!root) throw new Error('no element for ' + selector);
   const page = document.documentElement, r = (selector ? root : page).getBoundingClientRect();

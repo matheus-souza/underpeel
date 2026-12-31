@@ -138,6 +138,14 @@ test('a space that takes what is left says nothing next to a text of another siz
   assert.deepEqual(lines(button('CENTER'), screen).lines, []);
 });
 
+test('a card does not count the height that a text of its neighbor gives to the row', () => {
+  const one = (id: string, x: number) => node(id, 'FRAME', [x, 0, 90, 52], { fills: WHITE, layoutMode: 'VERTICAL', paddingTop: 16, paddingBottom: 16, paddingLeft: 8, layoutSizingVertical: 'FILL', children: [label(`${id}t`, id, [x + 8, 16, 60, 20])] });
+  const row = node('row', 'FRAME', [0, 0, 200, 52], { layoutMode: 'HORIZONTAL', itemSpacing: 20, children: [one('a', 0), one('b', 110)] });
+  const screen = page([0, 0, 200, 72], [{ kind: 'box', box: [0, 0, 90, 72] }, text('Two long lines', [8, 16, 60, 40]), { kind: 'box', box: [110, 0, 90, 72] }, text('b', [118, 16, 60, 20])]);
+  const { lines: found } = lines(row, screen);
+  assert.ok(found.every(line => line.startsWith('bottom > bt: 16 36')), found.join());
+});
+
 test('the node is the page, and never a box inside it', () => {
   const root = node('root', 'FRAME', [0, 0, 1200, 148], { fills: WHITE, layoutMode: 'VERTICAL', paddingLeft: 200, paddingTop: 64, paddingRight: 200, paddingBottom: 64, children: [label('h', 'Hello', [200, 64, 800, 20])] });
   assert.deepEqual(lines(root, page([0, 0, 1200, 148], [{ kind: 'box', box: [184, 40, 832, 68] }, text('Hello', [200, 64, 50, 20])])).lines, []);

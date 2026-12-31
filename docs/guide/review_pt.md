@@ -54,7 +54,7 @@ Avatar Block [2236:16098]
 
 - `--page-script` recebe o seletor CSS do elemento que é o nó. Sem ele, o script lê a página inteira.
 - O script funciona em qualquer ferramenta que executa JavaScript na página: Playwright, Puppeteer ou o console do navegador. Ele devolve a caixa de cada texto, imagem e elemento pintado. Ele não muda nada e não envia nada.
-- Abra a página na largura do nó. Se não, um aviso diz isso.
+- Abra a página na largura do nó. Se não, um aviso diz isso. Role a página até o início: o script para se ela não estiver lá.
 - Os textos da página podem ser outros, como dados reais. O underpeel acha as camadas pelo texto, pela ordem e pelo lugar.
 - `unknown` conta os espaços que a página não informa, como o fim de um texto em uma caixa mais larga, ou uma lista com outro número de itens. Nos nossos testes, foi cerca de metade. Eles não são conferidos: use `underpeel measure`.
 - `not found on the page` diz o nome das camadas que a página não mostra. Veja primeiro se o código tem essas camadas.

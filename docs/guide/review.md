@@ -54,7 +54,7 @@ Avatar Block [2236:16098]
 
 - `--page-script` takes the CSS selector of the element that is the node. Without it, the script reads the whole page.
 - The script works in any tool that runs JavaScript in the page: Playwright, Puppeteer or the console of the browser. It returns the box of each text, image and painted element. It changes nothing and sends nothing.
-- Open the page at the width of the node. If not, a warning says so.
+- Open the page at the width of the node. If not, a warning says so. Scroll it to the start: the script stops if it is not there.
 - The texts of the page can be others, such as real data. underpeel finds the layers by the text, the order and the place.
 - `unknown` counts the spaces that the page does not tell, such as the end of a text in a wider box, or a list with another number of items. In our tests, it was about half of them. They are not checked: use `underpeel measure`.
 - `not found on the page` names the layers that the page does not show. Look first if the code has them.

@@ -19,9 +19,10 @@ The search in an image (ADR 0006) checks less than half of the spacings and sees
 A false line costs more than an unknown one, because the agent changes the code.
 
 - Below 60% of the layers, nothing is compared: the page has other content, and each value would be a guess.
-- A spacing is unknown when another text or image is between its two sides, or when they do not face each other.
+- A spacing is unknown when another text, image or box is between its two sides, or when they do not face each other.
 - A text with another width says where it is only on the side that it is aligned to.
 - A flexible space next to a text of another size is unknown: it takes what the text leaves.
+- The script records only the part of an element that is visible, and refuses a page that is not at its start: a bar that stays in its place would be over the content.
 - The node is always the page, or the element of the selector, and never a box found inside.
 - The two values come from other sources: the design gives the box of a text, and the page the box of its lines.
 
@@ -41,7 +42,7 @@ A harder test takes one text or image out of each page, or puts one more in, one
 
 | Texts | Values | Wrong |
 |---|---|---|
-| As in the design | 5,836 | 4 |
+| As in the design | 5,835 | 4 |
 | All changed | 5,559 | 19 |
 
 In this test the page does not flow again, so some of the 23 are real holes that the test left. For 107 of the values, nothing says which one is right.
@@ -52,7 +53,7 @@ The code of the system differs from its own design in a few places, such as 8 px
 
 - One design system, one browser and pages on a desktop. A theme, a right to left page and a phone width were not measured.
 - About half of the spacings stays unknown: the ends of texts, and lists with another number of items. An earlier version checked two thirds, but gave wrong values when an item was missing.
-- A page with other texts and with items missing at the same time can still give a wrong value, as the second table shows.
+- A page with other texts and with items missing at the same time can still give a wrong value, as the second table shows. Other layouts that we did not measure can too.
 - `::before`, `::after` and the inside of an `iframe` are not in the tree.
 - Android and iOS have trees too, such as the ones of Roborazzi and `uiautomator`. They are not read yet.
 

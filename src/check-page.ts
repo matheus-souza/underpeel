@@ -2,7 +2,7 @@
 import type { Side } from './measure.ts';
 import type { DesignNode } from './node.ts';
 import type { Page, Rect } from './page.ts';
-import { around, leavesOf, pairPage, type Fit, type Leaf } from './pair-page.ts';
+import { around, idsOf, leavesOf, pairPage, type Fit, type Leaf } from './pair-page.ts';
 import { AXIS, isFlexible, limitsOf, summary, type Check, type Difference, type Limits } from './spacing.ts';
 
 export interface PageCheck extends Check {
@@ -73,10 +73,15 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   };
   /** The containers with a text of another size, by axis. There, a space that takes what is left says nothing. */
   const loose = { x: new Set<string>(), y: new Set<string>() };
-  const visit = (node: DesignNode, above: string[]): void => {
-    const path = [...above, node.id], fit = node.type === 'TEXT' ? known.get(node.id)?.fit : undefined;
-    if (fit && !fit.whole) path.forEach(id => loose.x.add(id));
-    if (fit && !fit.high) path.forEach(id => loose.y.add(id));
+  const visit = (node: DesignNode, above: DesignNode[]): void => {
+    const path = [...above, node], fit = node.type === 'TEXT' ? known.get(node.id)?.fit : undefined;
+    if (fit && !fit.whole) path.forEach(({ id }) => loose.x.add(id));
+    if (fit && !fit.high) {
+      path.forEach(({ id }) => loose.y.add(id));
+      // The other cards of a row take the height of the one that grew.
+      const row = above.find(one => one.layoutMode === 'HORIZONTAL');
+      if (row) idsOf(row).forEach(id => loose.y.add(id));
+    }
     node.children?.forEach(child => visit(child, path));
   };
   visit(root, []);

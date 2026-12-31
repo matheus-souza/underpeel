@@ -32,7 +32,7 @@ function isDrawing(node: DesignNode): boolean {
   return node.type !== 'TEXT' && inside.length > 0 && !isPainted(node) && !arranges && inside.every(isDrawing);
 }
 
-const idsOf = (node: DesignNode): string[] => [node.id, ...(node.children ?? []).flatMap(idsOf)];
+export const idsOf = (node: DesignNode): string[] => [node.id, ...(node.children ?? []).flatMap(idsOf)];
 
 /** What a person sees of the design, in the order of the layers. */
 export function leavesOf(root: DesignNode): Leaf[] {
