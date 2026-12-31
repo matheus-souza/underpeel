@@ -546,6 +546,7 @@ design.fig: 1846 components in 21 pages. Ask one: underpeel props design.fig <id
 
 - A set of variants is one line, with the number of variants and the properties that make them. `props` gives the other properties of a component.
 - A page with more than 40 components shows only their number. Ask for the page to list them.
+- `(hidden)` marks a component that is hidden in the design, or inside something hidden.
 - It lists the components that the file defines. A component of another library is only in its instances: `find --type component` finds them.
 
 ### The properties of a component

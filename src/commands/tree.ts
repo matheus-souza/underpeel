@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { catalog, catalogLine } from '../catalog.ts';
-import { listPages, readNames, readNode } from '../engine.ts';
+import { listPages, readNames, readNode, readPages } from '../engine.ts';
 import { isHidden } from '../measure.ts';
 import type { DesignNode } from '../node.ts';
 import { screens } from '../screens.ts';
@@ -41,19 +41,21 @@ const MAX_IN_PAGE = 40;
 /** The components of a node, or of each page. */
 async function components(file: string, node: string | undefined, json: boolean | undefined, link: string | undefined): Promise<string> {
   if (node !== undefined) {
-    const [root] = await readNames(file, node) as [DesignNode];
+    const root = await readNames(file, node);
     const held = catalog(root);
     if (json) return JSON.stringify({ id: root.id, name: root.name, components: held });
     return [`${oneLine(root.name)} [${root.id}]: ${count(held.length, 'component')}`, ...held.map(catalogLine)].join('\n');
   }
-  const pages = (await readNames(file)).map(page => ({ id: page.id, name: page.name, held: catalog(page) })).filter(page => page.held.length);
+  const { pages: read, skipped } = await readPages(file);
+  const pages = read.map(page => ({ id: page.id, name: page.name, held: catalog(page) })).filter(page => page.held.length);
   const total = pages.reduce((sum, page) => sum + page.held.length, 0);
   if (json) {
-    return JSON.stringify({ total, pages: pages.map(({ held, ...page }) =>
+    return JSON.stringify({ total, ...(skipped.length && { skipped }), pages: pages.map(({ held, ...page }) =>
       ({ ...page, count: held.length, ...(held.length <= MAX_IN_PAGE && { components: held }) })) });
   }
   return [
     `${oneLine(file)}: ${count(total, 'component')} in ${count(pages.length, 'page')}. Ask one: underpeel props ${pathArgument(link ?? file)} <id>`,
+    ...(skipped.length ? [`warning: too large for the engine, components not listed: ${skipped.map(page => `${oneLine(page.name)} [${page.id}]`).join(', ')}`] : []),
     ...pages.flatMap(({ id, name, held }) => held.length > MAX_IN_PAGE
       ? [`${id} CANVAS ${oneLine(name)}: ${held.length}, list them: underpeel tree ${nodeArguments(file, id, link)} --components`]
       : [`${id} CANVAS ${oneLine(name)}`, ...held.map(one => `  ${catalogLine(one)}`)]),

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { treeCommand } from '../src/commands/tree.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
 import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, renderNode, stopEngines } from '../src/engine.ts';
@@ -200,6 +201,32 @@ esac`);
   const reply = JSON.parse(await findCommand.run([file, 'P', '--json']) as string) as { warning?: string; results: { screen?: string }[] };
   assert.equal(reply.warning, undefined);
   assert.deepEqual(reply.results.map(r => r.screen), ['8:1', '8:4']);
+});
+
+test('the components also come by groups, and a page that does not fit alone is named', async () => {
+  const page = (n: number): object => ({ id: `0:${n}`, type: 'CANVAS', name: `Page ${n}`, children: [{ id: `8:${n}`, type: 'COMPONENT', name: `C${n}` }] });
+  const pages = `'${JSON.stringify({ children: [page(1), page(4)] })}'`;
+  const calls = join(dir, 'catalogs');
+  const catalogs = (fits: string): void => {
+    rmSync(calls, { force: true });
+    engine(`case "$1 $2 $4" in
+  *" ${file} "*) ${TOO_MANY} ;;
+  tree*60) echo x >> '${calls}'
+    if [ "$(grep -c . '${calls}')" = ${fits} ]; then echo ${pages}; else ${TOO_MANY}; fi ;;
+  *) echo ${pages} ;;
+esac`);
+  };
+  catalogs('1');
+  assert.equal(await treeCommand.run([file, '--components']), [
+    `${file}: 1 component in 1 page. Ask one: underpeel props ${file} <id>`,
+    'warning: too large for the engine, components not listed: Page 4 [0:4]',
+    '0:1 CANVAS Page 1', '  8:1 C1',
+  ].join('\n'));
+  catalogs('1');
+  const reply = JSON.parse(await treeCommand.run([file, '--components', '--json']) as string) as { skipped: object[] };
+  assert.deepEqual(reply.skipped, [{ id: '0:4', name: 'Page 4' }]);
+  catalogs('none');
+  await assert.rejects(treeCommand.run([file, '--components']) as Promise<string>, /too large for the engine to read whole/);
 });
 
 test('a search that is not about room, and UNDERPEEL_CUT=off, do not go by pages', async () => {

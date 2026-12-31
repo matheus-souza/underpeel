@@ -546,6 +546,7 @@ design.fig: 1846 components in 21 pages. Ask one: underpeel props design.fig <id
 
 - Um conjunto de variantes é uma linha, com o número de variantes e as propriedades que as formam. O `props` dá as outras propriedades de um componente.
 - Uma página com mais de 40 componentes mostra só a quantidade. Peça a página para listá-los.
+- `(hidden)` marca um componente escondido no design, ou dentro de algo escondido.
 - Ele lista os componentes que o arquivo define. Um componente de outra biblioteca só está nas suas instâncias: `find --type component` as encontra.
 
 ### As propriedades de um componente
