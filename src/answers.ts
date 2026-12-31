@@ -89,13 +89,16 @@ export function savedAnswer(key: string): string | undefined {
   }
 }
 
+const NOT_THERE = /^(?:figlens: )?node \S+ not found/;
+
 /** False for an answer that is not complete, has an error, or that the engine stopped for lack of time: the next one can be better. */
 function worthSaving(args: string[], answer: string): boolean {
   if (!answer.trim() || Buffer.byteLength(answer) > MAX_ANSWER) return false;
   try {
     for (const line of args.includes('--ids') ? answer.trim().split('\n') : [answer]) {
       const reply = JSON.parse(line) as { error?: unknown } | null;
-      if (!reply || reply.error) return false;
+      // A node that is not there is a fact of the file, as a style of a library.
+      if (!reply || (reply.error && !NOT_THERE.test(String(reply.error)))) return false;
     }
   } catch {
     return false;

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { answerKey, answersFolder, answersSize, clearAnswers, sweepAnswers } from '../src/answers.ts';
 import { cacheCommand } from '../src/commands/cache.ts';
-import { findNodes, listPages, readNode, readNodes } from '../src/engine.ts';
+import { findNodes, listPages, readNode, readNodes, readStyleNodes } from '../src/engine.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-answers-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -97,6 +97,12 @@ test('the answers by line and the list of pages are saved too', async () => {
     assert.deepEqual(await listPages(fig), []);
   }
   assert.equal(called(), 2);
+});
+
+test('a style that the file does not have is saved as such', async () => {
+  answers(`echo '{"nodeId":"9:9","error":"node 9:9 not found; list ids"}'`);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await readStyleNodes(fig, ['9:9']), { '9:9': null });
+  assert.equal(called(), 1);
 });
 
 test('a damaged answer is read again and replaced', async () => {
