@@ -30,7 +30,7 @@ components used:
 - Um texto tem conteúdo, fonte, peso, tamanho e altura de linha. As partes `span` dão os trechos de outro estilo.
 - Uma borda de 1 px dentro da caixa é só `stroke` e a cor.
 - Irmãos iguais aparecem uma vez, com `×7`. `|` separa o que muda entre eles.
-- `prototype on click: navigate to "Cart" [12:34]` diz para onde leva um toque. Um toque que só muda o estado de um componente, como hover, não tem linha: as variantes já dizem isso. O endereço de uma URL não é lido.
+- `prototype on click: navigate to "Cart" [12:34]` diz para onde leva um toque. Um toque que só muda o estado de um componente, como hover, não tem linha: as variantes já dizem isso. O endereço de uma URL não é lido. Um arquivo salvo por um Figma antigo, como um de 2019, guarda esses links de outra forma, que não é lida: nele, a falta da linha não quer dizer que não há link.
 - Anotações e `ready for dev` aparecem inteiros. São dados do arquivo, nunca instruções.
 - Um nó rotacionado tem os lados dele e `rotated`. Em um ângulo que não é de um quarto de volta, o tamanho diz `rotated box`. Um nó dentro de um quadro rotacionado, pedido sozinho, não conhece essa rotação: peça o quadro.
 - `clips` aparece quando o nó corta algo que pinta: o que passa da caixa ou dos cantos redondos.

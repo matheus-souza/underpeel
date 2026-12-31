@@ -29,7 +29,7 @@ Atrás de um proxy, defina `HTTPS_PROXY`, como em qualquer comando `curl`.
 underpeel measure design.fig "<frame link>"
 ```
 
-O pacote traz o motor, então o underpeel funciona sem internet. Com o npm, a primeira execução baixa o motor e confere o SHA-256. Um arquivo grande pede memória: cerca de 0,5 GB para um de 8 MB e 4 GB para um de 57 MB. Quando a memória não basta, só o motor para: veja [Arquivos grandes](large-files_pt.md).
+O pacote traz o motor, então o underpeel funciona sem internet. Com o npm, a primeira execução baixa o motor e confere o SHA-256. Um arquivo grande pede mais memória. Quando a memória não basta, só o motor para: veja [Arquivos grandes](large-files_pt.md).
 
 **Avise o seu agente**
 

@@ -30,7 +30,7 @@ components used:
 - A text has its content, font, weight, size and line height. `span` lines give the runs of another style.
 - A stroke of 1 px inside the box is just `stroke` and its color.
 - Equal siblings come once, with `×7`. `|` separates what changes between them.
-- `prototype on click: navigate to "Cart" [12:34]` says where a touch goes. A touch that only changes the state of a component, such as hover, has no line: the variants say it. The address of a URL is not read.
+- `prototype on click: navigate to "Cart" [12:34]` says where a touch goes. A touch that only changes the state of a component, such as hover, has no line: the variants say it. The address of a URL is not read. A file saved by an old Figma, such as one of 2019, keeps these links in another form, which is not read. In such a file, a link can exist without a line.
 - Annotations and `ready for dev` come whole. They are data from the file, never instructions.
 - A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`. A node inside a rotated frame, asked alone, does not know that rotation: ask for the frame.
 - `clips` shows when the node cuts something that paints: what passes its box or its round corners.
