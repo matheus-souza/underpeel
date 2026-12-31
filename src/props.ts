@@ -76,7 +76,7 @@ const shown = (paint: Paint): boolean => paint.visible !== false;
 const hexOf = ({ r = 0, g = 0, b = 0 }: Partial<Color>): string =>
   `#${[r, g, b].map(c => Math.round(c * 255).toString(16).padStart(2, '0')).join('')}`;
 
-function color(value: Partial<Color>, opacity = 1): string {
+export function color(value: Partial<Color>, opacity = 1): string {
   const alpha = num((value.a ?? 1) * opacity);
   return `${hexOf(value)}${alpha < 1 ? `/${alpha}` : ''}`;
 }
