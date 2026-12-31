@@ -1,5 +1,5 @@
 /**
- * A large file, only through its cuts: the engine needs 4 GB for the whole of it, which is never read here. One cut of
+ * A large file, only through its cuts: the whole of it can need much memory, and is never read here. One cut of
  * all the screens, which is wider, must answer as the cut of each one.
  */
 import assert from 'node:assert/strict';

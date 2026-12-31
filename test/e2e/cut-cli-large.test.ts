@@ -1,4 +1,4 @@
-/** A large file through the CLI. The engine reads only cuts of it: the whole file needs 4 GB. */
+/** A large file through the CLI. The engine reads only cuts of it: the whole file can need much memory. */
 import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
