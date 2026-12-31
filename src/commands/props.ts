@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
+import { brief } from '../contract.ts';
 import { readNode, readNodeAndNames, readStyleNodes, readVariables } from '../engine.ts';
 import { bytes, isOver, MAX_BYTES } from '../limit.ts';
 import { countLines, degreesOf, formatProps, props, summary, type Context, type NodeProps, type Props } from '../props.ts';
@@ -66,9 +67,9 @@ export const propsCommand: Command = {
     });
     const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
     if (values.json) {
-      return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: top.id, name: top.name }, parts }) };
+      return { full, map: JSON.stringify({ incomplete: { reason }, node: { id: top.id, name: top.name }, ...(answer.contract && { contract: brief(answer.contract) }), parts }) };
     }
-    const line = formatProps({ ...answer, nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file, link).split('\n').slice(1);
+    const line = formatProps({ ...answer, ...(answer.contract && { contract: brief(answer.contract) }), nodes: [{ ...top, children: [] }], styles: answer.styles.filter(([label]) => top.attributes.includes(label)), variables: [], components: [] }, file, link).split('\n').slice(1);
     return { full, map: [
       summary(answer, file, link),
       `incomplete: ${reason}. Ask one part at a time: props ${pathArgument(link ?? file)} <id>`,

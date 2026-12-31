@@ -293,7 +293,7 @@ A relative path starts at the folder where the client starts the server. Use abs
 An agent that builds a screen needs what a person reads in Figma. underpeel gives it from the local file, one screen or component at a time:
 
 - **Screens**: the screens of a section, their variations and what changes between them.
-- **Components**: component, variant, properties in use, and every variant of a set with its style.
+- **Components**: component, variant, properties in use, and every variant of a set with its style. For a component, the properties that it takes, with their options and defaults.
 - **Properties**: size, color, border, radius, shadow, type, text, and the names of the variables and styles.
 - **Variables**: every variable, with its value in each mode and its name in code.
 - **Spacing**: the space that a person sees, and what it is made of.
@@ -525,6 +525,30 @@ components used:
 - `differs inside: --expand` says that two lines read the same, but their instances are not the same inside.
 - What `props` does not read says `not read`. What an image of `render` leaves out or shows in another way says `not drawn in render` or `approximate in render`: the values on the line are still right.
 - The end lists each variable and component once. `--json` has the same data. A response over the limit is a map, with one `<node>` to ask for in each line.
+
+### The properties of a component
+
+For a component or a set of variants, the answer starts with what a person can set on it. Write the API of the component in code from there:
+
+```console
+$ underpeel props design.fig 9762:426
+9762:426: 37 lines; spaces: underpeel measure design.fig 9762:426 --all
+properties:
+  Variant: Primary (default) | Neutral | Subtle
+  State: Default (default) | Hover | Disabled
+  Size: Medium (default) | Small
+  Has Icon End: boolean, default false
+  Has Icon Start: boolean, default false
+  Icon End: component, default "X", 576 preferred
+  Icon Start: component, default "Star", 576 preferred
+  Label: text, default "Button"
+9762:426 COMPONENT_SET "Button" w 345, h 456, stroke #303030 (Border/Neutral/Default) 2, radius 8
+...
+```
+
+- A variant has its options, in the order of the layers. The default is the variant at the top left of the set, as in Figma. When no variant is there, no option has the mark. A map shows up to 20 options, and the number of the others.
+- `576 preferred` is how many components the design suggests for that place.
+- `15 of 18 combinations exist, not: ...` says that some variants are not in the design. The missing ones are named when they are 6 or fewer.
 
 ### Variables and their modes
 

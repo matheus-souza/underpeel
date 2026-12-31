@@ -293,7 +293,7 @@ Um caminho relativo começa na pasta em que o cliente inicia o servidor. Na dúv
 Um agente que constrói uma tela precisa do que uma pessoa lê no Figma. O underpeel entrega isso a partir do arquivo local, uma tela ou um componente por vez:
 
 - **Telas**: as telas de uma section, as variações e o que muda entre elas.
-- **Componentes**: componente, variante, propriedades em uso, e todas as variantes de um conjunto com o estilo de cada uma.
+- **Componentes**: componente, variante, propriedades em uso, e todas as variantes de um conjunto com o estilo de cada uma. De um componente, as propriedades que ele aceita, com opções e padrões.
 - **Propriedades**: tamanho, cor, borda, raio, sombra, tipografia, texto, e os nomes das variáveis e dos estilos.
 - **Variáveis**: cada variável, com o valor em cada modo e o nome no código.
 - **Espaços**: o espaço que a pessoa vê, e do que ele é feito.
@@ -525,6 +525,30 @@ components used:
 - `differs inside: --expand` diz que duas linhas se leem iguais, mas as instâncias são diferentes por dentro.
 - O que o `props` não lê diz `not read`. O que uma imagem do `render` deixa de fora ou mostra de outro jeito diz `not drawn in render` ou `approximate in render`: os valores da linha continuam certos.
 - O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
+
+### As propriedades de um componente
+
+Para um componente ou um conjunto de variantes, a resposta começa com o que uma pessoa pode definir nele. Escreva a API do componente no código a partir daí:
+
+```console
+$ underpeel props design.fig 9762:426
+9762:426: 37 lines; spaces: underpeel measure design.fig 9762:426 --all
+properties:
+  Variant: Primary (default) | Neutral | Subtle
+  State: Default (default) | Hover | Disabled
+  Size: Medium (default) | Small
+  Has Icon End: boolean, default false
+  Has Icon Start: boolean, default false
+  Icon End: component, default "X", 576 preferred
+  Icon Start: component, default "Star", 576 preferred
+  Label: text, default "Button"
+9762:426 COMPONENT_SET "Button" w 345, h 456, stroke #303030 (Border/Neutral/Default) 2, radius 8
+...
+```
+
+- Uma variante tem as suas opções, na ordem das camadas. O padrão é a variante no canto superior esquerdo do conjunto, como no Figma. Quando nenhuma variante está ali, nenhuma opção tem a marca. Um mapa mostra até 20 opções, e a quantidade das outras.
+- `576 preferred` é quantos componentes o design sugere para aquele lugar.
+- `15 of 18 combinations exist, not: ...` diz que algumas variantes não estão no design. As que faltam têm nome quando são 6 ou menos.
 
 ### Variáveis e seus modos
 

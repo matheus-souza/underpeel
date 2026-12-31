@@ -35,6 +35,7 @@
 - **Known difference**: reference that the design does not follow, with the value of the design and the probable reason. In code: `known`.
 - **Limit**: the largest response of a command, in bytes. It is below the smallest return limit of the agents. In code: `MAX_BYTES`.
 - **Props**: what a node needs in code apart from the spaces: component, size, color, border, type and text. In code: `props`.
+- **Contract**: what a person can set on a component: each property with its type, its options and its default. In the output: `properties:`. In code: `Contract`. _Avoid_: API.
 - **Token**: variable of the `.fig`, with its value in each mode and its name in code. In code: `Token`.
 - **Collection**: group of variables that share the same modes. In code: `Collection`.
 - **Mode**: one of the values that a variable has, such as light or dark. In code: `Mode`. _Avoid_: theme.

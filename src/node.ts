@@ -98,6 +98,8 @@ export interface DesignNode {
   styles?: Record<string, string>;
   /** On an instance. The name of a property can end with `#` and an id. */
   componentProperties?: Record<string, { type: string; value: string | boolean | number }>;
+  /** On a component or a set of variants. The engine gives neither the options nor the default of a variant. */
+  componentPropertyDefinitions?: Record<string, { type: string; defaultValue?: string | boolean | number | null; preferredValues?: unknown[] }>;
   annotations?: { label?: string; properties?: { type: string }[] }[];
   devStatus?: { type?: string };
   clipsContent?: boolean;

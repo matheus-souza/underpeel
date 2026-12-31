@@ -1,4 +1,5 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
+import { contract, formatContract, type Contract } from './contract.ts';
 import { isHidden } from './measure.ts';
 import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
@@ -47,6 +48,8 @@ export interface NodeProps {
 
 export interface Props {
   id: string;
+  /** What a person can set on the component that was asked. */
+  contract?: Contract;
   nodes: NodeProps[];
   /** Names, and for each component the number of instances in the answer. */
   variables: string[];
@@ -662,7 +665,8 @@ export function props(root: DesignNode, context: Context, expand = false, above 
     l.children.forEach(forget);
   };
   nodes.forEach(forget);
-  return { id: root.id, parts, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
+  const own = contract(root, context.components);
+  return { id: root.id, ...(own && { contract: own }), parts, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
 }
 
 /**
@@ -723,6 +727,7 @@ export function formatProps(answer: Props, file: string, link?: string): string 
   const { styles, variables, components } = answer;
   return [
     summary(answer, file, link),
+    ...(answer.contract ? formatContract(answer.contract, bare) : []),
     ...answer.nodes.flatMap(l => lines(l, '')),
     ...(styles.length ? ['styles used:', ...styles.map(([label, value]) => `  ${label}: ${value}`)] : []),
     ...(variables.length ? ['variables used:', ...variables.map(v => `  ${v}`)] : []),

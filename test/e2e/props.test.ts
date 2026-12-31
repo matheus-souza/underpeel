@@ -147,3 +147,18 @@ test('the shadow that a style gives has the values of the node of the style', as
   for (const shadow of shadows) assert.ok(root!.includes(shadow), `${root} without ${shadow}`);
   assert.match(root!, / effect style "Drop Shadow\/400", clips$/);
 });
+
+test('a set of variants starts with what a person can set on it', async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ['src/cli.ts', 'props', SDS, '9762:426']);
+  assert.deepEqual(stdout.split('\n').slice(1, 10), [
+    'properties:',
+    '  Variant: Primary (default) | Neutral | Subtle',
+    '  State: Default (default) | Hover | Disabled',
+    '  Size: Medium (default) | Small',
+    '  Has Icon End: boolean, default false',
+    '  Has Icon Start: boolean, default false',
+    '  Icon End: component, default "X", 576 preferred',
+    '  Icon Start: component, default "Star", 576 preferred',
+    '  Label: text, default "Button"',
+  ]);
+});

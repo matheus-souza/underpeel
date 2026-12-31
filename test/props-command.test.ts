@@ -21,6 +21,8 @@ const NODES: Record<string, object> = {
   '2:1': { id: '2:1', type: 'FRAME', name: 'Plain', fills: fill() },
   '10:1': { id: '10:1', type: 'FRAME', name: 'Big', layoutMode: 'VERTICAL', children: [column('3:1', 150), column('3:2', 150), column('3:3', 1)] },
   '3:1': column('3:1', 150),
+  '12:1': { id: '12:1', type: 'COMPONENT_SET', name: 'Icon', componentPropertyDefinitions: { Name: { type: 'VARIANT' } }, children: Array.from({ length: 900 }, (_, i) => (
+    { id: `13:${i}`, type: 'COMPONENT', name: `Name=icon ${i}`, absoluteBoundingBox: { x: i * 20, y: 0, width: 16, height: 16 } })) },
   '11:1': { id: '11:1', type: 'FRAME', name: 'Many', layoutMode: 'VERTICAL', children: Array.from({ length: 90 }, (_, i) => (
     { id: `8:${i}`, type: 'FRAME', name: 'Row', layoutMode: 'HORIZONTAL', children: [{ id: `9:${i}`, type: 'TEXT', name: 't', characters: `${i} ${'é'.repeat(100)}` }] })) },
   '4:1': { id: '4:1', type: 'FRAME', name: 'Card', effects: [], styles: { effect: '7:1' } },
@@ -97,6 +99,13 @@ test('rule 11: an answer over the limit is a map, with one part for each child a
   assert.equal(Buffer.byteLength(`${await ask('3:1')}\n`), Number(part[1]));
   const json = JSON.parse(await ask('10:1', '--json')) as { incomplete: object; parts: { id: string }[] };
   assert.deepEqual(json.parts.map(p => p.id), ['3:1', '3:2', '3:3']);
+});
+
+test('the map of a large set has the properties, with the first options, and most of its room for the parts', async () => {
+  assert.match(await ask('12:1'), /^incomplete: .*\nproperties:\n {2}Name: icon 0 \(default\) \| .* \| icon 19 \+880\n12:1 COMPONENT_SET/m);
+  const json = JSON.parse(await ask('12:1', '--json')) as { contract: { definitions: object[] }; parts: object[] };
+  assert.deepEqual({ ...json.contract.definitions[0], options: [] }, { name: 'Name', type: 'variant', default: 'icon 0', options: [], more: 880 });
+  assert.ok(json.parts.length > 100, String(json.parts.length));
 });
 
 test('props needs a file and a node', async () => {
