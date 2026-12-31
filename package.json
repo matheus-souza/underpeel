@@ -53,7 +53,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
-    "@runkids/figlens": "0.15.0"
+    "@runkids/figlens": "0.15.1"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",

@@ -205,9 +205,11 @@ test('malformed values are format errors', () => {
   fails([2, 0xff, 0xff, 0xff, 0xff, 0x0f, 0], /longer than what is left/);
   fails([2, 1, 0, 0], /has no guid/);
   fails([5, 97], /no end/);
-  // A value inside itself, one hundred times.
+  // A value inside itself. As deep as the engine reads, the walk goes to the end.
   const deeper = SPEC[6]![2].indexOf('deeper:NodeChange') + 1;
-  fails([2, 1, ...Array.from({ length: 100 }, () => deeper)], /too deep/);
+  const nested = (levels: number) => [2, 1, ...Array.from({ length: levels }, () => deeper), ...Array.from({ length: levels + 2 }, () => 0)];
+  fails(nested(380), /has no guid/);
+  fails(nested(400), /too deep/);
   assert.throws(() => new Reader(Buffer.from([1])).skip(2), FigFormatError);
 });
 
