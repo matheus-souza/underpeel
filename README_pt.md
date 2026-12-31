@@ -298,10 +298,10 @@ Um agente que constrói uma tela precisa do que uma pessoa lê no Figma. O under
 - **Variáveis**: cada variável, com o valor em cada modo e o nome no código.
 - **Espaços**: o espaço que a pessoa vê, e do que ele é feito.
 - **Protótipo**: a tela, o overlay ou o lugar que um toque abre.
-- **Imagens**: qualquer nó em png, jpg, webp ou svg.
+- **Imagens**: qualquer nó em png, jpg, webp ou svg, e os arquivos originais das imagens.
 - **Revisão**: uma captura da tela construída contra o design.
 
-Ele ainda não lê: os arquivos originais das imagens, o endereço de um link e a animação de um protótipo.
+Ele ainda não lê: o endereço de um link e a animação de um protótipo.
 
 O espaço é fácil de errar. Um título tem 16 px de padding. A lista em volta tem 12 px de gap. A pessoa vê 28 px, mas nenhuma camada diz 28. Ferramentas que leem uma camada por vez entregam 16 e 12 ao agente, e a tela sai errada.
 

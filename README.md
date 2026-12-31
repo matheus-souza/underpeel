@@ -298,10 +298,10 @@ An agent that builds a screen needs what a person reads in Figma. underpeel give
 - **Variables**: every variable, with its value in each mode and its name in code.
 - **Spacing**: the space that a person sees, and what it is made of.
 - **Prototype**: the screen, overlay or place that a touch opens.
-- **Images**: any node as png, jpg, webp or svg.
+- **Images**: any node as png, jpg, webp or svg, and the original image files.
 - **Review**: a capture of the built screen against the design.
 
-It does not read these yet: the original image files, the address of a link, and the animation of a prototype.
+It does not read these yet: the address of a link, and the animation of a prototype.
 
 Spacing is easy to get wrong. A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
 
