@@ -6,12 +6,12 @@ import { homedir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cutEnabled, cuts, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
-import { canvasSize, WORTH_CUTTING, type CutResult } from './fig/cut-file.ts';
+import { canvasSize, WORTH_CUTTING, worthCutting, type CutResult } from './fig/cut-file.ts';
 import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
 import { CUT_ENTRY } from './fig/entry.ts';
 import { debug } from './debug.ts';
 import {
-  badAnswer, both, cutKind, describe, EngineError, MAX_ANSWER_MB, notMade, systemError, withoutCut, type CutFailure,
+  badAnswer, both, cutKind, describe, EngineError, MAX_ANSWER_MB, notMade, ofGroup, systemError, withoutCut, type CutFailure,
   type Happened,
 } from './failure.ts';
 import { acquire, orphanIn, releaseAll, type Turn } from './lock.ts';
@@ -348,12 +348,13 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
         if (stops !== before) cancel();
       }
     }
-    if (onlyCut && ofTheCut) throw ofTheCut.error;
+    const room = { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 };
+    if (onlyCut && ofTheCut) throw ofGroup(ofTheCut, room);
     try {
       return await read(args, 'whole');
     } catch (error) {
       if (!(error instanceof EngineError)) throw error;
-      if (ofTheCut) throw both(error, ofTheCut, { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 });
+      if (ofTheCut) throw both(error, ofTheCut, room);
       throw !cutting && ids && (canvasSize(file) ?? 0) >= WORTH_CUTTING ? withoutCut(error) : error;
     }
   } finally {
@@ -506,6 +507,9 @@ function rankOf(matches: Match[] = []): number {
 }
 
 /** The whole file does not fit in the engine, and a part of it can. */
+/** A small file has no cut, so each group of its pages would read all of it again, and fail again. */
+const hasGroups = (file: string): boolean => cutEnabled() && worthCutting(file);
+
 const tooLarge = (error: unknown): boolean => error instanceof EngineError && ['items', 'memory', 'killed'].includes(error.kind);
 
 /**
@@ -516,7 +520,7 @@ async function search(file: string, query: string, limit: number, types?: string
   try {
     return await searchIn(file, query, limit, types, node);
   } catch (error) {
-    if (node !== undefined || !cutEnabled() || !tooLarge(error)) throw error;
+    if (node !== undefined || !hasGroups(file) || !tooLarge(error)) throw error;
     debug('the whole file does not fit: searching by groups of pages');
     return searchPages(file, query, limit, types, error as EngineError);
   }
@@ -651,7 +655,7 @@ export async function readOutline(file: string, pages: string[] = [], depth = OU
   const outline = async (asked?: string[]): Promise<OutlineNode[]> =>
     parsed<{ children?: OutlineNode[] }>(await run(args, asked, undefined, asked !== undefined)).children ?? [];
   const found = await outline().catch(async (error: unknown) => {
-    if (!pages.length || !cutEnabled() || !tooLarge(error)) throw error;
+    if (!pages.length || !hasGroups(file) || !tooLarge(error)) throw error;
     const all: OutlineNode[] = [];
     await byGroups(pages, async asked => {
       // A cut also has parts of other pages.

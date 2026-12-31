@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { treeCommand } from '../src/commands/tree.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
-import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, renderNode, stopEngines } from '../src/engine.ts';
+import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readOutline, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
 
@@ -172,6 +172,22 @@ test('a page that does not fit even alone is said, and it is never "no results"'
   // No page fits: the error of the whole file.
   fourPages(TOO_MANY, []);
   await assert.rejects(findNodes(file, 'a', 1), /too large for the engine to read whole/);
+});
+
+test('a cut of a group that cannot be made is said with what failed and what helps', async () => {
+  const pages = JSON.stringify({ children: [1, 2].map(n => ({ id: `0:${n}`, name: `Page ${n}` })) });
+  engine(`case $1 in tree) echo '${pages}' ;; *) ${TOO_MANY} ;; esac`);
+  process.env['TMPDIR'] = join(dir, 'none');
+  await assert.rejects(findNodes(file, 'a', 1),
+    /^Error: the whole file does not fit in the engine, and a cut of a part of its pages failed: underpeel could not write it in the temporary folder\.\nFree space in the temporary folder/);
+});
+
+test('a small file, which has no cut, is not read again for each group of pages', async () => {
+  const small = fig('small.fig', undefined, Buffer.alloc(0));
+  engine(TOO_MANY);
+  await assert.rejects(findNodes(small, 'a', 1), /too large for the engine to read whole/);
+  await assert.rejects(readOutline(small, ['0:1', '0:2']), /too large for the engine to read whole/);
+  assert.deepEqual(read(), [small, small]);
 });
 
 test('one cut at a time is on the disk while the groups are halved', async () => {
