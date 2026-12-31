@@ -182,12 +182,26 @@ test('a cut of a group that cannot be made is said with what failed and what hel
     /^Error: the whole file does not fit in the engine, and a cut of a part of its pages failed: underpeel could not write it in the temporary folder\.\nFree space in the temporary folder/);
 });
 
-test('a small file, which has no cut, is not read again for each group of pages', async () => {
+test('a small file, which has no cut, is searched page by page: that needs less memory', async () => {
   const small = fig('small.fig', undefined, Buffer.alloc(0));
-  engine(TOO_MANY);
-  await assert.rejects(findNodes(small, 'a', 1), /too large for the engine to read whole/);
+  const pages = JSON.stringify({ children: [1, 2].map(n => ({ id: `0:${n}`, name: `Page ${n}` })) });
+  engine(`case "$*" in
+  *"--depth 1 "*) echo '${pages}' ;;
+  *--node*) echo '${JSON.stringify({ results: [match(1, 'exact')] })}' ;;
+  *) ${TOO_MANY} ;;
+esac`);
+  assert.deepEqual((await findNodes(small, 'a', 5)).results.map(r => r.id), ['9:1']);
+  // The whole file, the pages, and one search in each page.
+  assert.equal(read().length, 4);
+  rmSync(log);
   await assert.rejects(readOutline(small, ['0:1', '0:2']), /too large for the engine to read whole/);
-  assert.deepEqual(read(), [small, small]);
+  assert.equal(read().length, 1);
+});
+
+test('when the list of pages fails too, the error keeps why its cut failed', async () => {
+  engine(TOO_MANY);
+  process.env['TMPDIR'] = join(dir, 'none');
+  await assert.rejects(findNodes(file, 'a', 1), /too large for the engine to read whole.*\nA cut .* also failed: underpeel could not write it in the temporary folder/);
 });
 
 test('one cut at a time is on the disk while the groups are halved', async () => {

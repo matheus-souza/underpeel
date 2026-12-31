@@ -507,10 +507,10 @@ function rankOf(matches: Match[] = []): number {
 }
 
 /** The whole file does not fit in the engine, and a part of it can. */
-/** A small file has no cut, so each group of its pages would read all of it again, and fail again. */
-const hasGroups = (file: string): boolean => cutEnabled() && worthCutting(file);
-
 const tooLarge = (error: unknown): boolean => error instanceof EngineError && ['items', 'memory', 'killed'].includes(error.kind);
+
+/** A small file has no cut: each group of its pages reads all of it. */
+const hasCuts = (file: string): boolean => cutEnabled() && worthCutting(file);
 
 /**
  * `types` is a list of node types, as the engine takes it. When the whole file does not fit in the engine, the search
@@ -520,19 +520,17 @@ async function search(file: string, query: string, limit: number, types?: string
   try {
     return await searchIn(file, query, limit, types, node);
   } catch (error) {
-    if (node !== undefined || !hasGroups(file) || !tooLarge(error)) throw error;
+    if (node !== undefined || !cutEnabled() || !tooLarge(error)) throw error;
     debug('the whole file does not fit: searching by groups of pages');
     return searchPages(file, query, limit, types, error as EngineError);
   }
 }
 
 /**
- * Calls `read` with groups of pages, the halves first. A group that does not fit, or that `read` refuses with false, is
+ * Calls `read` with each group of pages. A group that does not fit, or that `read` refuses with false, is
  * halved. `alone` gets the page that does not fit by itself.
  */
-async function byGroups(pages: string[], read: (asked: string[]) => Promise<boolean>, alone: (page: string, error: unknown) => void): Promise<void> {
-  // The whole file did not fit, so the first groups are its halves.
-  const groups = halves(pages);
+async function byGroups(groups: string[][], read: (asked: string[]) => Promise<boolean>, alone: (page: string, error: unknown) => void): Promise<void> {
   for (let asked = groups.shift(); asked; asked = groups.shift()) {
     // Each cut has every image of the file: they do not add up on the disk.
     removeCuts();
@@ -559,11 +557,14 @@ const halves = (pages: string[]): string[][] => {
  */
 async function searchPages(file: string, query: string, limit: number, types: string | undefined, whole: EngineError): Promise<Found> {
   const pages = await listPages(file).catch((error: unknown) => {
-    throw tooLarge(error) ? whole : error;
+    // The error of the search has the advice for a search, unless this one says why the cut failed.
+    throw tooLarge(error) && !(error as EngineError).withCut ? whole : error;
   });
   const groups: Found[] = [];
   const skipped: string[] = [];
-  await byGroups(pages.map(page => page.id), async asked => {
+  const ids = pages.map(page => page.id);
+  // The whole file did not fit, so the first groups are its halves. Without cuts, only a search in one page needs less.
+  await byGroups(hasCuts(file) ? halves(ids) : ids.map(id => [id]), async asked => {
     // What the asked pages use comes from other pages, and it can take the place of their matches. So the list is long,
     // and the group is halved only when it has fewer matches than the person asked for.
     const found = await searchIn(file, query, MAX_RESULTS, types, asked.length === 1 ? asked[0] : undefined, asked);
@@ -655,9 +656,9 @@ export async function readOutline(file: string, pages: string[] = [], depth = OU
   const outline = async (asked?: string[]): Promise<OutlineNode[]> =>
     parsed<{ children?: OutlineNode[] }>(await run(args, asked, undefined, asked !== undefined)).children ?? [];
   const found = await outline().catch(async (error: unknown) => {
-    if (!pages.length || !hasGroups(file) || !tooLarge(error)) throw error;
+    if (!pages.length || !hasCuts(file) || !tooLarge(error)) throw error;
     const all: OutlineNode[] = [];
-    await byGroups(pages, async asked => {
+    await byGroups(halves(pages), async asked => {
       // A cut also has parts of other pages.
       all.push(...(await outline(asked)).filter(page => asked.includes(page.id)));
       return true;
