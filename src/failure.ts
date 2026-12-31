@@ -18,6 +18,8 @@ export type Phase = 'download' | 'making' | 'cut' | 'whole';
 export type Kind = 'node' | 'file' | 'memory' | 'killed' | 'items' | 'time' | 'disk' | 'format' | 'crash' | 'other';
 
 export class EngineError extends Error {
+  /** The message also says why the cut failed. */
+  withCut?: true;
   readonly kind: Kind;
   constructor(kind: Kind, message: string) {
     super(message);
@@ -263,8 +265,17 @@ export function both(whole: EngineError, cut: CutFailure, room: Room): EngineErr
   if (phase === 'cut' && NO_ROOM.includes(whole.kind) && !NO_ROOM.includes(error.kind)) {
     return new EngineError(error.kind, `${error.message}\nThe whole file also failed: ${first(whole.message)}.`);
   }
-  return new EngineError(whole.kind, `${first(whole.message)}.\n`
+  const all = new EngineError(whole.kind, `${first(whole.message)}.\n`
     + `A cut with only the asked layers also failed: ${first(error.message)}.\n${cutAction(cut, room)}`);
+  all.withCut = true;
+  return all;
+}
+
+/** A group of pages has no whole file to read after its cut. The error of the engine on the cut says all alone. */
+export function ofGroup(cut: CutFailure, room: Room): EngineError {
+  if (cut.phase === 'cut') return cut.error;
+  return new EngineError(cut.error.kind, `the whole file does not fit in the engine, and a cut of a part of its pages failed: ${first(cut.error.message)}.\n`
+    + cutAction(cut, room));
 }
 
 /** The file is worth a cut, and UNDERPEEL_CUT stopped it. */
