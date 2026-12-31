@@ -64,7 +64,8 @@ const round = (n: number): number => Math.round(n * 100) / 100;
 const styleNodes = new Map<string, DesignNode>();
 const fillStyle = (n: DesignNode): string | undefined => n.fills?.length ? undefined : n.styles?.['fill'] ?? n.styles?.['fills'];
 const missing = [...new Set([...references.values()].flatMap(root => all(root).flatMap(n => fillStyle(n) ?? [])))];
-for (const line of (await run(['nodes', SDS, '--ids', ...missing])).trimEnd().split('\n')) {
+// Since figlens 0.15.0, the engine gives these fills on the node. The engine takes no empty list.
+for (const line of missing.length ? (await run(['nodes', SDS, '--ids', ...missing])).trimEnd().split('\n') : []) {
   const { nodeId, document } = JSON.parse(line) as { nodeId: string; document: DesignNode };
   styleNodes.set(nodeId, document);
 }
