@@ -39,7 +39,7 @@ To get a line, add the flags after its id to the same command:
 underpeel measure design.fig 373:12778 --all --part
 ```
 
-- `--part` measures a node as a part of a larger one: without paint, it has no edges of its own, as in the whole. `--own` keeps only the spaces of the node itself. The parts add up to the whole.
+- `--part` measures a node as a part of a larger one: without paint, it has no edges of its own, as in the whole, except where a layer placed by position hides a padding. `--own` keeps only the spaces of the node itself. The parts add up to the whole.
 - A part that is still too large gives its own map.
 - Other long responses, such as `find`, `audit`, `review` and `tree`, come in whole lines. The last line says what to add: `--from N`. A line over 4,000 bytes is cut: it shows its start and its size.
 - With `--json`, the response stays valid JSON, with an `incomplete` field.

@@ -158,6 +158,22 @@ test('in a container without paint, an absolute child does not hide the padding 
   assert.deepEqual(lines, [['top', 'Text', 32, undefined], ['top', 'Close', 0, 8]]);
 });
 
+test('a padding deeper in the flow is not hidden either', () => {
+  const root = node('Root', [0, 0, 200, 100], { children: [node('Field', [0, 0, 200, 60], { layoutMode: 'VERTICAL', children: [
+    node('Inner', [0, 0, 200, 60], { layoutMode: 'VERTICAL', paddingTop: 16, children: [text('Text', [0, 16, 200, 20])] }),
+    node('Label', [10, 2, 40, 10], { type: 'TEXT', layoutPositioning: 'ABSOLUTE' }),
+  ] })] });
+  assert.match(formatText(root, measure(root)), /top → Inner: 16 = 16 padding in Inner$/m);
+});
+
+test('a background that is placed by position and fills the box brings no lines without --all', () => {
+  const root = node('Card', [0, 0, 200, 52], { layoutMode: 'VERTICAL', paddingTop: 16, paddingBottom: 16, children: [
+    node('Back', [0, 0, 200, 52], { type: 'RECTANGLE', layoutPositioning: 'ABSOLUTE' }), text('Text', [0, 16, 200, 20]),
+  ] });
+  assert.doesNotMatch(formatText(root, measure(root)), /→/);
+  assert.match(formatText(root, measure(root), true), /top → Text: 16 = 16 padding/);
+});
+
 test('between two layers that are equal in all, the order of the file does not change the name', () => {
   const twin = (id: string, x: number) => node(id, [x, 10, 20, 20], { id: `9:${id}`, type: 'TEXT' });
   const named = (...children: DesignNode[]) => edgesOn(measure(node('Card', [0, 0, 100, 40], { layoutMode: 'HORIZONTAL', paddingTop: 10, children })), 'top')[0]?.to.name;

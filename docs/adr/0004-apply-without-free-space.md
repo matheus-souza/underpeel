@@ -61,7 +61,7 @@ An absolute child can be closer to the edge than the content in the flow, such a
 - The distance from the edge to its box is the `position` part. The design declares it: it enters `apply` and is neither `free` nor `padding`.
 - The JSON has `position` only on that line. The profile chain of each line looks only at the children of the same group.
 - Without `--all`, the line of the flow on that side is there too. Alone, the line of the absolute child looks like the padding.
-- A container without paint has no edge lines. It has these two only on a side where the absolute child hides a declared padding, such as the floating label of a text field. `review` leaves them out: an image does not show the edge of that container.
+- A container without paint has no edge lines. It has these two only on a side where the absolute child hides a declared padding, its own or one inside the flow, such as the floating label of a text field. `review` leaves them out: an image does not show the edge of that container.
 - `audit` does not judge this line, because a position is neither padding nor gap.
 
 The inset that a container without paint passes to its parent does not change: the closest child counts, absolute or not.

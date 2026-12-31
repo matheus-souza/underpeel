@@ -260,7 +260,9 @@ class Measurer {
         -round(distanceTo), round(paddingOf(n, side, child).padding + inset.padding), round(inset.total), -distanceTo,
         // Less padding in a component wins: the mark shows only what all of these layers have.
         -(inset.component?.padding ?? 0),
-        // Only the layer that the line names depends on these: the first in reading order.
+        // A mark that says that the size counts stays.
+        +!!inset.squeezed, +!!inset.sized,
+        // The first in reading order, so that the order of the layers never counts.
         -child.absoluteBoundingBox.y, -child.absoluteBoundingBox.x,
       ];
       const first = rank.findIndex((value, i) => value !== bestRank[i]);
@@ -431,7 +433,7 @@ export function measure(root: DesignNode, chains?: Chains, part = false, ends?: 
         }, () => [{ side, paths: measurer.pathsInside(group, side) }], () => [measurer.paintedInside(group, side)]);
       };
       const closer = absolute && (!inFlow || distanceOf(absolute) < distanceOf(inFlow) - TOLERANCE);
-      if (onlyHidden && !(inFlow && closer && paddingOf(n, side, inFlow.child).padding > TOLERANCE)) continue;
+      if (onlyHidden && !(inFlow && closer && paddingOf(n, side, inFlow.child).padding + inFlow.inset.padding > TOLERANCE)) continue;
       if (inFlow) edge(flow, inFlow);
       if (closer) edge(placed, absolute);
     }

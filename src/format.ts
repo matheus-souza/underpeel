@@ -25,12 +25,12 @@ const isAdjusted = (s: Line): boolean => !!s.discounts?.length;
 
 /**
  * The spacings that are worth a line without `--all`. The plain padding of a side is one of them when a layer placed by
- * position has a line there: alone, that line looks like the padding.
+ * position has a line there: alone, that line looks like the padding. A background that fills the box has none.
  */
 export function shown<T extends Line>(spacings: T[]): T[] {
   const sideOf = (s: Line): string | undefined => s.kind === 'edge' ? `${s.container.id} ${s.side}` : undefined;
-  const placed = new Set(spacings.flatMap(s => s.kind === 'edge' && s.position !== undefined ? [sideOf(s)] : []));
-  return spacings.filter(s => isComposed(s) || isAdjusted(s) || (s.kind === 'edge' && (s.position !== undefined || placed.has(sideOf(s)))));
+  const placed = new Set(spacings.flatMap(s => s.kind === 'edge' && s.position !== undefined && s.visual !== 0 ? [sideOf(s)] : []));
+  return spacings.filter(s => isComposed(s) || isAdjusted(s) || placed.has(sideOf(s)));
 }
 
 function applied(s: Line): string {
