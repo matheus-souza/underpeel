@@ -5,6 +5,7 @@
 - **Cut**: temporary `.fig` with only some nodes and what they use, which the engine reads in place of the whole file. In code: `cut`. _Avoid_: slice, subset.
 - **Saved answer**: answer of the engine on the disk, which the same question on the same file gets without the engine. In code: `answers`.
 - **Memory limit**: memory that the engine can use, in MB: address space on Linux, and memory in use on macOS. It is not the **Limit** of a response. In code: `memoryLimit`.
+- **Open engine**: engine that the MCP server keeps between two searches, with one file in its memory. It has the turn only while it answers. In code: `opened`.
 - **Turn**: the right to run the engine. Only one process of a user has it at a time. In code: `acquire`. _Avoid_: queue.
 - **Node**: Figma layer with an id, a name and a box. In code: `node`. _Avoid_: element, layer.
 - **Container**: node that has children, with or without Auto Layout. In code: `container`. _Avoid_: wrapper.

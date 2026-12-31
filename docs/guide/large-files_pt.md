@@ -83,6 +83,7 @@ O motor mantém na memória tudo do arquivo que ele lê. Mais memória nem sempr
 Por isso o underpeel protege o resto do computador:
 
 - Só um motor roda por vez para cada usuário, entre todos os processos do underpeel. Os outros esperam, e avisam no stderr depois de 2 s. Um processo que terminou não segura a vez. Quando o underpeel é morto, o motor dele segura a vez até terminar.
+- No MCP, o motor fica aberto depois de um `find`, e a próxima palavra no mesmo arquivo leva muito menos tempo. Ele segura uns 170 MB com um arquivo de 8 MB, e 870 MB com um de 57 MB. Ele termina depois de 2 minutos sem pergunta, com uma pergunta sobre outro arquivo ou, no Linux e no WSL, quando há pouca memória livre. Enquanto ele não faz nada, os outros não esperam por ele.
 - No Linux e no WSL, o motor tem um teto de memória (`ulimit -v`). Ele é a memória livre menos uma reserva de 512 MB ou 10% da memória, o que for maior. O teto nunca fica abaixo de 640 MB mais 8 MB por núcleo, que leem um arquivo de 8 MB.
 - Um arquivo que precisa de mais dá um erro, e só o motor para. Feche outros programas, salve uma cópia só com a página que você precisa (`File > Save local copy` no Figma) ou aumente o teto.
 - `UNDERPEEL_MEMORY` define o teto, em MB. O teto conta o espaço de endereços, que é uns 130 MB maior que a memória em uso, e mais com mais núcleos. O menor valor é 128, e um valor abaixo de 650 não roda todos os comandos num arquivo de 8 MB.

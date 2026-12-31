@@ -83,6 +83,7 @@ The engine holds in memory all of the file that it reads. More memory is not alw
 So underpeel protects the rest of the computer:
 
 - Only one engine runs at a time for each user, among all underpeel processes. The others wait, and say so on stderr after 2 s. A process that ended does not keep its turn. When underpeel is killed, its engine keeps the turn until it ends.
+- In MCP, the engine stays open after a `find`, so the next word in the same file takes much less time. It holds about 170 MB with a file of 8 MB, and 870 MB with one of 57 MB. It ends after 2 minutes without a question, with a question about another file, or, on Linux and WSL, when little memory is free. While it does nothing, the others do not wait for it.
 - On Linux and WSL, the engine has a memory limit (`ulimit -v`). It is the free memory, less a reserve of 512 MB or 10% of the memory, whichever is larger. The limit is never below 640 MB plus 8 MB for each core, which reads a file of 8 MB.
 - A file that needs more gives an error, and only the engine stops. Close other programs, save a copy with only the page that you need (`File > Save local copy` in Figma), or raise the limit.
 - `UNDERPEEL_MEMORY` sets the limit, in MB. The limit counts address space, which is about 130 MB more than the memory in use, and more with more cores. The smallest value is 128, and a value below 650 does not run every command on a file of 8 MB.

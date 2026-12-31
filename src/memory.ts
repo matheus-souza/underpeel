@@ -89,6 +89,11 @@ export function groupOf(cgroups: string, root: string): { limit: number; left: n
   return found;
 }
 
+/** True when an engine that stays open would take the memory that the next one needs. */
+export function isTight(memory: Memory | undefined = readMemory()): boolean {
+  return memory !== undefined && memory.free < floor(availableParallelism()) + reserve(memory.total);
+}
+
 export function readMemory(): Memory | undefined {
   const group = groupOf(read('/proc/self/cgroup'), '/sys/fs/cgroup')
     ?? { limit: process.constrainedMemory(), left: process.availableMemory() };
