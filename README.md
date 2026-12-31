@@ -591,7 +591,7 @@ images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
 - Without a folder, it lists the images and writes nothing.
 - An image comes once, with the layers that use it. Layers of the same name have one id, and `+62` counts the others.
 - The name of a file comes from its content. It never writes over another file.
-- An image of a library can be out of the file: `not in the file`. An image of more than 256 MB is not read.
+- An image of a library can be out of the file: `not in the file`. A `.fig` of an old format can have only a reduced copy of an image, and says the same. An image of more than 256 MB is not read.
 - Icons and drawings have no image file. Write them with `render` to a `.svg`.
 
 ### Variables and their modes

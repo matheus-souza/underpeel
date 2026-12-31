@@ -7,7 +7,8 @@ import { after, test } from 'node:test';
 import { renderCommand } from '../src/commands/render.ts';
 import { respond } from '../src/reply.ts';
 import { kindOf } from '../src/fig/images.ts';
-import { canvasBytes, encode, entry, node as record, writeFig } from './fig-fixture.ts';
+import { MESSAGE } from '../src/fig/kiwi.ts';
+import { canvasBytes, encode, entry, node as record, SPEC, writeFig, type Spec } from './fig-fixture.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-originals-'));
 // The turn of the engine stays out of the cache of the person.
@@ -95,16 +96,25 @@ test('a node without images says what to do with a drawing, and a damaged .fig i
 });
 
 test('an old .fig, with no ZIP, gives the images that it keeps among its layers', async () => {
-  const photo = png(300, 200), name = createHash('sha1').update(photo).digest('hex');
-  answer({ id: '1:1', name: 'Old', type: 'FRAME', fills: [image(name), image(GONE)] });
+  const sha1 = (data: Buffer): Buffer => createHash('sha1').update(data).digest();
+  // The file keeps a reduced copy next to the original, or only the copy. The engine gives the name of what there is.
+  const photo = png(300, 200), copy = png(30, 20), alone = png(60, 40);
+  const [name, lost] = [photo, alone].map(data => sha1(data).toString('hex')) as [string, string];
+  answer({ id: '1:1', name: 'Old', type: 'FRAME', fills: [image(name), image(lost), image(GONE)] });
   const old = join(dir, 'photos.fig'), folder = join(dir, 'photos');
-  const blobs = [Buffer.from('a shape'), photo].map(data => ({ bytes: [...data] }));
-  writeFileSync(old, canvasBytes(encode({ nodeChanges: [record('0:0', 'DOCUMENT')], blobs, pasteKey: 'x' })));
+  const blobs = [Buffer.from('a shape'), photo, copy, alone, photo].map(data => ({ bytes: [...data] }));
+  const spec: Spec = [...SPEC.map(([type, kind, fields]): Spec[number] => [type, kind, type === 'NodeChange' ? [...fields, 'fillPaints:Paint[]'] : fields]),
+    ['Image', MESSAGE, ['hash:byte[]', 'name:string', 'dataBlob:uint']], ['Paint', MESSAGE, ['image:Image', 'imageThumbnail:Image']]];
+  const kept = (data: Buffer, dataBlob: number): object => ({ hash: [...sha1(data)], name: 'image', dataBlob });
+  const fillPaints = [{ image: kept(photo, 1), imageThumbnail: kept(copy, 2) }, { imageThumbnail: kept(alone, 3) }];
+  writeFileSync(old, canvasBytes(encode({ nodeChanges: [record('0:0', 'DOCUMENT', undefined, { fillPaints })], blobs, pasteKey: 'x' }, spec), { spec }));
   assert.deepEqual((await renderCommand.run([old, '1:1', folder, '--originals']) as string).split('\n'), [
-    'Old [1:1]: 2 original images',
+    'Old [1:1]: 3 original images',
     `${folder}/${name.slice(0, 12)}.png 300x200 png 40 bytes: "Old" [1:1]`,
+    `${lost.slice(0, 12)} not in the file: "Old" [1:1]`,
     'cccccccccccc not in the file: "Old" [1:1]',
   ]);
+  assert.deepEqual(readdirSync(folder), [`${name.slice(0, 12)}.png`]);
   assert.deepEqual(readFileSync(join(folder, `${name.slice(0, 12)}.png`)), photo);
 });
 

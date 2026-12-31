@@ -1,38 +1,53 @@
-/** The image files that a .fig keeps: each one under the hash of its content. */
+/** The image files that a .fig keeps. The name of an image is the SHA-1 of its content. */
 import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { HEADER, inflate, isCanvas, readCanvas } from './canvas.ts';
 import { bad } from './error.ts';
-import { BYTE, fieldOf, parseSchema, Reader, Walker, type Sink } from './kiwi.ts';
+import { BYTE, fieldOf, parseSchema, Reader, Walker, type Field, type Sink } from './kiwi.ts';
 import { readAt, readZip, STORED } from './zip.ts';
 
 /** Larger than any image that Figma takes. A small entry can ask for much more memory. */
 export const MAX_IMAGE = 256 * 1024 ** 2;
 
-/** An old .fig has no ZIP. It keeps each image among its layers, in the list of blobs, with no name. */
-function eachBlob(canvas: Buffer, use: (data: Buffer) => void): void {
+/** Runs `use` for the bytes of each list of bytes. */
+const bytesTo = (reader: Reader, use: (data: Buffer, field: Field) => void, over?: Sink['field']): Sink => ({
+  guid: () => {},
+  key: () => {},
+  blob: () => {},
+  field: (field, of, depth) => {
+    if (over?.(field, of, depth)) return true;
+    if (field.type !== BYTE || !field.array) return false;
+    const length = reader.count(), start = reader.at;
+    reader.skip(length);
+    use(reader.buffer.subarray(start, reader.at), field);
+    return true;
+  },
+});
+
+/**
+ * The original images of an old .fig, by their hash. It has no ZIP: each image is a blob, with no name. A fill has its
+ * original in `image`, and a reduced copy in `imageThumbnail`. The file can have only the copy, which is not given.
+ */
+function oldImages(canvas: Buffer): Map<string, Buffer> {
   const [first, second] = readCanvas(canvas)!.chunks as [Buffer, Buffer];
   const schema = parseSchema(inflate(first));
   const message = schema.find(d => d.name === 'Message') ?? bad('the schema has no message');
   const reader = new Reader(inflate(second));
   const walker = new Walker(schema);
-  const blobs: Sink = {
-    guid: () => {},
-    key: () => {},
-    blob: () => {},
-    field: ({ type, array }) => {
-      if (type !== BYTE || !array) return false;
-      const length = reader.count(), start = reader.at;
-      reader.skip(length);
-      use(reader.buffer.subarray(start, reader.at));
-      return true;
-    },
-  };
+  const originals = new Set<string>(), blobs = new Map<string, Buffer>();
+  const inImage = bytesTo(reader, (data, { name }) => { if (name === 'hash') originals.add(data.toString('hex')); });
+  const inNodes = bytesTo(reader, () => {}, (field, _, depth) => {
+    if (field.name !== 'image') return false;
+    walker.field(reader, field, inImage, depth);
+    return true;
+  });
+  const inBlobs = bytesTo(reader, data => { blobs.set(createHash('sha1').update(data).digest('hex'), data); });
   for (let id = reader.uint(); id; id = reader.uint()) {
     const field = fieldOf(message, id);
-    walker.field(reader, field, field.name === 'blobs' ? blobs : undefined);
+    walker.field(reader, field, field.name === 'blobs' ? inBlobs : inNodes);
   }
+  return new Map([...blobs].filter(([hash]) => originals.has(hash)));
 }
 
 function content(ref: string, data: Buffer): Buffer {
@@ -49,10 +64,9 @@ export function eachImage(file: string, refs: Set<string>, use: (ref: string, da
   try {
     const { size: whole } = fstatSync(fd);
     if (isCanvas(readAt(fd, 0, Math.min(HEADER, whole)))) {
-      eachBlob(readAt(fd, 0, whole), data => {
-        const ref = createHash('sha1').update(data).digest('hex');
-        if (refs.has(ref)) use(ref, data);
-      });
+      for (const [ref, data] of oldImages(readAt(fd, 0, whole))) {
+        if (refs.has(ref)) use(ref, data.length > MAX_IMAGE ? undefined : data);
+      }
       return;
     }
     for (const { name, method, at, compressed, size } of readZip(fd)) {
