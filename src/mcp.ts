@@ -48,9 +48,9 @@ const TOOLS: Record<string, Tool> = {
   },
   tree: {
     command: treeCommand,
-    description: 'Pages, or the children of a node.',
+    description: 'Pages, children, components.',
     positionals: ['file', 'node'],
-    properties: { ...TARGET, depth: { type: 'integer' }, from: FROM },
+    properties: { ...TARGET, depth: { type: 'integer' }, components: { type: 'boolean' }, from: FROM },
     required: [],
   },
   screens: {
@@ -92,7 +92,7 @@ const TOOLS: Record<string, Tool> = {
   },
   tokens: {
     command: tokensCommand,
-    description: 'Variables of the file or a node, by mode.',
+    description: 'Variables, by mode.',
     positionals: ['file', 'node'],
     properties: { ...TARGET, collection: STRING, from: FROM },
     required: [],

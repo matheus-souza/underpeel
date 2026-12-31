@@ -1,10 +1,11 @@
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { listPages, readNode } from '../engine.ts';
+import { catalog, catalogLine } from '../catalog.ts';
+import { listPages, readNames, readNode } from '../engine.ts';
 import { isHidden } from '../measure.ts';
 import type { DesignNode } from '../node.ts';
 import { screens } from '../screens.ts';
-import { nodeArguments, oneLine, quote } from '../text.ts';
+import { nodeArguments, oneLine, pathArgument, quote } from '../text.ts';
 import { target } from '../target.ts';
 
 /** The document: its pages are listed without reading the whole file. */
@@ -34,15 +35,44 @@ const rows = (node: DesignNode, depth: number, level = 1): (Row & { depth: numbe
 const size = ({ width, height }: Row): string => width === undefined ? '' : ` ${width}x${height}`;
 const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? '' : 's'}`;
 
+/** The most components of one page in the list of the file: a page of icons can have thousands. */
+const MAX_IN_PAGE = 40;
+
+/** The components of a node, or of each page. */
+async function components(file: string, node: string | undefined, json: boolean | undefined, link: string | undefined): Promise<string> {
+  if (node !== undefined) {
+    const [root] = await readNames(file, node) as [DesignNode];
+    const held = catalog(root);
+    if (json) return JSON.stringify({ id: root.id, name: root.name, components: held });
+    return [`${oneLine(root.name)} [${root.id}]: ${count(held.length, 'component')}`, ...held.map(catalogLine)].join('\n');
+  }
+  const pages = (await readNames(file)).map(page => ({ id: page.id, name: page.name, held: catalog(page) })).filter(page => page.held.length);
+  const total = pages.reduce((sum, page) => sum + page.held.length, 0);
+  if (json) {
+    return JSON.stringify({ total, pages: pages.map(({ held, ...page }) =>
+      ({ ...page, count: held.length, ...(held.length <= MAX_IN_PAGE && { components: held }) })) });
+  }
+  return [
+    `${oneLine(file)}: ${count(total, 'component')} in ${count(pages.length, 'page')}. Ask one: underpeel props ${pathArgument(link ?? file)} <id>`,
+    ...pages.flatMap(({ id, name, held }) => held.length > MAX_IN_PAGE
+      ? [`${id} CANVAS ${oneLine(name)}: ${held.length}, list them: underpeel tree ${nodeArguments(file, id, link)} --components`]
+      : [`${id} CANVAS ${oneLine(name)}`, ...held.map(one => `  ${catalogLine(one)}`)]),
+  ].join('\n');
+}
+
 export const treeCommand: Command<string> = {
-  usage: ['tree <file.fig> [node] [--depth N] [--json]   the pages, or the children of a node'],
+  usage: ['tree <file.fig> [node] [--depth N | --components] [--json]   the pages, or the children of a node, or the components there'],
   async run(args) {
     const { values, positionals } = parseArgs({
-      args, allowPositionals: true, options: { depth: { type: 'string' }, json: { type: 'boolean' } },
+      args, allowPositionals: true, options: { depth: { type: 'string' }, components: { type: 'boolean' }, json: { type: 'boolean' } },
     });
     const { file, asked, rest, link } = await target(positionals, { whole: true });
     const node = asked[0]?.node;
     if (!file || rest.length) throw new UsageError('tree needs a file');
+    if (values.components) {
+      if (values.depth !== undefined) throw new UsageError('--components takes no --depth');
+      return components(file, node === DOCUMENT ? undefined : node, values.json, link);
+    }
     const depth = Number(values.depth ?? 1);
     if (!Number.isInteger(depth) || depth < 1) throw new UsageError('--depth takes a number of 1 or more');
     if (node === undefined || node === DOCUMENT) {

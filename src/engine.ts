@@ -645,8 +645,8 @@ interface OutlineNode { id: string; type: string; name: string; size?: [number, 
  * The first levels of the whole file, by id, with types and sizes, and without places and fills. It takes a fraction of
  * the time of a search. When the whole file does not fit in the engine, it has only `pages`.
  */
-export async function readOutline(file: string, pages: string[] = []): Promise<Map<string, DesignNode>> {
-  const args = ['tree', file, '--depth', String(OUTLINE_DEPTH), '--json'];
+export async function readOutline(file: string, pages: string[] = [], depth = OUTLINE_DEPTH): Promise<Map<string, DesignNode>> {
+  const args = ['tree', file, '--depth', String(depth), '--json'];
   const outline = async (asked?: string[]): Promise<OutlineNode[]> =>
     parsed<{ children?: OutlineNode[] }>(await run(args, asked, undefined, asked !== undefined)).children ?? [];
   const found = await outline().catch(async (error: unknown) => {
@@ -671,6 +671,19 @@ export async function readOutline(file: string, pages: string[] = []): Promise<M
   };
   found.forEach(read);
   return byId;
+}
+
+/** Levels that hold every component of the samples, and the variants of each one: the deepest set is 6 levels down. */
+const CATALOG_DEPTH = 12;
+
+/** The names of what is under a node, or of each page that a person sees. */
+export async function readNames(file: string, node?: string): Promise<DesignNode[]> {
+  if (node !== undefined) {
+    return [parsed<DesignNode>(await run(['tree', file, node, '--depth', String(CATALOG_DEPTH), '--json'], [node]))];
+  }
+  const pages = await listPages(file);
+  const byId = await readOutline(file, pages.map(page => page.id), CATALOG_DEPTH);
+  return pages.flatMap(page => byId.get(page.id) ?? []);
 }
 
 /** A warning of the engine about one layer: how it draws it, or an image that is not there, and why. */
