@@ -119,7 +119,7 @@ const TOOLS: Record<string, Tool> = {
     properties: {
       ...TARGET, capture: STRING,
       'crop-top': { type: 'integer', description: 'bar px' }, 'crop-bottom': { type: 'integer' },
-      spacing: { type: 'boolean', description: 'px lines, can be wrong' },
+      spacing: { type: 'boolean', description: 'experimental, can err' },
       strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, comma separated' },
       'full-page': { type: 'boolean' }, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING, from: FROM,
     },
