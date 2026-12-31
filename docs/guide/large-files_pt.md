@@ -51,11 +51,12 @@ Na maioria das leituras, o underpeel não entrega o arquivo inteiro ao motor. El
 
 | Comando | Arquivo inteiro | Com o recorte |
 |---|---|---|
-| `measure` | 0,6 s, 420 MB | 0,2 s, 90 MB |
-| `props` | 1,1 s, 420 MB | 0,3 s, 90 MB |
-| `compare`, três telas | 2,0 s, 450 MB | 1,1 s, 135 MB |
+| `measure` | 0,5 s, 135 MB | 0,8 s, 162 MB |
+| `props` | 1,7 s, 284 MB | 1,0 s, 163 MB |
+| `compare`, três telas | 1,9 s, 293 MB | 1,9 s, 208 MB |
+| `props`, um arquivo de 57 MB | 6,5 s, 910 MB | 1,7 s, 258 MB |
 
-São o tempo e o pico de memória no Simple Design System, um arquivo de 8 MB, num computador com Linux. No Material 3, um arquivo de 57 MB, o motor precisa de 4 GB para o arquivo inteiro. O recorte de uma tela leva cerca de 1 s e 200 MB.
+São o tempo e o pico de memória num computador com Linux. Os três primeiros são no Simple Design System, um arquivo de 8 MB, e o último é no Material 3. O motor pode recusar um arquivo muito grande inteiro e ainda ler um recorte dele.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `tokens`, `audit` e `tree` leem um recorte.
 - `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB, e minutos para uma palavra comum com um `--limit` alto. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando ele não cabe no motor, os nomes vêm de um recorte da página. Se isso também falha, os resultados vêm com um aviso que diz o motivo.

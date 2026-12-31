@@ -51,11 +51,12 @@ For most reads, underpeel does not give the whole file to the engine. It gives a
 
 | Command | Whole file | With the cut |
 |---|---|---|
-| `measure` | 0.6 s, 420 MB | 0.2 s, 90 MB |
-| `props` | 1.1 s, 420 MB | 0.3 s, 90 MB |
-| `compare`, three screens | 2.0 s, 450 MB | 1.1 s, 135 MB |
+| `measure` | 0.5 s, 135 MB | 0.8 s, 162 MB |
+| `props` | 1.7 s, 284 MB | 1.0 s, 163 MB |
+| `compare`, three screens | 1.9 s, 293 MB | 1.9 s, 208 MB |
+| `props`, a file of 57 MB | 6.5 s, 910 MB | 1.7 s, 258 MB |
 
-These are the time and the peak of memory on the Simple Design System, a file of 8 MB, on one Linux computer. On Material 3, a file of 57 MB, the engine needs 4 GB for the whole file. A cut of one screen takes about 1 s and 200 MB.
+These are the time and the peak of memory on one Linux computer. The first three are on the Simple Design System, a file of 8 MB, and the last one is on Material 3. The engine can refuse a very large file as a whole, and still read a cut of it.
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `tokens`, `audit` and `tree` read a cut.
 - `find` reads the whole file. When the file does not fit in the engine, it searches groups of pages, each one in a cut. It finds the same layers, but the order can differ among matches of the same kind. It takes longer: tens of seconds in a file of 57 MB, and minutes for a common word with a high `--limit`. With `--node`, the search reads a cut, but the screen names of the results come from the whole file. When that does not fit in the engine, they come from a cut of the page. If that also fails, the results come with a warning that says why.
