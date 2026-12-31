@@ -2,7 +2,7 @@
 import { contract, formatContract, type Contract } from './contract.ts';
 import { isHidden } from './measure.ts';
 import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
-import { interactions } from './prototype.ts';
+import { interactions, still } from './prototype.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
 
 /** What the nodes refer to by id. */
@@ -533,7 +533,7 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
     if (texts.length) result.texts = texts;
     const all = [...notes(node, false), ...inside.flatMap(c => notes(c, true))];
     if (all.length) result.notes = all;
-    const touches = [...interactions(node), ...inside.flatMap(c => interactions(c).map(line => `on ${c.id}, ${line}`))];
+    const touches = [...interactions(node), ...inside.flatMap(c => interactions(c).map(line => `on ${quote(name(c.name))}, ${line}`))];
     if (touches.length) result.prototype = touches;
     return result;
   }
@@ -636,9 +636,11 @@ function group(nodes: NodeProps[]): NodeProps[] {
  */
 /**
  * `above` is the rotation of what holds the node, in degrees, when the caller knows it. With `each`, every node has its
- * own entry with all its values: equal siblings are not joined, and styles are not listed apart.
+ * own entry with all its values: equal siblings are not joined, and styles are not listed apart. That is for a comparison,
+ * which leaves the prototype out.
  */
-export function props(root: DesignNode, context: Context, expand = false, above = 0, each = false): Props {
+export function props(asked: DesignNode, context: Context, expand = false, above = 0, each = false): Props {
+  const root = each ? still(asked) : asked;
   const variables = new Variables(context.variables, context.modes);
   const parts: Props['parts'] = [];
   const missing = new Set<string>();

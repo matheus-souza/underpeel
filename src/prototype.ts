@@ -21,14 +21,17 @@ const words = (code: string): string => oneLine(code).toLowerCase().replaceAll('
 
 function action({ connectionType, navigationType, destination }: NonNullable<Interaction['actions']>[number]): string[] {
   const kind = connectionType?.value, move = navigationType?.value;
-  if (kind === undefined) return [];
-  if (kind !== 'INTERNAL_NODE') return [ENDS[kind] ?? `${words(kind)} not read`];
+  // A field that the engine does not give is no action only when the others are not there either.
+  if (kind === 'NONE' || (kind === undefined && move === undefined && destination?.nodeId === undefined)) return [];
+  if (kind !== undefined && kind !== 'INTERNAL_NODE') return [ENDS[kind] ?? `${words(kind)} not read`];
   // The state of a component changes: its variants say that, and a library has thousands of these.
   if (move === 'SWAP_STATE') return [];
   const how = move === undefined ? 'go to' : MOVES[move] ?? words(move);
   if (destination?.nodeId === undefined) return [`${how} a node that is not set`];
   const id = oneLine(destination.nodeId);
-  return [destination.state === 'resolved' ? `${how} ${quote(oneLine(destination.name ?? ''))} [${id}]` : `${how} [${id}], which is not in the file`];
+  if (destination.state !== 'resolved') return [`${how} [${id}], which is not in the file`];
+  const name = destination.name?.trim() ? `${quote(oneLine(destination.name))} ` : '';
+  return [`${how} ${name}[${id}]`];
 }
 
 /** One line for each trigger, such as `on click: navigate to "Cart" [1:2]`. A change of state has none. */
@@ -39,4 +42,10 @@ export function interactions(node: DesignNode): string[] {
     return done.length ? [`${trigger?.value === undefined ? 'unknown trigger' : words(trigger.value)}: ${done.join(', then ')}`] : [];
   });
   return [...new Set(lines), ...(truncated ? ['more interactions not read'] : [])];
+}
+
+/** The node without its prototype. A comparison of screens is about what they show. */
+export function still(node: DesignNode): DesignNode {
+  const { prototype: _, ...said } = node['_figlens'] ?? {};
+  return { ...node, ...(node['_figlens'] && { _figlens: said }), ...(node.children && { children: node.children.map(still) }) };
 }
