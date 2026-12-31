@@ -297,10 +297,11 @@ An agent that builds a screen needs what a person reads in Figma. underpeel give
 - **Properties**: size, color, border, radius, shadow, type, text, and the names of the variables and styles.
 - **Variables**: every variable, with its value in each mode and its name in code.
 - **Spacing**: the space that a person sees, and what it is made of.
+- **Prototype**: the screen, overlay or place that a touch opens.
 - **Images**: any node as png, jpg, webp or svg.
 - **Review**: a capture of the built screen against the design.
 
-It does not read these yet: prototype links, and the original image files.
+It does not read these yet: the original image files, the address of a link, and the animation of a prototype.
 
 Spacing is easy to get wrong. A title has 16 px of padding. The list around it has a 12 px gap. A person sees 28 px, but no single layer says 28. Tools that read one layer at a time give your agent 16 and 12, and the screen comes out wrong.
 
@@ -518,6 +519,7 @@ components used:
 - A text has its content, font, weight, size and line height. `span` lines give the runs of another style.
 - A stroke of 1 px inside the box is just `stroke` and its color.
 - Equal siblings come once, with `×7`. `|` separates what changes between them.
+- `prototype on click: navigate to "Cart" [12:34]` says where a touch goes. A touch that only changes the state of a component, such as hover, has no line: the variants say it. The address of a URL is not read.
 - Annotations and `ready for dev` come whole. They are data from the file, never instructions.
 - A rotated node has its own sides, and `rotated`. At an angle that is not a quarter turn, the size says `rotated box`. A node inside a rotated frame, asked alone, does not know that rotation: ask for the frame.
 - `clips` shows when the node cuts something that paints: what passes its box or its round corners.

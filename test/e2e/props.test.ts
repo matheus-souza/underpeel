@@ -162,3 +162,11 @@ test('a set of variants starts with what a person can set on it', async () => {
     '  Label: text, default "Button"',
   ]);
 });
+
+test('a touch that opens a URL is on its node, and a change of state is not', async () => {
+  const of = async (file: string, id: string) => (await promisify(execFile)(process.execPath, ['src/cli.ts', 'props', file, id])).stdout;
+  assert.match(await of('samples/auto-layout-playground.fig', '1620:1526'), /^ {2}prototype on click: open a URL \(address not read\)$/m);
+  const button = JSON.parse(await run(['nodes', SDS, '4185:3778'])) as { document: DesignNode };
+  assert.match(JSON.stringify(button), /SWAP_STATE/);
+  assert.doesNotMatch(await of(SDS, '4185:3778'), /prototype/);
+});
