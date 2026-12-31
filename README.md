@@ -546,7 +546,7 @@ properties:
 ...
 ```
 
-- A variant has its options, in the order of the design. The default is the variant at the top left of the set, as in Figma. When no variant is there, no option has the mark.
+- A variant has its options, in the order of the layers. The default is the variant at the top left of the set, as in Figma. When no variant is there, no option has the mark. A map shows up to 20 options, and the number of the others.
 - `576 preferred` is how many components the design suggests for that place.
 - `15 of 18 combinations exist, not: ...` says that some variants are not in the design. The missing ones are named when they are 6 or fewer.
 

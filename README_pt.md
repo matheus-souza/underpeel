@@ -546,7 +546,7 @@ properties:
 ...
 ```
 
-- Uma variante tem as suas opções, na ordem do design. O padrão é a variante no canto superior esquerdo do conjunto, como no Figma. Quando nenhuma variante está ali, nenhuma opção tem a marca.
+- Uma variante tem as suas opções, na ordem das camadas. O padrão é a variante no canto superior esquerdo do conjunto, como no Figma. Quando nenhuma variante está ali, nenhuma opção tem a marca. Um mapa mostra até 20 opções, e a quantidade das outras.
 - `576 preferred` é quantos componentes o design sugere para aquele lugar.
 - `15 of 18 combinations exist, not: ...` diz que algumas variantes não estão no design. As que faltam têm nome quando são 6 ou menos.
 

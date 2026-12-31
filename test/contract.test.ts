@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contract, formatContract } from '../src/contract.ts';
+import { brief, contract, formatContract } from '../src/contract.ts';
 import type { DesignNode } from '../src/node.ts';
 import { bare, formatProps, props } from '../src/props.ts';
 
@@ -27,7 +27,7 @@ test('each property has its type, its options and its default, with the variants
     '  Label: text, default "Go\\n\\"now\\""',
     '  Has Icon: boolean, default false',
     '  Icon: component, default "Star", 2 preferred',
-    '  Other: component, default unknown component 5:2',
+    '  Other: component, default unknown component "5:2"',
     '  Content: slot',
   ]);
 });
@@ -42,8 +42,30 @@ test('the combinations that no variant has are named when they are few, whatever
 });
 
 test('no default is given when no variant is at the top left, and a name of another form gives no option', () => {
-  const node = set([variant('A=1', 10, 0), variant('A=2', 0, 10), variant('Loose')], { A: VARIANT, B: VARIANT });
-  assert.deepEqual(text(node), ['properties:', '  A: 1 | 2', '  B: no option read']);
+  const apart = [variant('A=1', 10, 0), variant('A=2', 0, 10)];
+  assert.deepEqual(text(set(apart, { A: VARIANT, B: VARIANT })), ['properties:', '  A: 1 | 2', '  B: no option read']);
+  // Placed by hand: half of a pixel is the same column.
+  assert.equal(text(set([variant('A=1', 0.5, 0), variant('A=2', 0, 10)], { A: VARIANT }))[1], '  A: 1 (default) | 2');
+  const { absoluteBoundingBox: _, ...unplaced } = variant('A=3');
+  assert.equal(text(set([variant('A=1'), unplaced], { A: VARIANT }))[1], '  A: 1 | 3');
+  // The variant that was not read can be the default.
+  assert.deepEqual(text(set([variant('A=1'), variant('A=1,5 px')], { A: VARIANT })),
+    ['properties:', '  A: 1', '  1 variant not read: the name is not a list of property=value']);
+});
+
+test('a text of the file never passes for a line of the answer', () => {
+  const node = { ...variant('Chip'), componentPropertyDefinitions: {
+    'A#1:1': { type: 'TEXT', defaultValue: 'unknown component x\n  Fake: boolean' }, 'B#1:2': { type: 'TEXT', defaultValue: '' },
+    'C#1:3': { type: 'INSTANCE_SWAP', defaultValue: 'x\n  Fake: text' },
+  } };
+  assert.deepEqual(text(node), ['properties:', '  A: text, default "unknown component x\\n  Fake: boolean"', '  B: text, default ""', '  C: component, default unknown component "x Fake: text"']);
+});
+
+test('a map has only the first options', () => {
+  const many = set(Array.from({ length: 900 }, (_, i) => variant(`Name=i${i}`, i * 20)), { Name: VARIANT, 'Label#1:2': { type: 'TEXT' } });
+  const [, options, label] = formatContract(brief(contract(many, {})!), bare);
+  assert.match(options!, /^ {2}Name: i0 \(default\) \| i1 \|.* \| i19 \+880$/);
+  assert.equal(label, '  Label: text');
 });
 
 test('props starts with the contract of a component, and an instance or a frame has none', () => {
