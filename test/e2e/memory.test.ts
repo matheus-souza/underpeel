@@ -16,21 +16,21 @@ const linux = { skip: process.platform !== 'linux' };
 const measure = (env: Record<string, string>) =>
   run(process.execPath, ['src/cli.ts', 'measure', SAMPLE, '175:4454'], { env: { ...process.env, ...env } });
 
-/** An image reads the whole file. A measure does not: the engine decodes only what the node uses. */
-test('with a limit of 250 MB, only the engine ends on the whole file, and the error says what to do', linux, async () => {
+/** An image reads the whole file. A measure does not: the engine decodes only what the node uses. With more processors it takes more, so the limit is far below. */
+test('with a limit of 150 MB, only the engine ends on the whole file, and the error says what to do', linux, async () => {
   const image = join(tmpdir(), `underpeel-memory-${process.pid}.png`);
   const render = run(process.execPath, ['src/cli.ts', 'render', SAMPLE, '175:4454', image],
-    { env: { ...process.env, UNDERPEEL_MEMORY: '250', UNDERPEEL_CUT: 'off' } });
+    { env: { ...process.env, UNDERPEEL_MEMORY: '150', UNDERPEEL_CUT: 'off' } });
   await assert.rejects(render, (e: { code: number; stderr: string }) => {
     assert.equal(e.code, 1);
     // Another test can have the turn of the engine.
-    assert.equal(e.stderr.replace(/^underpeel: waiting for another .*\n/, ''), 'underpeel: the engine ran out of memory (it could use 250 MB).\n'
+    assert.equal(e.stderr.replace(/^underpeel: waiting for another .*\n/, ''), 'underpeel: the engine ran out of memory (it could use 150 MB).\n'
       + 'Unset UNDERPEEL_CUT: with a cut, the engine reads much less.\n');
     return true;
   });
 });
 
-test('with the same limit, the engine measures the node, with and without a cut', linux, async () => {
+test('with a limit of 250 MB, the engine measures the node, with and without a cut', linux, async () => {
   for (const cut of ['', 'off']) {
     assert.match((await measure({ UNDERPEEL_MEMORY: '250', UNDERPEEL_CUT: cut })).stdout, /28 = 16 padding in Title \+ 12 gap/);
   }

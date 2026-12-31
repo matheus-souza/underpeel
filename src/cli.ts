@@ -12,6 +12,7 @@ import { propsCommand } from './commands/props.ts';
 import { renderCommand } from './commands/render.ts';
 import { reviewCommand } from './commands/review.ts';
 import { screensCommand } from './commands/screens.ts';
+import { tokensCommand } from './commands/tokens.ts';
 import { treeCommand } from './commands/tree.ts';
 import { updateCommand } from './commands/update.ts';
 import { clip } from './limit.ts';
@@ -23,6 +24,7 @@ const COMMANDS: Record<string, Command> = {
   compare: compareCommand,
   measure: measureCommand,
   props: propsCommand,
+  tokens: tokensCommand,
   audit: auditCommand,
   find: findCommand,
   render: renderCommand,

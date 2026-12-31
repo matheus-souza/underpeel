@@ -18,6 +18,7 @@ import { acquire, orphanIn, releaseAll, type Turn } from './lock.ts';
 import { memoryLimit, readMemory, watchedLimit } from './memory.ts';
 import type { DesignNode } from './node.ts';
 import { watchMemory } from './ps.ts';
+import type { RawValue, TokenFile } from './tokens.ts';
 
 const MAX_OUTPUT = MAX_ANSWER_MB * 1024 * 1024;
 
@@ -858,4 +859,34 @@ export async function readVariables(file: string, node?: string): Promise<Variab
     return [v.id, values] as const;
   });
   return { variables: Object.fromEntries(variables.map(v => [v.id, v.name])), modes: Object.fromEntries(modes) };
+}
+
+const TOKEN_TYPES: Record<string, string> = { COLOR: 'color', FLOAT: 'number', STRING: 'string', BOOLEAN: 'boolean' };
+
+/** The local variables of the file, or those that a node uses and the ones that they point at, with every value. */
+export async function readTokens(file: string, node?: string): Promise<TokenFile> {
+  type Given = number | string | boolean | { type?: string; id?: string } | null;
+  const { variables, collections = [], missingVariables = [], _figlens } = parsed<{
+    collections?: (Collection & { name: string })[];
+    variables?: { id: string; name: string; resolvedType: string; variableCollectionId: string;
+      codeSyntax?: Record<string, string>; valuesByMode?: Record<string, Given> }[];
+    missingVariables?: string[];
+    _figlens?: { extendedCollections?: unknown[] };
+  }>(await run(['variables', file, ...(node === undefined ? [] : [node])], [node ?? VARIABLES]));
+  if (!variables) throw badAnswer('the engine returned no variables');
+  const raw = (value: Exclude<Given, null>): RawValue =>
+    typeof value === 'object' && value.id !== undefined ? { alias: value.id } : value as RawValue;
+  return {
+    collections: collections.map(({ id, name, defaultModeId, modes }) =>
+      ({ id, name, modes: modes.map(m => ({ id: m.modeId, name: m.name, default: m.modeId === defaultModeId })) })),
+    tokens: variables.map(v => ({
+      id: v.id, name: v.name, type: TOKEN_TYPES[v.resolvedType] ?? v.resolvedType.toLowerCase(),
+      collection: v.variableCollectionId, code: v.codeSyntax ?? {},
+      values: Object.fromEntries(Object.entries(v.valuesByMode ?? {})
+        // The engine gives null for a kind of value that it does not know.
+        .flatMap(([mode, value]) => value === null ? [] : [[mode, raw(value)]])),
+    })),
+    missing: missingVariables,
+    extended: _figlens?.extendedCollections?.length ?? 0,
+  };
 }
