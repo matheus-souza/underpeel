@@ -16,6 +16,7 @@ CLI and MCP server that read local `.fig` files for AI agents: screens, componen
 
 - `npm run check` before each commit. It runs lint, types and unit tests with a minimum coverage of 90%.
 - Every change enters `main` through a PR with a Conventional Commits title. Merge (squash) only with green CI: `gh pr checks --watch && gh pr merge --squash`.
+- When a person who uses underpeel sees the change, put a paragraph `Release note: ...` in the body of the PR: what changes for that person, in one or two sentences. Without it, the notes of the version show the title of a `feat`, a `fix` or a `perf`, and nothing for the other types.
 - Do not turn a rule off or lower the coverage to make CI pass. Explain the reason in the PR.
 - `npm run samples && npm run test:e2e` when the change touches the engine, the measure or the CLI.
 - `npm run test:package` when the change touches `install.sh`, `scripts/package.sh` or the launcher. It needs the sample.

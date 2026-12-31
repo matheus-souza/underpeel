@@ -1,7 +1,7 @@
 /**
  * Opens the pull request of a new version. Merging it starts the release workflow, which publishes after an approval.
  *
- *   npm run release                    the next version, from the titles of the merged pull requests
+ *   npm run release                    the next version, from the merged pull requests
  *   npm run release -- 0.2.0           that version
  *   npm run release -- --dry-run       only shows the version and its notes
  *   node scripts/release.ts --notes 0.2.0   prints the notes of a version, for the workflow
@@ -26,14 +26,22 @@ export function nextVersion(published: string, titles: string[], current = publi
   return (x - a || y - b || z - c) > 0 ? next : `${a}.${b}.${c + 1}`;
 }
 
-const HEADINGS: [string, string][] = [['!', 'Breaking'], ['feat', 'New'], ['fix', 'Fixed'], ['perf', 'Faster']];
+const HEADINGS: [string, string][] = [['!', 'Breaking'], ['feat', 'New'], ['fix', 'Fixed'], ['perf', 'Faster'], ['', 'Changed']];
 
-/** The section of a version. Only what changes for a person who uses underpeel has a line. */
-export function sectionOf(version: string, date: string, titles: string[]): string {
+/** The `Release note:` paragraph of a pull request, in one line. A heading or a block of code ends it too. */
+export const releaseNote = (body: string): string | undefined =>
+  /^(?:\*\*)?Release note:(?:\*\*)?[ \t]*(\S.*(?:\r?\n(?!\s*$|#|```).+)*)/im.exec(body)?.[1]!.replace(/\s+/g, ' ').trim();
+
+/** The section of a version. Only what changes for a person who uses underpeel has a line. A note takes the place of its title. */
+export function sectionOf(version: string, date: string, titles: string[], notes = new Map<string, string>()): string {
   const parts = HEADINGS.flatMap(([kind, heading]) => {
     const lines = titles.flatMap(title => {
       const [, type, breaks, text] = TITLE.exec(title) ?? [];
-      return (breaks ?? type) === kind ? [`- ${text!.charAt(0).toUpperCase()}${text!.slice(1)}`] : [];
+      const number = / \(#(\d+)\)$/.exec(title)?.[1], note = number && notes.get(number);
+      const known = HEADINGS.some(([name]) => name === (breaks ?? type));
+      if (known ? (breaks ?? type) !== kind : kind || !note) return [];
+      const line = note ? `${note.replace(/\.$/, '')} (#${number})` : text!;
+      return [`- ${line.charAt(0).toUpperCase()}${line.slice(1)}`];
     });
     return lines.length ? [`**${heading}**\n${lines.join('\n')}`] : [];
   });
@@ -72,7 +80,14 @@ function main(args: string[]): void {
   const titles = run('git', 'log', '--format=%s', `v${published}..origin/main`).split('\n').filter(Boolean);
   if (!titles.length) throw new Error(`nothing new after ${published}`);
   const version = asked ?? nextVersion(published, titles, current);
-  const section = sectionOf(version, new Date().toISOString().slice(0, 10), titles);
+  const merged = JSON.parse(run('gh', 'pr', 'list', '--state', 'merged', '--base', 'main', '--limit', '200', '--json', 'number,body')) as { number: number; body: string }[];
+  const notes = new Map<string, string>();
+  for (const { number, body } of merged) {
+    const note = releaseNote(body);
+    if (note) notes.set(`${number}`, note);
+    else if (/release note:/i.test(body) && titles.some(title => title.endsWith(` (#${number})`))) console.error(`warning: the release note of #${number} was not read`);
+  }
+  const section = sectionOf(version, new Date().toISOString().slice(0, 10), titles, notes);
   console.log(section);
   if (dry) return;
   const branch = `chore/version-${version}`;
