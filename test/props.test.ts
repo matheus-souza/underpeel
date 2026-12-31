@@ -270,6 +270,16 @@ test('what the engine says that it leaves out is named on the node', () => {
   assert.equal(line(root, '1:2'), '1:2 TEXT w 100, h 20, font Inter 400 16, line 22.4, fill image (fill), hyperlinks not read, leadingTrim not read, opentypeFlags not read, imageTransform not read: "Go"');
 });
 
+test('what the images of the engine do not show as Figma does is named on the layer, once', () => {
+  const root = frame([node('1:2', 'RECTANGLE', {
+    fills: [hex('000000')],
+    _figlens: { renderDiagnostics: [
+      { feature: 'gradient', state: 'approximate' }, { feature: 'gradient', state: 'approximate' }, { feature: 'effect', state: 'skipped' },
+    ] },
+  })]);
+  assert.equal(line(root, '1:2'), '1:2 RECTANGLE "1:2" w 100, h 20, fill #000000, gradient approximate in render, effect not drawn in render');
+});
+
 test('a fill and a shadow keep their blend', () => {
   const root = frame([node('1:2', 'RECTANGLE', {
     fills: [{ ...hex('000000'), blendMode: 'MULTIPLY' }, { ...hex('ffffff'), blendMode: 'NORMAL' }],

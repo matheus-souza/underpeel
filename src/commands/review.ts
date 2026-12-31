@@ -33,7 +33,7 @@ function rowsBelow(below: number, { capture, total }: Comparison, { top, bottom 
 function formatRegion({ x, y, width, height, text, image, layers }: Region): string {
   const [left, top, wide, high] = [x, y, width, height].map(Math.round);
   const mark = text ? ' (text)' : image ? ' (image)' : '';
-  const names = layers.map(l => `${oneLine(l.name)} [${l.id}]`).join(', ') || 'no layer';
+  const names = layers.map(l => `${oneLine(l.name)} [${l.id}]${l.drawn ? ` (${l.drawn} in render)` : ''}`).join(', ') || 'no layer';
   return `x=${left} y=${top} ${wide}x${high}${mark}: ${names}`;
 }
 

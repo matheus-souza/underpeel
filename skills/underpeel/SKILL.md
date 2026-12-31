@@ -53,6 +53,6 @@ A response never passes 16,000 bytes. `incomplete` means that it does not have e
 Capture the built screen as PNG and run `underpeel review design.fig <node> capture.png`. Fix each region and run it again. On Android, `adb exec-out screencap -p > screen.png` takes it. Cut the system bars with `--crop-top N --crop-bottom N`, in capture pixels.
 
 - `no differences found` does not prove that the screen is right: 1 px shifts, light borders and small color differences can pass. Check the spacing with `underpeel measure`. `--strict` finds more, with false alarms on a reduced capture or another font. `--spacing` (experimental) adds lines in px per space: a line is worth a look, and no line proves nothing.
-- `(text)`: the font can differ. Change the code only if the text, size, weight or position is wrong.
+- `(text)`: the font can differ. Change the code only if the text, size, weight or position is wrong. `(approximate in render)` or `(skipped in render)`: the engine does not draw that layer as Figma does, so ask the user before you change it. No mark is no guarantee.
 - A layer that shows data from a server or a clock: run again with `--ignore <id>`. Tell the user what you ignored.
 - `underpeel render design.fig <node> out.png` writes the image of a node. Use it only to see the layout: an image costs more tokens than the text.

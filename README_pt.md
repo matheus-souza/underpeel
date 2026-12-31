@@ -523,7 +523,7 @@ components used:
 - `clips` aparece quando o nó corta algo que pinta: o que passa da caixa ou dos cantos redondos.
 - `colors match mode "Dark"` no primeiro nó é uma dedução: só esse modo explica todas as cores ligadas a variáveis. Sem certeza, a nota não aparece.
 - `differs inside: --expand` diz que duas linhas se leem iguais, mas as instâncias são diferentes por dentro.
-- O que o `props` não lê diz `not read`.
+- O que o `props` não lê diz `not read`. O que uma imagem do `render` deixa de fora ou mostra de outro jeito diz `not drawn in render` ou `approximate in render`: os valores da linha continuam certos.
 - O fim lista cada variável e componente uma vez. `--json` tem os mesmos dados. Uma resposta acima do limite é um mapa, com um `<node>` para pedir em cada linha.
 
 ### Variáveis e seus modos
@@ -722,6 +722,7 @@ x=310 y=96 99x120: Text Link List [I175:4454;2162:8659], List item [I175:4454;21
 
 - A primeira linha é o resumo. Cada outra linha é uma região: posição e tamanho em pixels do nó e até três camadas embaixo dela.
 - `(text)` diz que todas as camadas ali são textos. A captura pode usar outra fonte, então olhe antes de mudar o código. `(image)` diz que todas são imagens.
+- `(approximate in render)` ou `(skipped in render)` depois de uma camada: o motor não a desenha como o Figma. Compare essa camada com o Figma antes de mudar o código. Um aviso `Render approximate` diz o motivo, com os ids das camadas. Sem aviso, a imagem ainda pode ser diferente do Figma.
 - A captura mostra só o nó, a partir do canto superior esquerdo. O underpeel tira a densidade da largura: uma captura três vezes mais larga é 3x.
 - Uma barra de status no topo empurra tudo para baixo: corte a barra com `--crop-top`. Linhas abaixo do nó não são comparadas, e um aviso diz isso.
 - Uma captura mais baixa é um erro. `--full-page` diz que a captura é a página inteira, e as linhas que faltam viram uma região.

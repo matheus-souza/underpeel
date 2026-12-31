@@ -416,3 +416,26 @@ test('a capture that starts above the node says so before the spacings', async (
   assert.ok(!(await spacings([0, 24, 24, 24], [], { uncompared: { below: 48 } }))[0]!.startsWith('warning'));
   assert.ok(!(await spacings([8, 8, 8, 8]))[0]!.startsWith('warning'));
 });
+
+test('the warnings about the layers come together, and a region marks a layer that the engine draws in another way', async () => {
+  const at = (id: string) => `Render approximate at node ${id} (effects[0]): Blur sees only the export`;
+  fakeEngine({
+    regionCount: 2,
+    regions: [region('Card', { nodes: [{ id: '1:3', type: 'FRAME', name: 'Card' }, { id: '1:9', type: 'TEXT', name: 'Title' }] }), region('Label')],
+    warnings: [
+      'font missing', at('1:3'), at('1:4'), at('1:3'), at('1:5'), at('I1:6;2:1'), 'Render skipped at node 1:7 (effects[1].type): Not rendered',
+      'Image aa at node 1:8 is not in the .fig; it is drawn empty', 'Image bb at node 1:9 is not in the .fig; it is drawn empty',
+    ],
+  });
+  const lines = await review();
+  assert.deepEqual(lines.slice(1), [
+    'x=10 y=20 31x40: Card [1:3] (approximate in render), Title [1:9]',
+    'x=10 y=20 31x40: Label [1:2]',
+    'warning: font missing',
+    'warning: Render approximate: Blur sees only the export [1:3, 1:4, 1:5] +1',
+    'warning: Render skipped: Not rendered [1:7]',
+    'warning: Image not in the .fig; it is drawn empty [1:8, 1:9]',
+  ]);
+  const { regions } = JSON.parse(await reviewCommand.run(['a.fig', '1:1', capture, '--json'])) as { regions: { layers: { drawn?: string }[] }[] };
+  assert.deepEqual(regions.map(r => r.layers.map(l => l.drawn)), [['approximate', undefined], [undefined]]);
+});
