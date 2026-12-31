@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import {
   chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -16,8 +17,8 @@ const MB = 1024 * 1024;
 export const MAX_FOLDER = 200 * MB, MAX_ANSWER = 32 * MB;
 /** An answer that nobody used for this long goes away. */
 export const MAX_DAYS = 7;
-/** Change it when the meaning of an answer changes. */
-const FORMAT = 1;
+/** An answer also depends on our cut: a version that corrects it asks again. */
+const { version: VERSION } = createRequire(import.meta.url)('../package.json') as { version: string };
 /** The files of this module, and of no other program. The second form is one that was not finished. */
 const NAME = /^[0-9a-f]{64}\.gz(?:\.\d+)?$/;
 
@@ -41,10 +42,10 @@ function identity(path: string): string {
 }
 
 /** The name of an answer. `ids` are the nodes of the cut: the same words on another cut have another answer. */
-export function answerKey(engine: string, args: string[], ids: string[] | undefined): string | undefined {
+export function answerKey(engine: string, args: string[], ids: string[] | undefined, version = VERSION): string | undefined {
   if (!ONLY_ANSWER.has(args[0]!)) return undefined;
   try {
-    return createHash('sha256').update(JSON.stringify([FORMAT, identity(engine), identity(args[1]!), args, ids ?? null])).digest('hex');
+    return createHash('sha256').update(JSON.stringify([version, identity(engine), identity(args[1]!), args, ids ?? null])).digest('hex');
   } catch {
     return undefined;
   }
@@ -57,6 +58,14 @@ function ownFolder(): string | undefined {
   if (!found?.isDirectory() || found.uid !== (process.getuid?.() ?? found.uid)) return undefined;
   if (found.mode & 0o077) chmodSync(folder, 0o700);
   return folder;
+}
+
+function discard(path: string): void {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    // The next answer goes over it, or the next sweep tries again.
+  }
 }
 
 export function savedAnswer(key: string): string | undefined {
@@ -74,21 +83,20 @@ export function savedAnswer(key: string): string | undefined {
   } catch (error) {
     if (path !== undefined && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
       debug('a saved answer cannot be read');
-      try {
-        rmSync(path, { force: true });
-      } catch {
-        // The next answer goes over it.
-      }
+      discard(path);
     }
     return undefined;
   }
 }
 
-/** False for an answer that is not complete, or that the engine stopped for lack of time: the next one can be better. */
+/** False for an answer that is not complete, has an error, or that the engine stopped for lack of time: the next one can be better. */
 function worthSaving(args: string[], answer: string): boolean {
   if (!answer.trim() || Buffer.byteLength(answer) > MAX_ANSWER) return false;
   try {
-    for (const line of args.includes('--ids') ? answer.trim().split('\n') : [answer]) JSON.parse(line);
+    for (const line of args.includes('--ids') ? answer.trim().split('\n') : [answer]) {
+      const reply = JSON.parse(line) as { error?: unknown } | null;
+      if (!reply || reply.error) return false;
+    }
   } catch {
     return false;
   }
@@ -109,7 +117,7 @@ export function saveAnswer(key: string, args: string[], answer: string): void {
     renameSync(part, path);
   } catch (error) {
     debug(`the answer was not saved: ${(error as NodeJS.ErrnoException).code ?? 'error'}`);
-    if (part !== undefined) rmSync(part, { force: true });
+    if (part !== undefined) discard(part);
   }
 }
 

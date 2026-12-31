@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
-import { answersFolder, answersSize, clearAnswers, sweepAnswers } from '../src/answers.ts';
+import { answerKey, answersFolder, answersSize, clearAnswers, sweepAnswers } from '../src/answers.ts';
 import { cacheCommand } from '../src/commands/cache.ts';
 import { findNodes, listPages, readNode, readNodes } from '../src/engine.ts';
 
@@ -69,9 +69,17 @@ test('another engine answers again', async () => {
   assert.equal(called(), 2);
 });
 
+test('another version of underpeel asks again, because it can have another cut', () => {
+  const key = (version?: string) => answerKey(engine, ['tree', fig], undefined, version);
+  assert.equal(key(), key());
+  assert.notEqual(key(), key('9.9.9'));
+});
+
 test('an error, a bad answer and a search that ran out of time are not saved', async () => {
   answers('echo "figlens: no" >&2; exit 1');
   await assert.rejects(readNode(fig, '1:1'));
+  answers(`echo '{"nodeId":"1:1","error":"out of memory"}'`);
+  await assert.rejects(readNodes(fig, ['1:1']));
   answers(`echo '{"document":'`);
   await assert.rejects(readNode(fig, '1:1'));
   answers(`echo '{"results":[],"coverage":{"complete":false,"limits":{"deadlineMs":15000},"reasons":[{"code":"deadline"}]}}'`);
@@ -120,6 +128,11 @@ test('a folder that is a link is not used, and a disk that refuses does not stop
   assert.deepEqual(readdirSync(other), []);
   rmSync(answersFolder());
   writeFileSync(answersFolder(), '');
+  assert.equal((await readNode(fig, '1:1')).name, 'one');
+  rmSync(answersFolder());
+  const args = ['nodes', fig, '1:1'];
+  mkdirSync(join(answersFolder(), `${answerKey(engine, args, ['1:1'])}.gz`), { recursive: true });
+  mkdirSync(join(answersFolder(), `${answerKey(engine, args, ['1:1'])}.gz.${process.pid}`));
   assert.equal((await readNode(fig, '1:1')).name, 'one');
 });
 
