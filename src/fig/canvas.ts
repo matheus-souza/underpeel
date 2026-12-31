@@ -4,14 +4,17 @@ import { bad, TooLarge } from './error.ts';
 
 const MAGIC = 'fig-kiwi';
 /** The magic and the version. */
-const HEADER = 12;
+export const HEADER = 12;
 /** Larger than any real message. A small chunk can ask for much more memory. */
 export const MAX_INFLATED = 1024 ** 3;
 
 export interface Canvas { header: Buffer; chunks: Buffer[] }
 
+/** True when the data starts as the `canvas.fig` of a design file. */
+export const isCanvas = (data: Buffer): boolean => data.toString('latin1', 0, MAGIC.length) === MAGIC;
+
 export function readCanvas(data: Buffer): Canvas | undefined {
-  if (data.toString('latin1', 0, MAGIC.length) !== MAGIC) return undefined;
+  if (!isCanvas(data)) return undefined;
   const chunks: Buffer[] = [];
   for (let at = HEADER; at < data.length;) {
     if (at + 4 > data.length) bad('a chunk has no length');

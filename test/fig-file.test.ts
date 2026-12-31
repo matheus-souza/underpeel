@@ -63,6 +63,28 @@ test('only a large canvas.fig is worth a cut', () => {
   assert.equal(worthCutting(join(dir, 'none.fig')), false);
 });
 
+/** A .fig of an old Figma: the canvas.fig itself, with no ZIP around it. */
+const bare = (canvas: Buffer): string => {
+  const file = path();
+  writeFileSync(file, canvas);
+  return file;
+};
+
+test('an old .fig, with no ZIP, gives the same cut, also with no ZIP', () => {
+  const canvas = canvasBytes(message, { extra: [Buffer.from('a thumbnail')] });
+  const out = path(), same = path();
+  assert.deepEqual(cutFile(bare(canvas), ['1:1'], out), { cut: true, nodes: { kept: 3, total: 4 }, blobs: { kept: 0, total: 0 } });
+  cutFile(writeFig(path(), [entry('canvas.fig', canvas)]), ['1:1'], same);
+  assert.deepEqual(readFileSync(out), contents(same)[0]!.data);
+  assert.equal(worthCutting(bare(canvas)), false);
+  assert.equal(worthCutting(bare(canvasBytes(message, { extra: [Buffer.alloc(WORTH_CUTTING)] }))), true);
+  assert.deepEqual(cutFile(bare(canvas), ['1:1'], path(), canvas.length - 1), { cut: false, reason: 'canvas.fig is too large to read', memory: true });
+  // A canvas.fig that is cut short says what a ZIP with it says.
+  assert.deepEqual(cutFile(bare(canvas.subarray(0, -1)), ['1:1'], path()), {
+    cut: false, reason: 'not a .fig that underpeel can read: a chunk is longer than the file',
+  });
+});
+
 test('a Figma link is not a node id', () => {
   const file = fig(canvasBytes(message));
   assert.deepEqual(cutFile(file, ['https://www.figma.com/design/abc/x?node-id=1-1'], path()), { cut: false, reason: 'not a node id' });

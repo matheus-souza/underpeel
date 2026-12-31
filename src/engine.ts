@@ -332,9 +332,10 @@ async function run(args: string[], ids?: string[], words = (said: string): strin
     if (made && typeof made.part !== 'string') ofTheCut = made.part;
     else if (made) {
       const part = made.part as string;
-      // As the JSON of an answer has a path, and then as a plain text has it.
+      // As the JSON of an answer has a path, and then as a plain text has it. By a function, because a name can have
+      // the marks of a replacement, such as `$&`.
       const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
-      const said = (text: string): string => text.replaceAll(inJson(part), inJson(file)).replaceAll(part, file);
+      const said = (text: string): string => text.replaceAll(inJson(part), () => inJson(file)).replaceAll(part, () => file);
       try {
         return said(await read(args.with(1, part), 'cut'));
       } catch (error) {

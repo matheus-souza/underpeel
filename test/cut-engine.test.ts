@@ -458,3 +458,14 @@ test('no answer says the path of the cut when the temporary folder is a link', a
   assert.equal((await readNode(file, '1:1')).name, file);
   assert.notEqual(read()[0], file);
 });
+
+test('a name with the marks of a replacement stays as it is', async () => {
+  engine(`echo '{"path":"'"$2"'.png","width":1,"height":1}'`);
+  for (const name of ['$5 $$.fig', 'x$&y.fig']) {
+    const path = fig(name);
+    for (const cut of ['', 'off']) {
+      process.env['UNDERPEEL_CUT'] = cut;
+      assert.equal((await renderNode(path, '1:1', join(dir, 'a.png'))).path, `${path}.png`);
+    }
+  }
+});

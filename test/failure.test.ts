@@ -56,6 +56,7 @@ test('a file that is empty, incomplete, or not a .fig says which of them', () =>
   assert.doesNotMatch(run({ said }).message, /EOCD|Zip archive/);
   const zip = { size: 9, zip: true };
   for (const one of ['invalid Zip archive: No CDFH found', 'Invalid checksum', 'corrupt deflate stream', 'Failed to parse block header: X',
+    'chunk at byte 9558 claims 120561575 bytes past the end', 'truncated chunk header at byte 12',
     'no canvas.fig (invalid Zip archive: Invalid local file header)']) {
     says(run({ said: `a.fig: ${one}`, head: zip }), 'file', /^a\.fig is damaged/, /Copy it again/);
   }

@@ -1,7 +1,7 @@
 /** Writes a .fig with only some nodes and what they use. The engine reads it in place of the whole file. */
-import { closeSync, openSync, rmSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { compress, inflate, isZstd, MAX_INFLATED, readCanvas, writeCanvas } from './canvas.ts';
+import { compress, HEADER, inflate, isCanvas, isZstd, MAX_INFLATED, readCanvas, writeCanvas } from './canvas.ts';
 import { cutMessage, type Kept } from './cut-message.ts';
 import { bad, FigFormatError, TooLarge } from './error.ts';
 import { parseSchema } from './kiwi.ts';
@@ -18,12 +18,19 @@ const CANVAS = Buffer.from('canvas.fig');
  */
 export const WORTH_CUTTING = 750_000;
 
-/** The bytes of `canvas.fig`, from the list of the ZIP only. Undefined when the file is not a ZIP that has one. */
+/** An old Figma saved the `canvas.fig` itself as the .fig, with no ZIP around it. */
+function bareEntry(fd: number): Entry | undefined {
+  const { size } = fstatSync(fd);
+  if (size < HEADER || !isCanvas(readAt(fd, 0, HEADER))) return undefined;
+  return { name: CANVAS, flags: 0, method: STORED, time: 0, crc: 0, compressed: size, size, at: 0 };
+}
+
+/** The bytes of `canvas.fig`, without a read of its content. Undefined when the file has none. */
 export function canvasSize(file: string): number | undefined {
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
-    return readZip(fd).find(e => e.name.equals(CANVAS))?.size;
+    return (bareEntry(fd) ?? readZip(fd).find(e => e.name.equals(CANVAS)))?.size;
   } catch {
     // The engine says what is wrong with the file.
     return undefined;
@@ -36,6 +43,7 @@ export function canvasSize(file: string): number | undefined {
 export const worthCutting = (file: string): boolean => (canvasSize(file) ?? 0) >= WORTH_CUTTING;
 
 function content(fd: number, { at, compressed, method }: Entry, maxOutputLength: number): Buffer {
+  if (compressed > maxOutputLength) throw new TooLarge('canvas.fig is too large to read');
   const data = readAt(fd, at, compressed);
   if (method === STORED) return data;
   try {
@@ -66,7 +74,8 @@ function cutCanvas(fd: number, entry: Entry, ids: string[], most: number): { dat
 export function cutFile(file: string, ids: string[], out: string, most = MAX_INFLATED): CutResult {
   const fd = openSync(file, 'r');
   try {
-    const entries = readZip(fd);
+    const bare = bareEntry(fd);
+    const entries = bare ? [bare] : readZip(fd);
     const canvases = entries.filter(e => e.name.equals(CANVAS));
     if (canvases.length !== 1) return { cut: false, reason: 'the file has no single canvas.fig' };
     const [entry] = canvases as [Entry];
@@ -76,9 +85,13 @@ export function cutFile(file: string, ids: string[], out: string, most = MAX_INF
     const target = openSync(out, 'wx', 0o600);
     let written = false;
     try {
+      // In the format of the file: the engine finds the images of an old one only in that format.
+      if (bare) writeFileSync(target, data);
       // `canvas.fig` is stored: its chunks are compressed already.
-      writeZip(target, fd, entries.map(e => e !== entry ? e
-        : { ...e, method: STORED, crc: crc32(data), compressed: data.length, size: data.length, data }));
+      else {
+        writeZip(target, fd, entries.map(e => e !== entry ? e
+          : { ...e, method: STORED, crc: crc32(data), compressed: data.length, size: data.length, data }));
+      }
       written = true;
     } finally {
       closeSync(target);

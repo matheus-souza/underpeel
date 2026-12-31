@@ -28,6 +28,10 @@ A run removes the cuts of processes that are gone. From another PID namespace wi
 
 One page at a time was simpler, but took 34 reads in a file of 33 pages.
 
+## A .fig with no ZIP
+
+An old Figma saved the `canvas.fig` itself as the `.fig`. The engine reads it since figlens 0.15.0. The cut of such a file also has no ZIP: the engine finds the images of an old file only in that format.
+
 ## Left out
 
 - The cut reads the Kiwi format, but it does not resolve instances. Only the engine does (ADR 0001).
