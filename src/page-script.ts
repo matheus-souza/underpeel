@@ -40,19 +40,22 @@ const SCRIPT = String.raw`(selector => {
   const SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon';
   const unpainted = s => +s.opacity === 0 || ((s.fill === 'none' || clear(s.fill)) && (s.stroke === 'none' || clear(s.stroke)));
   // The box of a use element counts all that its symbol has, also an empty square. So every shape there must paint.
-  const sprite = use => {
+  const sprite = (use, bare) => {
     const href = use.href.baseVal, target = href.startsWith('#') && use.getRootNode().getElementById(href.slice(1));
     if (!target) return false;
     const all = (target.matches(SHAPES) ? [target] : [...target.querySelectorAll(SHAPES + ',use')]).map(p => [p, getComputedStyle(p)]).filter(([, s]) => s.display !== 'none');
-    return all.every(([p, s]) => p.tagName !== 'use' && s.visibility !== 'hidden' && !unpainted(s));
+    // A bare use element gives no paint, so each shape needs its own.
+    const paints = p => { const own = p.closest('[fill]:not([fill=none]),[stroke]:not([stroke=none])'); return !!own && target.contains(own); };
+    return all.every(([p, s]) => p.tagName !== 'use' && s.visibility !== 'hidden' && !unpainted(s) && (!bare || paints(p)));
   };
   // What an icon draws is smaller than its element. A design gives the shape without its stroke.
   const drawn = node => {
     const ends = [...node.querySelectorAll(SHAPES + ',use')].filter(p => !p.closest('defs,clipPath,mask,symbol')).flatMap(p => {
       const b = p.getBBox(), m = p.getScreenCTM(), s = getComputedStyle(p);
-      if (!m || !(b.width || b.height) || s.display === 'none' || s.visibility === 'hidden') return [];
+      // A shape that is not drawn, also by a group around it, has no rectangle.
+      if (!m || !(b.width || b.height) || !p.getClientRects().length || s.visibility === 'hidden') return [];
       // Many icons have an empty square around them.
-      if (unpainted(s) || (p.tagName === 'use' && !sprite(p))) return [];
+      if (p.tagName === 'use' ? +s.opacity === 0 || !sprite(p, unpainted(s)) : unpainted(s)) return [];
       const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => [x * m.a + y * m.c + m.e, x * m.b + y * m.d + m.f]);
       const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
       return [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]];

@@ -63,7 +63,7 @@ Avatar Block [2236:16098]
 - Cada espaço tolera 1 px. Cores, fontes e imagens não são conferidas: compare também uma captura PNG.
 - O arquivo tem os textos da página, sem senhas. Não faça commit dele. O limite é de 5.000 elementos.
 - Ele não vê o que o CSS desenha com `::before` e `::after`, nem o interior de um `iframe`.
-- Um ícone é medido pelo que ele desenha, também com `<use>` de um símbolo da página. Se o símbolo está em outro arquivo, usa outro símbolo ou tem um quadrado vazio em volta do desenho, conta o `svg` inteiro.
+- Um ícone é medido pelo que ele desenha, também com `<use>` de um símbolo da página. Se o símbolo está em outro arquivo, usa outro símbolo ou tem um quadrado vazio em volta do desenho, ele não conta: sem outra forma, conta o `svg` inteiro.
 
 ## Conferência de espaços (experimental)
 
