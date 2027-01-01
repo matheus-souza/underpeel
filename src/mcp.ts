@@ -106,7 +106,7 @@ const TOOLS: Record<string, Tool> = {
   },
   render: {
     command: renderCommand,
-    description: 'Save a node as image.',
+    description: 'Save a node image.',
     positionals: ['file', 'node', 'out'],
     properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg or folder' }, scale: { type: 'number' }, originals: { type: 'boolean' }, icons: { type: 'boolean' }, from: FROM },
     required: [],
@@ -114,7 +114,7 @@ const TOOLS: Record<string, Tool> = {
   review: {
     command: reviewCommand,
     description: 'Compare a node with a PNG or page.json (CLI: review --page-script). '
-      + 'PNG misses 1 px shifts, light borders, small color differences.',
+      + 'PNG misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {
       ...TARGET, capture: STRING,
