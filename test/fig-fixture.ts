@@ -38,11 +38,12 @@ function typeOf(spec: Spec, name: string): number {
   return at < 0 ? spec.length : at;
 }
 
-export function schemaBytes(spec: Spec = SPEC): Buffer {
+/** `numberOf` gives the number of a field, in place of its position. */
+export function schemaBytes(spec: Spec = SPEC, numberOf = (_definition: string, position: number): number => position): Buffer {
   return Buffer.from([...uint(spec.length), ...spec.flatMap(([name, kind, fields]) => [
     ...text(name), kind, ...uint(fields.length), ...fields.flatMap((field, i) => {
       const [own, type = 'uint'] = field.split(':');
-      return [...text(own!), ...int(typeOf(spec, type.replace('[]', ''))), type.endsWith('[]') ? 1 : 0, ...uint(i + 1)];
+      return [...text(own!), ...int(typeOf(spec, type.replace('[]', ''))), type.endsWith('[]') ? 1 : 0, ...uint(numberOf(name, i + 1))];
     }),
   ])]);
 }
@@ -91,11 +92,11 @@ export const node = (id: string, type: string, parent?: string, more: object = {
   ...more,
 });
 
-export function canvasBytes(message: Buffer, { zstd = true, spec = SPEC, extra = [] as Buffer[] } = {}): Buffer {
+export function canvasBytes(message: Buffer, { zstd = true, spec = SPEC, schema = schemaBytes(spec), extra = [] as Buffer[] } = {}): Buffer {
   const header = Buffer.alloc(12);
   header.write('fig-kiwi');
   header.writeUInt32LE(101, 8);
-  return writeCanvas({ header, chunks: [deflateRawSync(schemaBytes(spec)), (zstd ? zstdCompressSync : deflateRawSync)(message), ...extra] });
+  return writeCanvas({ header, chunks: [deflateRawSync(schema), (zstd ? zstdCompressSync : deflateRawSync)(message), ...extra] });
 }
 
 export const entry = (name: string, data: Buffer, deflate = false): Output => {

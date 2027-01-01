@@ -8,6 +8,7 @@ CLI and MCP server that read local `.fig` files for AI agents: screens, componen
 - Writing: ASD-STE100, about 80%. Short sentences, active voice, one term per concept.
 - Only `src/engine.ts` knows figlens (ADR 0001). `src/measure.ts` is pure: no file, process or network.
 - Visual spacing comes from geometry (ADR 0002).
+- The cut of a `.fig` has two programs: `native/` in Rust, and `src/fig/` in Node for a computer where the first one does not run (ADR 0015). Change the two together. `npm run build:native` builds the first one.
 - Node runs the TypeScript directly. Use only erasable syntax: no `enum`, no `namespace`.
 - A new dependency needs a reason in the PR. Versions are exact.
 - Each line of output costs tokens. Show only what changes the decision of the agent.

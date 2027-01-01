@@ -122,6 +122,13 @@ says '28 = 16 padding in Title + 12 gap'
 downloaded=$(ls -A "$work/cache" | grep -vx underpeel || true)
 [ -z "$downloaded" ] || bad 'the engine of the package was not used'
 
+if [ -n "$(find "$home/.local/share/underpeel/$version/app/native" -name underpeel-cut 2>/dev/null)" ]; then
+  step 'the cut runs in the Rust program'
+  env -i HOME="$home" PATH=/usr/bin:/bin UNDERPEEL_CACHE=off UNDERPEEL_DEBUG=1 "$command" measure "$sample" 175:4454 >"$work/output" 2>&1 || bad 'measure failed'
+  says 'engine on a cut of the file'
+  if grep -qF 'trying the one in Node' "$work/output"; then bad 'the Rust program did not run'; fi
+fi
+
 step 'init and doctor'
 mkdir "$home/.claude"
 (cd "$home" && env -i HOME="$home" PATH=/usr/bin:/bin "$command" init -g) >"$work/output" 2>&1 || bad 'init failed'

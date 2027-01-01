@@ -79,6 +79,15 @@ rm -rf dist
 npm run --silent build
 # `underpeel update` runs this installer.
 cp -R dist skills package.json install.sh "$stage/app/"
+# The Rust program of the cut. Without it, the one in Node makes the cut.
+cutter=native/bin/$target/underpeel-cut
+if [ -x "$cutter" ]; then
+  mkdir -p "$stage/app/native/bin/$target"
+  cp "$cutter" "$stage/app/native/bin/$target/"
+  cp native/LICENSES "$stage/licenses/underpeel-cut-LICENSES"
+elif [ -n "${CI:-}" ]; then fail "no $cutter: run sh scripts/native.sh"
+else echo "package: note: no $cutter, so the cut runs in Node" >&2
+fi
 # The production dependencies, as npm installed them here.
 npm ls --omit=dev --all --parseable | tail -n +2 >"$work/dependencies"
 while IFS= read -r folder; do

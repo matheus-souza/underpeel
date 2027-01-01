@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { treeCommand } from '../src/commands/tree.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
+import { NATIVE, nativeCut } from '../src/fig/entry.ts';
 import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readNodesAndNames, readOutline, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
@@ -18,7 +19,8 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-cuts-test-')));
 const temp = join(dir, 'tmp');
 mkdirSync(temp);
 Object.assign(process.env, { XDG_CACHE_HOME: dir, TMPDIR: temp });
-delete process.env['UNDERPEEL_CUT'];
+// These tests stop and delay the program in Node. The Rust one has its own tests at the end.
+process.env['UNDERPEEL_CUT'] = 'node';
 const inherited = { ...process.env };
 /** A server that a failed test leaves open keeps this file running with no end. */
 const servers: ChildProcess[] = [];
@@ -316,7 +318,7 @@ test('a small file, and UNDERPEEL_CUT=off, give the engine the whole file', asyn
   await readNode(file, '1:1');
   assert.deepEqual(read(), [small, file]);
   process.env['UNDERPEEL_CUT'] = 'no';
-  await assert.rejects(readNode(file, '1:1'), { message: 'UNDERPEEL_CUT takes only "off", not "no"' });
+  await assert.rejects(readNode(file, '1:1'), { message: 'UNDERPEEL_CUT takes only "off" or "node", not "no"' });
   assert.equal(read().length, 2);
 });
 
@@ -563,5 +565,39 @@ test('a name with the marks of a replacement stays as it is', async () => {
       process.env['UNDERPEEL_CUT'] = cut;
       assert.equal((await renderNode(path, '1:1', join(dir, 'a.png'))).path, `${path}.png`);
     }
+  }
+});
+
+test('the cut is made by the Rust program, without Node', { skip: nativeCut() === undefined }, async () => {
+  process.env['UNDERPEEL_CUT'] = '';
+  slowCut();
+  await readNode(file, '1:1');
+  assert.ok(read().every(path => isCut(path)));
+});
+
+test('when the Rust program does not run on this computer, the one in Node makes the cut', async () => {
+  const { path } = NATIVE, other = join(dir, 'other-cut');
+  process.env['UNDERPEEL_CUT'] = '';
+  NATIVE.path = other;
+  try {
+    // None, one that is not for this system, one that stops at once and one that leaves a part of its output.
+    for (const body of [undefined, '\x7fELF', '#!/bin/sh\nexit 1\n', '#!/bin/sh\necho part > "$2"\nkill -SEGV $$\n']) {
+      if (body !== undefined) writeFileSync(other, body, { mode: 0o755 });
+      await readNode(file, '1:1');
+      assert.ok(read().every(one => isCut(one)), body);
+      removeCuts();
+    }
+    // The system refuses at once a program that is open to be written.
+    const writing = openSync(other, 'r+');
+    await readNode(file, '1:1').finally(() => closeSync(writing));
+    assert.ok(read().every(one => isCut(one)));
+    removeCuts();
+    // Without memory, the one in Node would need more: there is no cut.
+    writeFileSync(other, '#!/bin/sh\necho "memory allocation of 9 bytes failed" >&2\nexit 1\n');
+    rmSync(log);
+    await readNode(file, '1:1');
+    assert.deepEqual(read(), [file]);
+  } finally {
+    NATIVE.path = path;
   }
 });
