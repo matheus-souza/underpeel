@@ -43,7 +43,8 @@ elif [ "$3" = --batch ]; then
     if [ "$node" = '${failing}' ]; then printf '%s{"error":"no size"}' "$comma"
     else
       case $node in 2:4|2:5) svg -3 ;; *) svg 2 ;; esac > "$out"
-      printf '%s{"path":"%s"}' "$comma" "$out"
+      why=; [ "$node" = 2:7 ] && why='"Render approximate [9:9]: no outline"'
+      printf '%s{"path":"%s","warnings":["the drawn area differs by 1"%s]}' "$comma" "$out" "\${why:+,$why}"
     fi
     comma=,
   done
@@ -74,6 +75,17 @@ test('each icon comes once, with its box, its drawing, its colors and its places
   ]);
 });
 
+test('two icons that look different are never one', async () => {
+  const swapped = icon('I4:1;5:1', 'Left', 0, { componentKey: undefined }), other = icon('I4:2;5:1', 'Left', 20, { componentKey: undefined });
+  other.children![0]!.id = 'I4:2;5:1;9:2';
+  const all = [swapped, icon('I4:3;5:1', 'Left', 40, { componentKey: undefined }), other, icon('2:1', 'Left', 60, { rotation: Math.PI }), icon('2:2', 'Left', 80, { opacity: 0.4 }), icon('2:3', 'Left', 100),
+    node('6:1', 'FRAME', [120, 0, 40, 40], { rotation: Math.PI / 2, children: [icon('2:4', 'Left', 120), node('6:2', 'TEXT', [120, 20, 9, 9], { characters: 'T' })] })];
+  answer({ ...ROOT, children: all });
+  const lines = (await run()).split('\n').slice(1);
+  assert.deepEqual(lines.map(l => /\[(.*)$/.exec(l)![1]), ['I4:1;5:1] +1', 'I4:2;5:1]', '2:1]', '2:2]', '2:3]', '2:4]']);
+  answer(ROOT);
+});
+
 test('with a folder, each icon is a clean file with its box, and a cut that the design does not make is said', async () => {
   answer(ROOT, '2:3');
   const folder = join(dir, 'new', 'icons');
@@ -86,6 +98,8 @@ test('with a folder, each icon is a clean file with its box, and a cut that the 
   assert.deepEqual(readdirSync(folder).sort(), ['ic_24.svg', 'ic_arrow_left.svg', 'ic_bare.svg', 'ic_glow.svg', 'ic_icon.svg']);
   assert.equal(readFileSync(join(folder, 'ic_arrow_left.svg'), 'utf8'),
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">\n<path d="M2 2L9 2L9 9Z" fill="#000000"/>\n</svg>\n');
+  assert.match(lines[5]!, /, not exact: see the warning: "Bare"/);
+  assert.equal(lines.filter(l => l.startsWith('warning: ')).length, 1);
   // The stroke of a bare shape and a shadow go out of the box.
   assert.match(lines[5]!, /^ic_bare\.svg 10x10, file 16x16, /);
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), ['2:1 layout', '2:3 layout', '2:4 layout', '2:5 layout', '2:7 render', '2:8 render']);

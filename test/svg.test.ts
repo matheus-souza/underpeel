@@ -25,7 +25,13 @@ test('a drawing starts at 0, and a clip that cuts nothing goes', () => {
     ['<path d="M4 4L12 4L12 12L4 12Z" fill="#000000"/>']);
 });
 
+test('the image has the size of the node, which can be a part of a px', () => {
+  const text = engine(`<path d="${box(102, 202, 4, 4)}" fill="#000000"/>`, { size: [8, 8] }).replace('width="8" height="8"/></clipPath>', 'width="7.1" height="7.25"/></clipPath>');
+  assert.match(cleanSvg(text, { width: 7.1, height: 7.25 }).svg, /^<svg [^>]*width="7.1" height="7.25" viewBox="0 0 7.1 7.25" fill="none">\n<path /);
+});
+
 test('a clip that cuts something stays, once for each form', () => {
+  assert.match(cleanSvg(engine(`<g clip-path="url(#c)"><path d="${box(100, 200, 1, 1)}" fill="#000000"/></g>`, { defs: `<clipPath id="c"><path d="${box(100, 200, 0, 0)}"/></clipPath>` })).svg, /<g clip-path/);
   const clip = (d: string, more = '') => `<clipPath id="c"><path d="${d}"${more}/></clipPath><clipPath id="d"><path d="${d}"${more}/></clipPath>`;
   const half = (id: string) => `<g clip-path="url(#${id})"><path d="${box(100, 200, 16, 16)}" fill="#000000"/></g>`;
   assert.deepEqual(body(engine(half('c') + half('d'), { defs: clip(box(100, 200, 8, 16)) })), [
@@ -55,6 +61,13 @@ test('a turn, an opacity and a stroke keep the drawing', () => {
     ['<path d="M12 2L12 8L10 8L10 2Z" fill="#000000" fill-opacity="0.25"/>']);
   assert.deepEqual(body(engine(`<g opacity="0.4"><path d="${box(102, 202, 2, 2)}" fill="#000000"/><path d="M102 202L110 202" stroke="#ff0000" stroke-opacity="0.5"/></g>`)),
     ['<g opacity="0.4">', '<path d="M2 2L4 2L4 4L2 4Z" fill="#000000"/>', '<path d="M2 2L10 2" stroke="#ff0000" stroke-opacity="0.5"/>', '</g>']);
+  assert.deepEqual(cleanSvg(engine(`<g opacity="0.4"><path d="${box(102, 202, 2, 2)}" fill="#000000"/><path d="M102 202L110 202" stroke="#ff0000"/></g>`)).uses, ['group opacity']);
+  // A group of one part has no opacity of its own, unless the part has two paints.
+  const one = cleanSvg(engine(`<g opacity="0.4"><g><path d="" fill="#000000"/></g><g opacity="0.5"><path d="${box(102, 202, 2, 2)}" fill="#000000"/></g></g>`));
+  assert.match(one.svg, /^<path d="M2 2L4 2L4 4L2 4Z" fill="#000000" fill-opacity="0.2"\/>$/m);
+  assert.deepEqual(one.uses, []);
+  assert.deepEqual(body(engine(`<path d="${box(102, 202, 2, 2)}" fill="#000000" stroke="#ff0000" opacity="0.5"/>`)),
+    ['<g opacity="0.5">', '<path d="M2 2L4 2L4 4L2 4Z" fill="#000000" stroke="#ff0000"/>', '</g>']);
   // Nothing to draw gives no line. The tip of a sharp corner can pass a clip that the line does not.
   assert.deepEqual(body(engine('<g><path d="" fill="#000000"/></g>')), []);
   const near = (join: string) => engine(`<g clip-path="url(#c)"><path d="M103 212L108 203L113 212" stroke="#000000" stroke-width="2"${join}/></g>`, { defs: `<clipPath id="c"><path d="${box(101, 201, 14, 14)}"/></clipPath>` });
@@ -85,7 +98,6 @@ test('what it does not know stays as the engine wrote it, and the output names i
       engine(`<g clip-path="url(#none)">${path}</g>`), engine(`<g clip-path="url(#e)">${path}</g>`, { defs: '<clipPath id="e"></clipPath>' }),
       engine(`<g clip-path="url(#e)">${path}</g>`, { defs: '<clipPath id="e"><path d=""/></clipPath>' }),
       engine('<g transform="matrix(2 0 0 2 0 0)"><path d="M51 101L55 101" stroke="#000000"/></g>'),
-      engine(`<path d="${box(102, 202, 4, 4)}" fill="#000000" stroke="#ff0000" opacity="0.5"/>`),
       engine(path).replace('viewBox="0 0', 'viewBox="1 0'), `${engine(path)}<svg/>`, '<svg', '<g></svg>', 'text',
     ].map((text): [string, string[]] => [text, []]),
     [engine(`<path d="${box(102, 202, 4, 4)}" fill="url(#g)"/>`, { defs: '<linearGradient id="g"><stop offset="0"/></linearGradient>' }), ['gradient']],

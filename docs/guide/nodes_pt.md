@@ -124,8 +124,9 @@ ic_sliders.svg 20x20, drawing 18.3x15, stroke #f5f5f5 (Icon/Brand/On Brand) 2 ce
 - O arquivo tem a caixa do ícone, 16x16 aqui, e não só o desenho. Os números começam em 0, e um recorte que não corta nada não aparece. O mesmo vale para o `render` de um ícone em um `.svg`.
 - Um ícone aparece uma vez para cada tamanho e cor, e `+2` conta os outros lugares. O nome de um arquivo também é um nome que o Android aceita.
 - `file 24x24` diz que o arquivo é maior que a caixa, por causa de uma sombra ou do traço de uma forma sem frame.
-- `uses` nomeia o que um formato vetorial pode não ter: gradiente, sombra ou desfoque, máscara, imagem ou mistura. Com sombra, desfoque, máscara, imagem ou mistura, o arquivo fica como o motor o gravou.
-- `cut` diz que o desenho passa da caixa, e o arquivo não mostra essa parte.
+- `uses` nomeia o que um formato vetorial pode não ter: gradiente, sombra ou desfoque, máscara, imagem, mistura ou uma opacidade para um grupo. Com sombra, desfoque, máscara, imagem ou mistura, o arquivo fica como o motor o gravou.
+- `cut` diz que o desenho passa da caixa, e o arquivo não mostra essa parte. O `render` em um `.png` mostra tudo.
+- `not exact: see the warning` diz que o motor não desenha o ícone como o Figma. Não use o arquivo antes de olhar o design.
 - O underpeel não dá formato de Android nem de iOS. O agente converte o `.svg`, com as regras do projeto.
 
 ## Variáveis e seus modos

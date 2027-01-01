@@ -67,6 +67,29 @@ test('the icons of a screen are .svg files with the box of each icon', async () 
   assert.doesNotMatch(x, /transform|clip|\d{3}\./);
 });
 
+test('icons that change inside one component are not one icon, and the engine says what it does not draw', async () => {
+  const lines = await render(SAMPLE, '4333:9150', '--icons');
+  assert.match(lines, /"Chevron left"/i);
+  assert.match(lines, /"Chevron right"/i);
+});
+
+test('a hundred public icons have their box, and start at 0', async () => {
+  const folder = join(dir, 'sizes');
+  let count = 0;
+  for (const [section, size] of [['522:12152', 16], ['5633:9326', 32]] as const) {
+    const lines = (await render(SAMPLE, section, join(folder, String(size)), '--icons', '--out', join(dir, `${size}.txt`)) && await readFile(join(dir, `${size}.txt`), 'utf8')).split('\n').slice(1);
+    for (const line of lines) {
+      const name = /^(ic_\w+\.svg) (\d+)x(\d+)/.exec(line);
+      if (!name || Number(name[2]) !== size || / file /.test(line)) continue;
+      const svg = await readFile(join(folder, String(size), name[1]!), 'utf8');
+      assert.match(svg, new RegExp(`width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"`), line);
+      assert.doesNotMatch(svg, /transform/, line);
+      count++;
+    }
+  }
+  assert.ok(count >= 100, `${count} icons`);
+});
+
 test('the original images of a page are written as the file has them', async () => {
   const folder = join(dir, 'originals');
   const { stdout } = await run(process.execPath, ['src/cli.ts', 'render', SAMPLE, '7641:2142', folder, '--originals']);

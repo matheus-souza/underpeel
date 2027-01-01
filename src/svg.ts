@@ -158,7 +158,8 @@ function holds(path: Segment[], box: Edges): boolean {
   const side = ([ax, ay]: number[], [bx, by]: number[], [x, y]: number[]): number => (bx! - ax!) * (y! - ay!) - (by! - ay!) * (x! - ax!);
   const edges = points.map((p, i) => [p, points[(i + 1) % points.length]!] as const).filter(([p, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) > NOISE);
   const [left, top, right, bottom] = box, corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
-  return [1, -1].some(way => edges.every(([p, q]) => [...points, ...corners].every(c => way * side(p, q, c) >= -NOISE)));
+  // A clip of no size hides all.
+  return edges.length > 0 && [1, -1].some(way => edges.every(([p, q]) => [...points, ...corners].every(c => way * side(p, q, c) >= -NOISE)));
 }
 
 const write = (path: Segment[]): string => path.map(({ command, points }) => command + points.map(num).join(' ')).join('');
@@ -171,6 +172,9 @@ const grow = ([left, top, right, bottom]: Edges, by: number): Edges => [left - b
 const keepsWidth = ([a, b, c, d]: Matrix): boolean => Math.abs(Math.hypot(a, b) - 1) < 1e-3 && Math.abs(Math.hypot(c, d) - 1) < 1e-3 && Math.abs(a * c + b * d) < 1e-3;
 const STROKE = ['stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset'];
 
+/** False for a group with nothing to draw. */
+const draws = (tag: Tag): boolean => tag.name === 'g' ? tag.children.some(draws) : tag.attributes.get('d') !== '';
+
 class Cleaner {
   private readonly svg: Tag;
   private readonly view: Edges;
@@ -179,20 +183,23 @@ class Cleaner {
   /** The new name of each definition, by what it says. */
   private readonly written = new Map<string, string>();
   cut = false;
+  /** True when two parts or more have one opacity together. */
+  faded = false;
 
-  constructor(svg: Tag) {
+  /** `box` is the size of the node. The engine rounds the size of an image up, and the place of the drawing is of the box. */
+  constructor(svg: Tag, box?: { width: number; height: number }) {
     this.svg = svg;
     only(svg, 'width', 'height', 'viewBox', 'fill', 'xmlns');
     const [x, y, width, height] = numbers(svg.attributes.get('viewBox') ?? '');
     if (x !== 0 || y !== 0 || !width || !height || svg.attributes.get('fill') !== 'none') throw new Unknown();
-    this.view = [0, 0, width, height];
+    this.view = [0, 0, box?.width ?? width, box?.height ?? height];
     for (const tag of svg.children.filter(c => c.name === 'defs').flatMap(c => c.children)) this.found.set(tag.attributes.get('id') ?? '', tag);
   }
 
   run(): string {
     const lines = this.svg.children.filter(c => c.name !== 'defs').flatMap(c => this.draw(c, SAME).lines);
-    const { attributes } = this.svg;
-    const size = `width="${attributes.get('width')}" height="${attributes.get('height')}" viewBox="${attributes.get('viewBox')}"`;
+    const [, , width, height] = this.view.map(num);
+    const size = `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"`;
     return [`<svg xmlns="http://www.w3.org/2000/svg" ${size} fill="none">`,
       ...(this.defs.length ? ['<defs>', ...this.defs, '</defs>'] : []), ...lines, '</svg>', ''].join('\n');
   }
@@ -253,31 +260,40 @@ class Cleaner {
     };
   }
 
-  private draw(tag: Tag, above: Matrix): Drawn {
+  /** One opacity over two parts is not the same as one for each, where they are one over the other. */
+  private fade(lines: string[], opacity: number): string[] {
+    if (opacity === 1) return lines;
+    this.faded = true;
+    return [`<g opacity="${num(opacity)}">`, ...lines, '</g>'];
+  }
+
+  /** `faint` is the opacity of the groups that hold only this. */
+  private draw(tag: Tag, above: Matrix, faint = 1): Drawn {
     const { attributes } = tag, matrix = times(above, matrixOf(attributes.get('transform')));
-    const opacity = Number(attributes.get('opacity') ?? 1);
+    const opacity = Number(attributes.get('opacity') ?? 1) * faint;
     let lines: string[], edges: Edges | undefined, reach = 0;
     if (tag.name === 'path') {
       only(tag, 'd', 'fill', 'fill-opacity', 'fill-rule', 'transform', 'opacity', 'clip-path', 'stroke', ...STROKE);
       const path = pathOf(attributes.get('d') ?? '', matrix), fill = attributes.get('fill');
       if (!fill && !attributes.has('stroke')) throw new Unknown();
       if (!path.length) return { lines: [], reach };
-      // Where the two are one over the other, one opacity for both is not the same as one for each.
-      if (fill && attributes.has('stroke') && opacity !== 1) throw new Unknown();
-      const stroke = this.stroke(tag, matrix, opacity);
-      const alpha = Number(attributes.get('fill-opacity') ?? 1) * opacity;
+      const both = fill !== undefined && attributes.has('stroke'), own = both ? 1 : opacity;
+      const stroke = this.stroke(tag, matrix, own);
+      const alpha = Number(attributes.get('fill-opacity') ?? 1) * own;
       edges = grow(edgesOf(path), stroke.half);
       reach = stroke.reach;
       lines = [`<path d="${write(path)}"${fill ? ` fill="${fill.startsWith('url(') ? this.gradient(fill, matrix) : fill}"` : ''}${stroke.text}`
         + `${!fill || alpha === 1 ? '' : ` fill-opacity="${num(alpha)}"`}${attributes.get('fill-rule') === 'evenodd' ? ' fill-rule="evenodd"' : ''}/>`];
+      if (both) lines = this.fade(lines, opacity);
     } else if (tag.name === 'g') {
       only(tag, 'transform', 'opacity', 'clip-path');
-      const parts = tag.children.map(c => this.draw(c, matrix)).filter(p => p.edges);
+      const shown = tag.children.filter(draws), alone = shown.length === 1;
+      const parts = shown.map(c => this.draw(c, matrix, alone ? opacity : 1)).filter(p => p.edges);
       if (!parts.length) return { lines: [], reach };
-      reach = Math.max(...parts.map(p => p.reach));
+      reach = parts.reduce((most, p) => Math.max(most, p.reach), 0);
       edges = parts.map(p => p.edges!).reduce(join);
       lines = parts.flatMap(p => p.lines);
-      if (opacity !== 1) lines = [`<g opacity="${num(opacity)}">`, ...lines, '</g>'];
+      if (!alone) lines = this.fade(lines, opacity);
     } else throw new Unknown();
     const reference = attributes.get('clip-path');
     if (reference === undefined) return { lines, edges, reach };
@@ -296,11 +312,12 @@ class Cleaner {
   }
 }
 
-export function cleanSvg(text: string): CleanSvg {
+/** `box` is the size of the node, when the image is its box. */
+export function cleanSvg(text: string, box?: { width: number; height: number }): CleanSvg {
   const uses = USES.filter(([pattern]) => pattern.test(text)).map(([, word]) => word);
   try {
-    const cleaner = new Cleaner(parse(text));
-    return { svg: cleaner.run(), uses, cut: cleaner.cut };
+    const cleaner = new Cleaner(parse(text), box), svg = cleaner.run();
+    return { svg, uses: cleaner.faded ? [...uses, 'group opacity'] : uses, cut: cleaner.cut };
   } catch (error) {
     if (!(error instanceof Unknown)) throw error;
     return { svg: text, uses, cut: false };

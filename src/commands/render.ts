@@ -50,8 +50,9 @@ export const renderCommand: Command<string> = {
     if (scale !== undefined && /\.svg$/i.test(out)) throw new UsageError('--scale does not apply to .svg');
     if (!/\.svg$/i.test(out)) return formatRendered(await renderNode(file, node, out, scale));
     // An icon keeps its box: the empty part of it is a part of the icon.
-    const image = await renderNode(file, node, out, undefined, needsBox(await readNode(file, node)));
-    const { svg, uses } = cleanSvg(readFileSync(image.path, 'utf8'));
+    const root = await readNode(file, node), box = needsBox(root) ? root.absoluteBoundingBox! : undefined;
+    const image = await renderNode(file, node, out, undefined, box !== undefined);
+    const { svg, uses } = cleanSvg(readFileSync(image.path, 'utf8'), box);
     writeFileSync(image.path, svg);
     return `${formatRendered(image)}${uses.length ? `\nuses: ${uses.join(', ')}` : ''}`;
   },
