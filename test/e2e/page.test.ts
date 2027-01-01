@@ -31,11 +31,11 @@ button{height:40px;padding:12px;border:1px solid #222;background:#222;color:#fff
 <button>${words[2]}</button><a>${words[3]}</a><p class="off">Hidden</p><p class="reader">For readers</p></form>`;
 
 /** What the script gives in a real browser. */
-async function treeOf(html: string, selector?: string): Promise<string> {
+async function treeOf(html: string, selector?: string, density = 1): Promise<string> {
   const script = await underpeel('review', '--page-script', ...selector ? [selector] : []);
   const file = join(dir, 'screen.html');
   await writeFile(file, `<!doctype html><meta charset="utf-8"><body>${html}<script>const tree = ${script}; const out = document.createElement('pre'); out.textContent = btoa(unescape(encodeURIComponent(tree))); out.id = 'out'; document.body.append(out)</script>`);
-  const { stdout } = await run(CHROME!, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox', `--user-data-dir=${join(dir, 'profile')}`, '--window-size=800,900', '--dump-dom', pathToFileURL(file).href], { timeout: 60_000 });
+  const { stdout } = await run(CHROME!, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-sandbox', `--user-data-dir=${join(dir, 'profile')}`, '--window-size=800,900', `--force-device-scale-factor=${density}`, '--dump-dom', pathToFileURL(file).href], { timeout: 60_000 });
   return Buffer.from(/<pre id="out">([^<]*)</.exec(stdout)![1]!, 'base64').toString();
 }
 
@@ -83,6 +83,19 @@ test('an icon is what it draws, a hidden text is out, and a field keeps its alig
   assert.ok(root[3] > 3000);
   // A page that is not at its start is refused.
   await assert.rejects(treeOf('<div style="height:5000px"></div><script>scrollTo(0, 700)</script>'));
+});
+
+test('a text has the box of its lines, whatever the height of the font', { skip }, async () => {
+  // With both 16 and 17 px, one leaves an odd rest around the font, and Chrome puts the larger half below.
+  const html = ['16px', '17px', '22.4px', '40px'].map(height => `<div style="width:60px;margin:9px;background:#eee;font:16px/${height} Arial">one two three</div>`).join('');
+  for (const density of [1, 2]) {
+    const { items } = JSON.parse(await treeOf(html, undefined, density)) as Page;
+    const boxes = items.filter(item => item.kind === 'box'), texts = items.filter(item => item.kind === 'text');
+    assert.equal(texts.length, 4);
+    texts.forEach(({ box }, i) => {
+      for (const side of [1, 3]) assert.ok(Math.abs(box[side]! - boxes[i]!.box[side]!) < 0.1, `${density}x, text ${i}: ${box} in ${boxes[i]!.box}`);
+    });
+  }
 });
 
 test('an icon of a sprite is what its symbol draws', { skip }, async () => {

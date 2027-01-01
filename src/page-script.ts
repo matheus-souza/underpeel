@@ -71,9 +71,11 @@ const SCRIPT = String.raw`(selector => {
     const lines = [...range.getClientRects()].filter(l => l.width);
     if (!lines.length) return;
     // A design has the height of the line, which is not the one of the font.
-    const height = lines[0].height, extra = ((parseFloat(getComputedStyle(node.parentElement || node.getRootNode().host).lineHeight) || height) - height) / 2;
-    const x = Math.min(...lines.map(l => l.left)), y = Math.min(...lines.map(l => l.top)) - extra;
-    const end = Math.max(...lines.map(l => l.right)), bottom = Math.max(...lines.map(l => l.bottom)) + extra;
+    const height = lines[0].height, extra = (parseFloat(getComputedStyle(node.parentElement || node.getRootNode().host).lineHeight) || height) - height;
+    // Chrome puts half of the rest above the font, rounded down to a pixel of the screen, and what is left below.
+    const above = Math.floor(extra / 2 * devicePixelRatio + 0.001) / devicePixelRatio;
+    const x = Math.min(...lines.map(l => l.left)), y = Math.min(...lines.map(l => l.top)) - above;
+    const end = Math.max(...lines.map(l => l.right)), bottom = Math.max(...lines.map(l => l.bottom)) + extra - above;
     // Text for screen readers is in a box of 1 px.
     if (seen(x, y, end, bottom, 1)) add('text', x, y, end - x, bottom - y, { text: node.data.replace(/\s+/g, ' ').trim().slice(0, 200) });
   };
