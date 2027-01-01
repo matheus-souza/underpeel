@@ -469,6 +469,28 @@ test('a .json is the tree of a page: only the spacings are checked', async () =>
   await assert.rejects(reviewCommand.run(['design.fig', '1:1', page]), /has no size/);
 });
 
+test('a .xml is the tree of an Android screen, and needs its density', async () => {
+  const paint = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }];
+  const line = (id: string, y: number) => ({ id, name: id, type: 'TEXT', characters: id, fills: paint, absoluteBoundingBox: { x: 0, y, width: 100, height: 20 } });
+  fakeEngine({}, { ...LEAF, layoutMode: 'VERTICAL', itemSpacing: 10, children: [line('a', 0), line('b', 30), line('c', 60)] });
+  const tree = join(dir, 'screen.xml');
+  const show = (gap: number, last = 'c') => writeFileSync(tree, `<hierarchy><node bounds="[0,0][200,400]" resource-id="list">${['a', 'b', last].map((text, i) =>
+    `<node class="android.widget.TextView" text="${text}" bounds="[0,${i * (40 + gap)}][200,${i * (40 + gap) + 40}]"/>`).join('')}</node></hierarchy>`);
+  const run = (...more: string[]) => reviewCommand.run(['design.fig', '1:1', tree, ...more]);
+  show(28);
+  assert.match(await run('--density', '320'), /y a → b: 10 in the design, 14 on the screen \(\+4\)\n/);
+  show(12);
+  assert.match(await run('--density', '320', '--root', 'list'), /y a → b: 10 in the design, 6 on the screen \(-4\), or a padding in the view\n/);
+  show(20, 'other words that are long');
+  assert.match(await run('--density', '160'), /^warning: the screen is 200 dp wide and the node is 100: /);
+  writeFileSync(tree, '<hierarchy><node bounds="[0,0][200,400]"/></hierarchy>');
+  assert.match(await run('--density', '320'), /^not compared: only 0 of the 3 layers of the node were found on the screen\. Check the node, the screen and --root\nnot found on the screen: /);
+  await assert.rejects(run(), /give --density N, the number of `adb shell wm density`/);
+  await assert.rejects(run('--density', '2.6'), UsageError);
+  await assert.rejects(run('--density', '320', '--strict'), new UsageError('--strict is for a PNG capture'));
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', join(dir, 'a.png'), '--density', '320']), new UsageError('--density is for the .xml of an Android screen'));
+});
+
 test('--page-script gives the script, with no file and no engine', async () => {
   assert.match(await reviewCommand.run(['--page-script', '#root > *']), /\("#root > \*"\)$/);
   await assert.rejects(reviewCommand.run(['--page-script', 'a', 'b']), UsageError);

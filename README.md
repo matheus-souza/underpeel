@@ -99,7 +99,7 @@ That is one part of the output for the footer of Figma's Simple Design System. I
 | `tokens` | The variables, with their value in each mode |
 | `render` | The image of a node, or its original image files |
 | `audit` | The spaces that are off your scale |
-| `review` | A capture of the built screen, or the elements of a web page, against the design |
+| `review` | A capture of the built screen, or the elements of a web page or of an Android screen, against the design |
 | `init`, `doctor`, `update` | The setup of your agents, and new versions |
 | `mcp` | The commands that read a design, over MCP |
 

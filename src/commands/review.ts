@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
+import { parseScreen } from '../android.ts';
 import { checkPage, type PageCheck } from '../check-page.ts';
 import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
 import { systemError } from '../failure.ts';
@@ -117,9 +118,9 @@ async function checkSpacings(file: string, node: string, capture: string, crop: 
 const signed = (n: number): string => `${n > 0 ? '+' : ''}${n}`;
 const num = (n: number): number => Math.round(n * 10) / 10 + 0;
 
-function differenceLine({ spacing: s, design, screen, change, estimate }: Difference): string {
+function differenceLine({ spacing: s, design, screen, change, estimate, inset }: Difference): string {
   const where = s.kind === 'edge' ? `${s.side} → ${oneLine(s.to.name)}` : `${s.axis} ${s.lines ? 'lines ' : ''}${oneLine(s.from.name)} → ${oneLine(s.to.name)}`;
-  return `${where}: ${num(design)} in the design, ${num(screen)} on the screen (${signed(num(change))})${estimate ? ' estimate' : ''}`;
+  return `${where}: ${num(design)} in the design, ${num(screen)} on the screen (${signed(num(change))})${estimate ? ' estimate' : ''}${inset ? ', or a padding in the view' : ''}`;
 }
 
 /** The spacings that differ, grouped by container, then what was not checked. The largest differences come first. */
@@ -199,11 +200,12 @@ const NAMED = 5;
 
 /** The spacings of a page, then what the check leaves open. */
 export function formatPage(result: PageCheck, limit: number): string {
-  const { missing, layers, compared, widths, checked, differences } = result;
+  const { missing, layers, compared, widths, checked, differences, native } = result;
   const found = layers - missing.length;
-  const lines = widths ? [`warning: the page is ${num(widths.page)} px wide and the node is ${num(widths.design)}: open it at the width of the node, or a flexible space differs too`] : [];
+  const place = native ? 'screen' : 'page';
+  const lines = widths ? [`warning: the ${place} is ${num(widths.page)} ${native ? 'dp' : 'px'} wide and the node is ${num(widths.design)}: open it at the width of the node, or a flexible space differs too`] : [];
   if (!compared) {
-    lines.push(`not compared: only ${found} of the ${layers} layers of the node were found on the page. Check the node, the page and the selector of the script`);
+    lines.push(`not compared: only ${found} of the ${layers} layers of the node were found on the ${place}. Check the node, the ${place} and ${native ? '--root' : 'the selector of the script'}`);
   } else lines.push(...formatSpacings(result, limit));
   if (missing.length) {
     const names = new Map<string, { id: string; count: number }>();
@@ -213,10 +215,18 @@ export function formatPage(result: PageCheck, limit: number): string {
       else names.set(name, { id, count: 1 });
     }
     const shown = [...names].slice(0, NAMED).map(([name, { id, count }]) => `${oneLine(name)} [${id}]${count > 1 ? ` ×${count}` : ''}`);
-    lines.push(`not found on the page: ${shown.join(', ')}${names.size > NAMED ? `, and ${names.size - NAMED} more` : ''}`);
+    lines.push(`not found on the ${place}: ${shown.join(', ')}${names.size > NAMED ? `, and ${names.size - NAMED} more` : ''}`);
   }
   if (checked && !differences.length) lines.push('this checks only positions: compare a PNG capture for the colors, the fonts and the images');
   return lines.join('\n');
+}
+
+/** The dots per inch of a screen, as `adb shell wm density` gives them. */
+function parseDensity(value: string | undefined): number {
+  const density = Number(value);
+  if (value === undefined) throw new UsageError('the tree of an Android screen is in pixels: give --density N, the number of `adb shell wm density`');
+  if (!Number.isInteger(density) || density < 100 || density > 1000) throw new UsageError('--density takes the number of `adb shell wm density`, such as 420');
+  return density;
 }
 
 /** What only makes sense for an image. */
@@ -225,6 +235,7 @@ const FOR_IMAGES = ['diff', 'crop-top', 'crop-bottom', 'full-page', 'strict', 's
 export const reviewCommand: Command<string> = {
   usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design',
     'review <file.fig> <node> <page.json> [--ignore <id>] [--limit N] [--json]   spacings of a web page',
+    'review <file.fig> <node> <screen.xml> --density N [--root <resource-id>] [--ignore <id>] [--limit N] [--json]   spacings of an Android screen',
     'review --page-script [selector]   the script that gives page.json, to run in the page'],
   async run(args) {
     const { values, positionals } = parseArgs({
@@ -233,7 +244,7 @@ export const reviewCommand: Command<string> = {
         diff: { type: 'string' }, ignore: { type: 'string', multiple: true }, 'full-page': { type: 'boolean' }, strict: { type: 'boolean' },
         scale: { type: 'string' }, limit: { type: 'string' }, json: { type: 'boolean' },
         'crop-top': { type: 'string' }, 'crop-bottom': { type: 'string' }, spacing: { type: 'boolean' },
-        'page-script': { type: 'boolean' },
+        'page-script': { type: 'boolean' }, density: { type: 'string' }, root: { type: 'string' },
       },
     });
     if (values['page-script']) {
@@ -245,12 +256,18 @@ export const reviewCommand: Command<string> = {
     if (!file || !node || !capture || extra !== undefined) throw new UsageError('review needs a file, a node and a capture');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REGIONS) throw new UsageError(`--limit takes 1 to ${MAX_REGIONS}`);
-    if (/\.json$/i.test(capture)) {
+    const android = /\.xml$/i.test(capture);
+    for (const option of ['density', 'root'] as const) {
+      if (!android && values[option] !== undefined) throw new UsageError(`--${option} is for the .xml of an Android screen`);
+    }
+    if (android || /\.json$/i.test(capture)) {
       const wrong = FOR_IMAGES.find(option => values[option] !== undefined);
       if (wrong) throw new UsageError(`--${wrong} is for a PNG capture`);
+      const density = android ? parseDensity(values.density) : 0;
       assertLocal(capture);
       await assertCapture(capture);
-      const page = parsePage(await readFile(capture, 'utf8'), capture);
+      const text = await readFile(capture, 'utf8');
+      const page = android ? parseScreen(text, capture, density, values.root) : parsePage(text, capture);
       const root = await readNode(file, node);
       if (!root.absoluteBoundingBox) throw new Error(`the node ${node} has no size, so it cannot be compared`);
       const result = checkPage(root, page, ignoredIds(values.ignore));

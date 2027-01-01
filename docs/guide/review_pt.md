@@ -65,6 +65,38 @@ Avatar Block [2236:16098]
 - Ele não vê o que o CSS desenha com `::before` e `::after`, nem o interior de um `iframe`.
 - Um ícone é medido pelo que ele desenha, também com `<use>` de um símbolo da página. Se o símbolo está em outro arquivo, usa outro símbolo ou tem um quadrado vazio em volta do desenho, ele não conta: sem outra forma, conta o `svg` inteiro.
 
+## Espaços de uma tela Android
+
+O `uiautomator`, que todo aparelho e emulador tem, informa o lugar de cada view. Salve a árvore dele e informe a densidade da tela, porque a árvore está em pixels:
+
+```bash
+adb exec-out uiautomator dump /dev/tty > screen.xml
+adb shell wm density
+```
+
+```console
+$ underpeel review design.fig 321:11146 screen.xml --density 320 --root footer --limit 4
+Button List [321:11077]
+  x X Logo → Logo Instagram: 16 in the design, 12 on the screen (-4)
+  x Logo Instagram → Logo YouTube: 16 in the design, 12 on the screen (-4)
+  x Logo YouTube → LinkedIn: 16 in the design, 12 on the screen (-4)
+Text Link List [321:11082]
+  y Title → Text Link List Item: 12 in the design, 8 on the screen (-4), or a padding in the view
+2 more spacings differ: use --limit 16
+1 flexible spacing also differs, not listed while a fixed one differs
+30 of 32 spacings checked; 2 unknown
+```
+
+- `--density` recebe o último número de `adb shell wm density`, como 420.
+- `--root` recebe o resource-id da view que é o nó. Sem ele, o nó é todo o conteúdo do app, e o espaço do fim fica desconhecido. No Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` cria um.
+- `or a padding in the view`: o espaço é menor na tela, mas a view pode ter o resto como padding próprio, que a árvore não mostra. Olhe o código antes de mudar.
+- Views: confere a maior parte dos espaços. O padding dentro de um botão ou de um campo é desconhecido.
+- Compose: confere poucos espaços. A árvore dá ao elemento que reage ao toque o tamanho da área de toque, 48 dp, e o lugar dele fica desconhecido. Uma imagem sem `contentDescription` e um `Box` com fundo não estão na árvore. Use também uma captura PNG e o `underpeel measure`.
+- Role a tela até o início. O que o fim da tela ou de uma lista corta é desconhecido.
+- Use a largura do nó: `adb shell wm size` muda a largura em um emulador.
+- As regras da página web para outros textos, `unknown`, `not found` e `not compared` são as mesmas.
+- O arquivo tem os textos da tela. Não faça commit dele. O limite é de 5.000 views.
+
 ## Conferência de espaços (experimental)
 
 `--spacing` diz também quantos px cada espaço difere do design, antes das regiões:
