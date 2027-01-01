@@ -116,10 +116,8 @@ export async function icons(file: string, asked: string, folder?: string): Promi
       const own = image.warnings.filter(w => !w.startsWith('the drawn area differs'));
       warnings.push(...own);
       save(join(folder, icon.file), Buffer.from(svg));
-      if (!box) {
-        const [width, height] = ['width', 'height'].map(k => new RegExp(` ${k}="([\\d.]+)"`).exec(svg)?.[1]);
-        if (`${width}x${height}` !== icon.size) icon.image = `${width}x${height}`;
-      }
+      const wide = ['width', 'height'].map(k => num(Number(new RegExp(` ${k}="([\\d.]+)"`).exec(svg)?.[1]))).join('x');
+      if (wide !== icon.size) icon.image = wide;
       // A frame that clips cuts it in the design too.
       Object.assign(icon, { uses, cut: cut && !node.clipsContent, inexact: own.length > 0 });
     });

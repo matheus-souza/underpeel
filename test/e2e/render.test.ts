@@ -67,7 +67,7 @@ test('the icons of a screen are .svg files with the box of each icon', async () 
   assert.doesNotMatch(x, /transform|clip|\d{3}\./);
 });
 
-test('icons that change inside one component are not one icon, and the engine says what it does not draw', async () => {
+test('icons that change inside one component are not one icon', async () => {
   const lines = await render(SAMPLE, '4333:9150', '--icons');
   assert.match(lines, /"Chevron left"/i);
   assert.match(lines, /"Chevron right"/i);
