@@ -37,13 +37,27 @@ const SCRIPT = String.raw`(selector => {
     (closed ? [...node.children].filter(c => c.tagName === 'SUMMARY').slice(0, 1) : slotted.length ? slotted : inside.childNodes).forEach(visit);
     clip = before;
   };
+  const SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon';
+  const unpainted = s => (s.fill === 'none' || clear(s.fill)) && (s.stroke === 'none' || clear(s.stroke));
+  // The shapes of a sprite, for a use element. Undefined: it can draw what the script does not see, such as another file.
+  const sprite = use => {
+    const href = use.href.baseVal;
+    if (!href.startsWith('#')) return;
+    const target = use.getRootNode().getElementById(href.slice(1));
+    if (!target) return [];
+    const all = target.matches(SHAPES) ? [target] : [...target.querySelectorAll(SHAPES + ',use')];
+    // The box of the use element counts an empty square too.
+    return all.some(p => p.tagName === 'use' || unpainted(getComputedStyle(p))) ? undefined : all;
+  };
   // What an icon draws is smaller than its element. A design gives the shape without its stroke.
   const drawn = node => {
-    const ends = [...node.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon')].filter(p => !p.closest('defs,clipPath,mask,symbol')).flatMap(p => {
+    const shapes = [...node.querySelectorAll(SHAPES + ',use')];
+    if (shapes.some(p => p.tagName === 'use' && !sprite(p))) return {};
+    const ends = shapes.filter(p => !p.closest('defs,clipPath,mask,symbol')).flatMap(p => {
       const b = p.getBBox(), m = p.getScreenCTM(), s = getComputedStyle(p);
       if (!m || !(b.width || b.height) || s.display === 'none' || s.visibility === 'hidden') return [];
       // Many icons have an empty square around them.
-      if ((s.fill === 'none' || clear(s.fill)) && (s.stroke === 'none' || clear(s.stroke))) return [];
+      if (p.tagName !== 'use' && unpainted(s)) return [];
       const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => [x * m.a + y * m.c + m.e, x * m.b + y * m.d + m.f]);
       const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
       return [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]];

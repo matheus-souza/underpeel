@@ -84,3 +84,20 @@ test('an icon is what it draws, a hidden text is out, and a field keeps its alig
   // A page that is not at its start is refused.
   await assert.rejects(treeOf('<div style="height:5000px"></div><script>scrollTo(0, 700)</script>'));
 });
+
+test('an icon of a sprite is what its symbol draws', { skip }, async () => {
+  const { items } = JSON.parse(await treeOf(`<style>body{margin:0} svg{display:block}</style>
+    <svg style="display:none"><symbol id="x" viewBox="0 0 16 16"><path d="m12 4-8 8m0-8 8 8" fill="none" stroke="currentColor"/></symbol>
+      <symbol id="square" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="none"/><path d="M4 6h10v8z"/></symbol>
+      <symbol id="nested"><use href="#shape"/></symbol><defs><path id="shape" d="M4 6h10v8z"/></defs></svg>
+    <svg width="20" height="20"><use href="#x"/></svg>
+    <svg width="24" height="24" fill="none" stroke="none"><use xlink:href="#shape" x="2" y="3"/></svg>
+    <svg width="24" height="24"><path d="M4 6h10v8z"/><use href="#missing"/></svg>
+    <svg width="24" height="24"><use href="#missing"/></svg>
+    <svg width="24" height="24"><use href="#square"/></svg>
+    <svg width="24" height="24"><use href="#nested"/></svg>
+    <svg width="24" height="24"><path d="M4 6h10v8z"/><use href="other.svg#x"/></svg>`)) as Page;
+  // The last three can draw more than the script sees, so they have no ink.
+  assert.deepEqual(items.filter(item => item.kind === 'image').map(({ box, ink }) => ink && [ink[0] - box[0], ink[1] - box[1], ink[2], ink[3]]),
+    [[5, 5, 10, 10], [6, 9, 10, 8], [4, 6, 10, 8], undefined, undefined, undefined, undefined]);
+});
