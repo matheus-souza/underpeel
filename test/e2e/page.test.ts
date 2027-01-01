@@ -87,11 +87,11 @@ test('an icon is what it draws, a hidden text is out, and a field keeps its alig
 
 test('a text has the box of its lines, whatever the height of the font', { skip }, async () => {
   // With both 16 and 17 px, one leaves an odd rest around the font, and Chrome puts the larger half below.
-  const html = ['16px', '17px', '22.4px', '40px'].map(height => `<div style="width:60px;margin:9px;background:#eee;font:16px/${height} Arial">one two three</div>`).join('');
-  for (const density of [1, 2]) {
+  const html = ['16px/16px Arial', '16px/17px Arial', '16px/22.4px Arial', '16px/40px Arial', '22px/40px Arial', '13px/20px Liberation Mono', '15px/20px Liberation Mono', '18px/17px Liberation Mono'].map(font => `<div style="width:60px;margin:9px;background:#eee;font:${font}">one two three</div>`).join('');
+  for (const density of [1, 1.25, 1.5, 3]) {
     const { items } = JSON.parse(await treeOf(html, undefined, density)) as Page;
     const boxes = items.filter(item => item.kind === 'box'), texts = items.filter(item => item.kind === 'text');
-    assert.equal(texts.length, 4);
+    assert.equal(texts.length, 8);
     texts.forEach(({ box }, i) => {
       for (const side of [1, 3]) assert.ok(Math.abs(box[side]! - boxes[i]!.box[side]!) < 0.1, `${density}x, text ${i}: ${box} in ${boxes[i]!.box}`);
     });
