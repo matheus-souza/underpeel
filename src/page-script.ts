@@ -72,8 +72,8 @@ const SCRIPT = String.raw`(selector => {
     if (!lines.length) return;
     // A design has the height of the line, which is not the one of the font.
     const height = lines[0].height, extra = (parseFloat(getComputedStyle(node.parentElement || node.getRootNode().host).lineHeight) || height) - height;
-    // Chrome puts half of the rest above the font, rounded down to a pixel of the screen, and what is left below. It gives the
-    // height in steps of 1/64, so an exact half can come a little short.
+    // Chrome puts half of the rest above the font, rounded down to a pixel of the screen, and what is left below. Far
+    // down a page the height is less exact, so an exact half can come a little short.
     const above = Math.floor(extra / 2 * devicePixelRatio + 0.02) / devicePixelRatio;
     const x = Math.min(...lines.map(l => l.left)), y = Math.min(...lines.map(l => l.top)) - above;
     const end = Math.max(...lines.map(l => l.right)), bottom = Math.max(...lines.map(l => l.bottom)) + extra - above;
