@@ -613,7 +613,7 @@ function merge(peers: NodeProps[], outer = 1): NodeProps {
   };
 }
 
-/** What an entry and its children write of their own, in characters. The place inside an equal sibling is the same. */
+/** What an entry and its children write of their own, in characters. The places do not count. */
 const written = (l: NodeProps): number => JSON.stringify([l.name, l.text, l.spans, l.texts, l.properties?.filter(p => p.text)]).length
   + l.children.reduce((sum, child) => sum + written(child), 0);
 
@@ -664,7 +664,7 @@ export function props(asked: DesignNode, context: Context, expand = false, above
     const filled = fill(raw, context, missing);
     const own = isRoot || hasLine(filled.node) || filled.unread.size > 0;
     // A drawing with no line is known by its shapes. In one with a line, they are artwork.
-    const free = placesChildren(raw) || (placed && !own && !DIRECTIONS[raw.layoutMode ?? '']);
+    const free = placesChildren(raw) || (placed && !own);
     // A comparison is of the values. The box of a turned node does not start where its children count from.
     const steady = !each && turn % 360 === 0;
     const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE')));
