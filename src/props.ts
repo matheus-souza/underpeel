@@ -657,19 +657,19 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const missing = new Set<string>();
   const styled: Styled = new Map();
   // `from` is the last node with a line. `placed` is true when the design gives this node its place, and no auto layout does.
-  // `inDrawing` is true inside a drawing that has its box written: the groups in it are artwork.
-  const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false, inDrawing = false): NodeProps[] => {
+  const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false): NodeProps[] => {
     const turn = held + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
     const filled = fill(raw, context, missing);
-    const drawing = each || closed || inDrawing ? undefined : drawingIn(raw);
+    // A comparison is of the values. The box of a turned node does not start where its children count from.
+    const steady = !each && turn % 360 === 0;
+    // In a rotated box, the sides of the drawing would not be the ones of the line.
+    const drawing = steady && !closed && !filled.unread.size ? drawingIn(filled.node) : undefined;
     const own = isRoot || hasLine(filled.node) || filled.unread.size > 0 || drawing !== undefined;
     // A drawing with no line is known by its shapes. In one with a line, they are artwork.
     const free = placesChildren(raw) || (placed && !own);
-    // A comparison is of the values. The box of a turned node does not start where its children count from.
-    const steady = !each && turn % 360 === 0;
-    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE'), inDrawing || drawing !== undefined));
+    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE')));
     if (isRoot) {
       parts.push(...children.map(({ id, type, name: label, at }) =>
         ({ id, type, ...(typeof label === 'string' ? { name: label } : {}), ...(typeof at === 'string' && at !== START ? { at } : {}) })));

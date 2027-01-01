@@ -101,19 +101,18 @@ const ref = (n: DesignNode) => ({ id: n.id, name: n.name });
 const shows = (paints?: Paint[]): boolean => (paints ?? []).some(p => p.visible !== false && (p.opacity ?? 1) > 0);
 export const isHidden = (n: DesignNode): boolean => n.visible === false || n.opacity === 0;
 
-/**
- * True for a shape that paints nothing, as the rectangle that gives an icon its box. A style without its values, or a shape
- * without the two lists, is not known: it counts as painted.
- */
-function isBlank(n: DesignNode): boolean {
-  if (n.type === 'TEXT' || !n.fills || !n.strokes) return false;
-  return ![n.fills, n.strokes, n.effects].some(shows) && !Object.keys(n.styles ?? {}).some(kind => /^(fill|stroke|effect)s?$/.test(kind));
-}
-
 /** A painted node has something a person sees at its own box: a fill, a stroke, an effect or content. */
 export function isPainted(n: DesignNode): boolean {
-  if (SHAPES.has(n.type)) return !isBlank(n);
-  return shows(n.fills) || (shows(n.strokes) && (n.strokeWeight ?? 0) > 0) || shows(n.effects);
+  return SHAPES.has(n.type) || shows(n.fills) || (shows(n.strokes) && (n.strokeWeight ?? 0) > 0) || shows(n.effects);
+}
+
+/**
+ * True for a shape that paints nothing. A style without its values, or a shape without the two lists, is not known: it
+ * counts as painted.
+ */
+function isBlank(n: DesignNode): boolean {
+  if (!SHAPES.has(n.type) || n.type === 'TEXT' || !n.fills || !n.strokes) return false;
+  return ![n.fills, n.strokes, n.effects].some(shows) && !Object.keys(n.styles ?? {}).some(kind => /^(fill|stroke|effect)s?$/.test(kind));
 }
 
 /** Distance from the outer box to the inner box on one side. Positive means the inner box is inside. */
@@ -194,22 +193,66 @@ function isDrawing(n: DesignNode): boolean {
     // Only a group belongs to the drawing. A frame or an instance inside is an item with its own spacing.
     return node.type === 'GROUP' && !!node.children?.length && node.children.every(onlyShapes);
   };
-  return !!n.children?.length && n.children.every(onlyShapes) && artwork;
+  if (!n.children?.length || !n.children.every(onlyShapes) || !artwork) return false;
+  // An icon with a box of its own, beside a picture or another icon, is one of several things.
+  const shown = n.children.filter(c => !isHidden(c));
+  return shown.length < 2 || !shown.some(c => drawingIn(c));
+}
+
+/** The shapes inside a node that show. */
+const shapesIn = (n: DesignNode): DesignNode[] => (n.children ?? []).flatMap(c =>
+  isHidden(c) || !c.absoluteBoundingBox ? [] : SHAPES.has(c.type) ? [c] : shapesIn(c));
+
+/** An icon is a drawing, or some rectangles, such as a menu icon, with an empty shape that gives them their box. */
+function isIcon(n: DesignNode): boolean {
+  if (isDrawing(n)) return true;
+  const box = n.absoluteBoundingBox, shapes = shapesIn(n);
+  return !!box && Math.max(box.width, box.height) <= MAX_ICON && FREE_CONTAINERS.has(n.type) && (n.children ?? []).every(c => isHidden(c) || c.type === 'RECTANGLE')
+    && shapes.some(c => isBlank(c) && contains(boxOf(c), box));
+}
+
+const arranges = (n: DesignNode): boolean => !!n.layoutMode && n.layoutMode !== 'NONE';
+
+/**
+ * The shapes that only give an icon its box, in all the icons under a node. Anywhere else, a shape that paints nothing
+ * takes its place as any other: a spacer in an auto layout, or an empty cell of a calendar.
+ */
+function boundsIn(root: DesignNode): Set<DesignNode> {
+  const found = new Set<DesignNode>();
+  const visit = (n: DesignNode): void => {
+    if (isHidden(n)) return;
+    if (!arranges(n) && isIcon(n)) {
+      const shapes = shapesIn(n), blank = shapes.filter(isBlank);
+      // An icon that shows nothing keeps its place.
+      if (blank.length < shapes.length) blank.forEach(c => found.add(c));
+    } else n.children?.forEach(visit);
+  };
+  visit(root);
+  return found;
 }
 
 /**
  * What an icon paints, when its box is larger: a drawing of 14x12 in a box of 16x16. Code gives the icon the size of the
- * box. Undefined when the box adds nothing, or when the node is not an icon or paints a box of its own.
+ * box. Undefined when the box adds nothing, or when the node is not one icon or paints a box of its own. The strokes do not
+ * count: the engine gives the boxes without them.
  */
 export function drawingIn(n: DesignNode): Box | undefined {
-  if (!n.absoluteBoundingBox || isHidden(n) || isPainted(n) || !isDrawing(n)) return undefined;
-  if (Math.max(boxOf(n).width, boxOf(n).height) > MAX_ICON) return undefined;
-  const painted = (node: DesignNode): Box[] => isHidden(node) || !node.absoluteBoundingBox ? []
-    : isPainted(node) ? [boxOf(node)] : (node.children ?? []).flatMap(painted);
-  const boxes = painted(n);
+  // Each level asks about the ones below it.
+  if (!drawings.has(n)) drawings.set(n, findDrawing(n));
+  return drawings.get(n);
+}
+
+const drawings = new WeakMap<DesignNode, Box | undefined>();
+
+function findDrawing(n: DesignNode): Box | undefined {
+  const box = n.absoluteBoundingBox;
+  if (!box || Math.max(box.width, box.height) > MAX_ICON || isHidden(n) || isPainted(n) || !isIcon(n)) return undefined;
+  // Two things side by side are not one icon, and with icons inside, each one has its own box.
+  if ((arranges(n) && (n.children ?? []).filter(c => !isHidden(c)).length > 1) || n.children!.some(c => drawingIn(c))) return undefined;
+  const boxes = shapesIn(n).filter(c => !isBlank(c)).map(boxOf);
   if (!boxes.length) return undefined;
   const drawing = union(boxes);
-  return contains(boxOf(n), drawing) && !contains(drawing, boxOf(n)) ? drawing : undefined;
+  return drawing.width && drawing.height && contains(box, drawing) && !contains(drawing, box) ? drawing : undefined;
 }
 
 /** True when the design gives each child its place: there is no auto layout, and it is not a drawing. */
@@ -235,6 +278,11 @@ function paddingOf(n: DesignNode, side: Side, child: DesignNode): { padding: num
 class Measurer {
   private readonly cache = new Map<DesignNode, Insets | null>();
   private readonly known = new Map<DesignNode, Map<string, Step[][]>>();
+  private readonly bounds: Set<DesignNode>;
+
+  constructor(root: DesignNode) {
+    this.bounds = boundsIn(root);
+  }
 
   /** Insets of a node, or null when the node shows nothing. */
   insets(n: DesignNode): Insets | null {
@@ -247,7 +295,7 @@ class Measurer {
 
   private compute(n: DesignNode): Insets | null {
     const box = n.absoluteBoundingBox;
-    if (isHidden(n) || !box) return null;
+    if (isHidden(n) || !box || this.bounds.has(n)) return null;
     if (isPainted(n)) return Object.fromEntries(SIDES.map(s => [s, { total: 0, padding: 0 }])) as Insets;
     const result: Partial<Insets> = {};
     for (const side of SIDES) {
@@ -363,7 +411,7 @@ const tidy = ({ component, ...i }: Inset): Inset => ({
  * `root` is measured as a part of a larger node: its edges count only when it is painted, as in the measure of the whole.
  */
 export function measure(root: DesignNode, chains?: Chains, part = false, ends?: Ends): Spacing[] {
-  const measurer = new Measurer();
+  const measurer = new Measurer(root);
   const out: Spacing[] = [];
   const add = (spacing: Spacing, sides: () => Neighbor[], nodes: () => DesignNode[][]): void => {
     out.push(spacing);
