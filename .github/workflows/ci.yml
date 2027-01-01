@@ -43,6 +43,8 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
+      # The tests run each case on the two programs of the cut.
+      - run: sh scripts/native.sh
       - run: npm run check
 
   # One engine runs at a time on a computer, so more test files at once do not help. These two take most of the time, and
@@ -67,6 +69,7 @@ jobs:
           path: samples
           key: samples-${{ hashFiles('scripts/samples.sha256') }}
       - run: npm ci --ignore-scripts
+      - run: sh scripts/native.sh
       - run: npm run samples
       - name: End-to-end tests
         env:
@@ -113,5 +116,6 @@ jobs:
           path: samples
           key: samples-${{ hashFiles('scripts/samples.sha256') }}
       - run: npm ci --ignore-scripts
+      - run: sh scripts/native.sh
       - run: npm run samples
       - run: npm run test:package

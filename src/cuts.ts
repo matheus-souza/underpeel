@@ -12,12 +12,17 @@ const PREFIX = 'underpeel-cut-';
 /** The folders of this module, and of no other program: the prefix, a process id and the six characters of mkdtemp. */
 const NAME = new RegExp(`^${PREFIX}(\\d+)-\\w{6}$`);
 
-/** False with `UNDERPEEL_CUT=off`. */
-export function cutEnabled(): boolean {
-  const value = process.env['UNDERPEEL_CUT'];
-  if (value && value !== 'off') throw new Error(`UNDERPEEL_CUT takes only "off", not "${value}"`);
-  return !value;
+function cutSetting(): string {
+  const value = process.env['UNDERPEEL_CUT'] ?? '';
+  if (value && value !== 'off' && value !== 'node') throw new Error(`UNDERPEEL_CUT takes only "off" or "node", not "${value}"`);
+  return value;
 }
+
+/** False with `UNDERPEEL_CUT=off`. */
+export const cutEnabled = (): boolean => cutSetting() !== 'off';
+
+/** With `UNDERPEEL_CUT=node`, the program in Rust makes no cut. */
+export const cutInNode = (): boolean => cutSetting() === 'node';
 
 /** The path of a cut with the nodes of `ids`, or why there is none. */
 export interface Cut { ids: Set<string>; part: string | CutFailure }

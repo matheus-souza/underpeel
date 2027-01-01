@@ -5,7 +5,8 @@ import { homedir, release } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
-import { cutEnabled } from '../cuts.ts';
+import { cutEnabled, cutInNode } from '../cuts.ts';
+import { nativeCut } from '../fig/entry.ts';
 import { engineState } from '../engine.ts';
 import { GUIDE, listAgents, loads } from '../kiro.ts';
 import { memoryLimit, readMemory, watchedLimit } from '../memory.ts';
@@ -154,6 +155,8 @@ export async function doctor(system: System, names = false): Promise<{ text: str
   }
   try {
     if (!cutEnabled()) lines.push('ok cut: off by UNDERPEEL_CUT, so the engine always reads the whole file');
+    else if (cutInNode()) lines.push('ok cut: in Node, as UNDERPEEL_CUT says: it takes more memory than the program in Rust');
+    else if (nativeCut() === undefined) lines.push('ok cut: in Node, which takes more memory: this package has no program in Rust for this computer');
   } catch (e) {
     lines.push(stop(`cut: ${(e as Error).message}`));
   }

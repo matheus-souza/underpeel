@@ -63,6 +63,7 @@ These are the time and the peak of memory on one Linux computer. The first three
 - A small file, with a `canvas.fig` below 750 kB, goes whole to the engine: a cut costs more there. Above that, `measure` can also cost a little more with the cut, but `props` can cost much less.
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
+- A small program in Rust makes the cut. Where it does not run, a slower one in Node makes it, with the same answer. `UNDERPEEL_CUT=node` always uses that one.
 - `UNDERPEEL_CUT=off` turns the cut off.
 
 ## Saved answers
