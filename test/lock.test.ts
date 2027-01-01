@@ -27,6 +27,21 @@ test('one turn at a time: the next one waits for the release', async () => {
   assert.equal(readdirSync(path).length, 1);
 });
 
+test('the turn names the engine before ps answers, and then also its start time', async () => {
+  const path = folder();
+  const engines = (): unknown[] => readdirSync(path).flatMap(name => (JSON.parse(readFileSync(join(path, name), 'utf8')) as object[]).slice(1));
+  const during: unknown[] = [];
+  const system = { proc: join(path, 'no-proc'), ps: (pid: number) => { during.push(pid, ...engines()); return 'today'; } };
+  const release = await acquire(path, 5, never, system);
+  assert.ok(typeof release === 'function');
+  release.engine(process.pid);
+  const [asked, { until, ...named }] = during as [number, { until: number }];
+  assert.ok(until > Date.now());
+  assert.deepEqual([asked, named], [process.pid, { pid: process.pid }]);
+  assert.deepEqual(engines(), [{ pid: process.pid, start: 'today', until }]);
+  release();
+});
+
 test('a cancel ends the wait at once', async () => {
   const path = folder();
   const release = await taken(path);

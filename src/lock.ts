@@ -33,6 +33,8 @@ interface Owner {
 export interface System {
   proc?: string;
   link?: (from: string, to: string) => void;
+  /** The start time of a process where there is no /proc. */
+  ps?: (pid: number) => string | undefined;
 }
 
 /** Gives the turn back. `engine` adds the process of the engine to the turn. */
@@ -53,9 +55,11 @@ function startOf(pid: number, proc: string): string | undefined {
   }
 }
 
-/** As `startOf`, and on macOS from `ps`. It costs a process, so only the engine has it: not each look at the turn. */
-const engineStart = (pid: number, proc: string): string | undefined =>
-  startOf(pid, proc) ?? (process.platform === 'darwin' ? startedAt(pid) : undefined);
+/** It costs a process, so only the engine has it: not each look at the turn. */
+const startInPs = (pid: number): string | undefined => process.platform === 'darwin' ? startedAt(pid) : undefined;
+
+/** As `startOf`, and on macOS from `ps`. */
+const engineStart = (pid: number, proc: string): string | undefined => startOf(pid, proc) ?? startInPs(pid);
 
 function namespaceOf(proc: string): string | undefined {
   try {
@@ -232,7 +236,7 @@ const free = (): Turn => Object.assign(() => {}, { engine: () => {} });
  * `cancelled` ends the wait. Without a folder that can be written, the turn is free: a lock must not stop the tool.
  */
 export async function acquire(
-  folder: string, seconds: number, cancelled: () => boolean, { proc = '/proc', link = linkSync }: System = {},
+  folder: string, seconds: number, cancelled: () => boolean, { proc = '/proc', link = linkSync, ps = startInPs }: System = {},
 ): Promise<Turn | 'cancelled' | 'late'> {
   const since = Date.now();
   let said = false;
@@ -260,7 +264,12 @@ export async function acquire(
       }, {
         engine(pid: number): void {
           // When it fails, the turn keeps only its owner.
-          replace(folder, file, JSON.stringify([owner, { ...describe(pid, seconds, proc), start: engineStart(pid, proc) }]));
+          const engine = describe(pid, seconds, proc);
+          const name = (start = engine.start): boolean => replace(folder, file, JSON.stringify([owner, { ...engine, start }]));
+          // On macOS the engine runs already, and `ps` takes some milliseconds: a kill in them must not free the turn.
+          name();
+          const start = engine.start ?? ps(pid);
+          if (start !== engine.start) name(start);
         },
       });
       held.add(release);
