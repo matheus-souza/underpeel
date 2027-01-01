@@ -21,6 +21,8 @@ const NODES: Record<string, object> = {
   '2:1': { id: '2:1', type: 'FRAME', name: 'Plain', fills: fill() },
   '10:1': { id: '10:1', type: 'FRAME', name: 'Big', layoutMode: 'VERTICAL', children: [column('3:1', 150), column('3:2', 150), column('3:3', 1)] },
   '3:1': column('3:1', 150),
+  '14:1': { id: '14:1', type: 'FRAME', name: 'Free', absoluteBoundingBox: { x: 5, y: 5, width: 400, height: 900 }, children: [5, 300].map((y, i) => (
+    { ...column(`15:${i}`, 150), absoluteBoundingBox: { x: 5, y, width: 100, height: 200 } })) },
   '12:1': { id: '12:1', type: 'COMPONENT_SET', name: 'Icon', componentPropertyDefinitions: { Name: { type: 'VARIANT' } }, children: Array.from({ length: 900 }, (_, i) => (
     { id: `13:${i}`, type: 'COMPONENT', name: `Name=icon ${i}`, absoluteBoundingBox: { x: i * 20, y: 0, width: 16, height: 16 } })) },
   '11:1': { id: '11:1', type: 'FRAME', name: 'Many', layoutMode: 'VERTICAL', children: Array.from({ length: 90 }, (_, i) => (
@@ -99,6 +101,9 @@ test('rule 11: an answer over the limit is a map, with one part for each child a
   assert.equal(Buffer.byteLength(`${await ask('3:1')}\n`), Number(part[1]));
   const json = JSON.parse(await ask('10:1', '--json')) as { incomplete: object; parts: { id: string }[] };
   assert.deepEqual(json.parts.map(p => p.id), ['3:1', '3:2', '3:3']);
+  // A part asked alone does not know its place in the whole: the map says it.
+  assert.match(await ask('14:1'), /^\[15:0\] FRAME "Column 15:0": .*\n\[15:1\] FRAME "Column 15:1" at 0 295: 151 lines/m);
+  assert.deepEqual((JSON.parse(await ask('14:1', '--json')) as { parts: { at?: string }[] }).parts.map(p => p.at), [undefined, '0 295']);
 });
 
 test('the map of a large set has the properties, with the first options, and most of its room for the parts', async () => {

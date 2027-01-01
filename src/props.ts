@@ -1,6 +1,6 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
 import { contract, formatContract, type Contract } from './contract.ts';
-import { isHidden } from './measure.ts';
+import { isHidden, placesChildren } from './measure.ts';
 import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
 import { interactions, still } from './prototype.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
@@ -31,6 +31,8 @@ export interface NodeProps {
   name?: Slot<string>;
   instance?: true;
   properties?: Property[];
+  /** Where the box starts, from the box of the entry above it, as `8 -230`. Only when no auto layout sets it. */
+  at?: Slot<string>;
   attributes: string[];
   /** The content of a text node. */
   text?: Slot<string>;
@@ -64,7 +66,7 @@ export interface Props {
   /** Styles that give a node values that it does not have: the caller reads them into `styleNodes`. */
   missingStyles: string[];
   /** The nodes right under the one that was asked, one by one: equal siblings are not joined. */
-  parts: { id: string; type: string; name?: string }[];
+  parts: { id: string; type: string; name?: string; at?: string }[];
 }
 
 const isEach = <T>(value: Slot<T>): value is { each: T[] } =>
@@ -563,13 +565,21 @@ function describe(filled: Filled, context: Context, variables: Variables, styled
   return result;
 }
 
+/** The place of a layer at the start of its box, which is the default. */
+const START = '0 0';
+
+function placeIn(from: DesignNode | undefined, node: DesignNode): string | undefined {
+  const outer = from?.absoluteBoundingBox, inner = node.absoluteBoundingBox;
+  return outer && inner ? `${num(inner.x - outer.x)} ${num(inner.y - outer.y)}` : undefined;
+}
+
 /**
- * What equal siblings can differ in: the name of a node, the content of its texts and its text properties. With
+ * What equal siblings can differ in: the name of a node, its place, the content of its texts and its text properties. With
  * `inside` false, only what the lines show: the inside of the closed instances is left out.
  */
 function shape(l: NodeProps, inside = true): string {
   // Written once: a string inside a string would double its escapes at each level.
-  const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.attributes,
+  const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.at !== undefined, n.attributes,
     n.notes, n.prototype, n.spans !== undefined, n.properties?.map(p => p.text ? p.name : [p.name, p.value]), n.texts !== undefined,
     n.children.map(parts)];
   return JSON.stringify(parts(l));
@@ -592,6 +602,7 @@ function merge(peers: NodeProps[], outer = 1): NodeProps {
   return {
     ...first,
     ...(first.name === undefined ? {} : { name: take(l => l.name) }),
+    ...(first.at === undefined ? {} : { at: take(l => l.at) }),
     ...(first.text === undefined ? {} : { text: take(l => l.text) }),
     ...(first.spans === undefined ? {} : { spans: take(l => l.spans) }),
     ...(first.texts === undefined ? {} : { texts: take(l => l.texts) }),
@@ -602,7 +613,7 @@ function merge(peers: NodeProps[], outer = 1): NodeProps {
   };
 }
 
-/** What an entry and its children write of their own, in characters. */
+/** What an entry and its children write of their own, in characters. The places do not count. */
 const written = (l: NodeProps): number => JSON.stringify([l.name, l.text, l.spans, l.texts, l.properties?.filter(p => p.text)]).length
   + l.children.reduce((sum, child) => sum + written(child), 0);
 
@@ -613,7 +624,7 @@ function group(nodes: NodeProps[]): NodeProps[] {
   const runs: NodeProps[][] = [];
   let last = '', seen = '', total = 0;
   for (const l of nodes) {
-    const key = shape(l), look = shape(l, false), length = written(l);
+    const key = shape(l), look = shape(l, false), length = written(l) + (l.at === undefined ? 0 : JSON.stringify(l.at).length);
     // Without this note, two lines would read the same and stand for different nodes.
     if (key !== last && look === seen) l.attributes.push('differs inside: --expand');
     seen = look;
@@ -645,15 +656,25 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const parts: Props['parts'] = [];
   const missing = new Set<string>();
   const styled: Styled = new Map();
-  const walk = (raw: DesignNode, held: number): NodeProps[] => {
+  // `from` is the last node with a line. `placed` is true when the design gives this node its place, and no auto layout does.
+  const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false): NodeProps[] => {
     const turn = held + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
     const filled = fill(raw, context, missing);
-    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn));
-    if (isRoot) parts.push(...children.map(({ id, type, name: own }) => ({ id, type, ...(typeof own === 'string' ? { name: own } : {}) })));
-    if (!isRoot && !hasLine(filled.node) && !filled.unread.size) return children;
-    return [{ ...describe(filled, context, variables, styled, closed, turn), children: each ? children : group(children) }];
+    const own = isRoot || hasLine(filled.node) || filled.unread.size > 0;
+    // A drawing with no line is known by its shapes. In one with a line, they are artwork.
+    const free = placesChildren(raw) || (placed && !own);
+    // A comparison is of the values. The box of a turned node does not start where its children count from.
+    const steady = !each && turn % 360 === 0;
+    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE')));
+    if (isRoot) {
+      parts.push(...children.map(({ id, type, name: label, at }) =>
+        ({ id, type, ...(typeof label === 'string' ? { name: label } : {}), ...(typeof at === 'string' && at !== START ? { at } : {}) })));
+    }
+    if (!own) return children;
+    const at = placed ? placeIn(from, raw) : undefined;
+    return [{ ...describe(filled, context, variables, styled, closed, turn), ...(at !== undefined && { at }), children: each ? children : group(children) }];
   };
   const nodes = walk(root, above);
   nodes[0]!.attributes.push(...variables.mode());
@@ -671,11 +692,12 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const styles = each ? [] : shareStyles(nodes, styled);
   const forget = (l: NodeProps): void => {
     delete l.interior;
+    if (l.at === START) delete l.at;
     l.children.forEach(forget);
   };
   nodes.forEach(forget);
-  const own = contract(root, context.components);
-  return { id: root.id, ...(own && { contract: own }), parts, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
+  const settable = contract(root, context.components);
+  return { id: root.id, ...(settable && { contract: settable }), parts, styles, missingStyles: [...missing], nodes, variables: [...variables.used], components: [...components], ids: [...variables.ids] };
 }
 
 /**
@@ -716,7 +738,7 @@ function head(l: NodeProps): string {
 
 /** The text of an entry and of its children. */
 export function lines(l: NodeProps, indent: string): string[] {
-  const rest = [...l.attributes, ...(l.texts === undefined ? [] : [`texts ${values(l.texts).map(t => t.map(v => quote(v)).join(', ')).join(' | ')}`])];
+  const rest = [...(l.at === undefined ? [] : [`at ${either(l.at, v => v)}`]), ...l.attributes, ...(l.texts === undefined ? [] : [`texts ${values(l.texts).map(t => t.map(v => quote(v)).join(', ')).join(' | ')}`])];
   const text = l.text === undefined ? '' : `: ${either(l.text, quote)}`;
   const runs = l.spans === undefined ? '' : `, ${values(l.spans).map(s => s.join('; ')).join(' | ')}`;
   return [

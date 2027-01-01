@@ -390,3 +390,44 @@ test('a tree of 40 levels has its lines', () => {
     { id: '1:2', type: 'TEXT', name: '', characters: 'Deep' });
   assert.equal(formatProps(props(deep, { styles: {}, components: {}, variables: {} }, true), 'f.fig').includes('Deep'), true);
 });
+
+test('at shows the place of a layer that no auto layout sets, from the line above it', () => {
+  const place = (x: number, y: number, width = 100, height = 20) => ({ absoluteBoundingBox: { x, y, width, height } });
+  const paint = (id: string, x: number, y: number, extra: Partial<DesignNode> = {}) => node(id, 'RECTANGLE', { ...place(x, y), fills: [hex('000000')], ...extra });
+  const free = (children: DesignNode[], extra: Partial<DesignNode> = {}) => node('1:1', 'FRAME', { ...place(10, 10, 300, 300), children, ...extra });
+  const page = (id: string, x: number, y: number) => node(id, 'INSTANCE', { component: 'Page', ...place(x, y) });
+  const root = free([
+    page('1:2', 10, -220), page('1:3', 10, 10),
+    // A group has no line: the place counts from the line that a person reads above.
+    node('1:4', 'GROUP', { ...place(30, 30), children: [paint('1:5', 40.256, 30), text('1:6', 'Hi', place(40, 60))] }),
+  ]);
+  assert.match(line(root, '1:1')!, /^1:1 FRAME "1:1" w 300/);
+  assert.equal(line(root, '1:2'), '1:2 INSTANCE "Page" ×2 at 0 -230 | 0 0, w 100, h 20');
+  assert.match(line(root, '1:5')!, / at 30\.26 20, /);
+  assert.match(line(root, '1:6')!, / at 30 50, .*: "Hi"$/);
+  // The start of the box is the default.
+  assert.equal(line(free([page('1:3', 10, 10)]), '1:3'), '1:3 INSTANCE "Page" w 100, h 20');
+  // Auto layout places the group, not what is inside it, and not a layer that is out of the flow.
+  for (const layoutMode of ['VERTICAL', 'GRID']) {
+    const laid = free([...root.children!, paint('1:9', 20, 15, { layoutPositioning: 'ABSOLUTE' })], { layoutMode });
+    assert.doesNotMatch(line(laid, '1:2')!, / at /);
+    assert.match(line(laid, '1:5')!, / at 30\.26 20, /);
+    assert.match(line(laid, '1:9')!, / at 10 5, w 100, h 20, absolute/);
+  }
+  // A drawing with no line of its own has the place of its shapes, if nothing else places it.
+  const logo = (x: number, y: number) => node('3:1', 'GROUP', { ...place(x, y), children: [node('3:2', 'VECTOR', { ...place(x, y), fills: [hex('000000')] })] });
+  assert.match(line(free([logo(60, 50), text('3:3', 'Hi', place(10, 90))]), '3:2')!, / at 50 40, /);
+  assert.doesNotMatch(line(free([logo(60, 50), text('3:3', 'Hi', place(10, 90))], { layoutMode: 'VERTICAL' }), '3:2')!, / at /);
+  // The shapes of a drawing with a line are artwork.
+  assert.doesNotMatch(lines(free([node('1:7', 'VECTOR', { ...place(20, 20), fills: [hex('000000')] }), paint('1:8', 30, 30)])).join('\n'), / at /);
+  // The box of a turned frame is not where its layers start.
+  assert.doesNotMatch(lines(free(root.children!, { rotation: Math.PI / 4 })).join('\n'), / at /);
+  // Equal layers stay on one line, and what is inside them has one place.
+  const card = (id: string, y: number) => node(id, 'FRAME', { ...place(10, y), name: 'Card', fills: [hex('ffffff')], children: [paint(`${id}1`, 14, y + 4)] });
+  assert.deepEqual(lines(free([card('2:1', 10), card('2:2', 40), card('2:3', 70)])).slice(2), [
+    '  2:1 FRAME "Card" ×3 at 0 0 | 0 30 | 0 60, w 100, h 20, fill #ffffff', '    2:11 RECTANGLE "2:11" | "2:21" | "2:31" at 4 4, w 100, h 20, fill #000000',
+  ]);
+  const answer = props(root, CONTEXT);
+  assert.deepEqual(answer.parts.map(part => part.at), ['0 -230', undefined, '30.26 20', '30 50']);
+  assert.doesNotMatch(JSON.stringify(props(root, CONTEXT, true, 0, true)), /"at"/);
+});

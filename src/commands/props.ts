@@ -60,10 +60,10 @@ export const propsCommand: Command = {
     // The entries under the node that was asked: each one can be asked alone.
     const [top] = answer.nodes as [NodeProps];
     if (!isOver(full) || !top.children.length) return full;
-    const parts = answer.parts.map(({ id, type, name }) => {
+    const parts = answer.parts.map(({ id, type, name, at }) => {
       // Asked alone, the part is the node of the command: its own instance is open.
       const alone = props(find(document, id)!, context, values.expand);
-      return { id, type, name, lines: countLines(alone.nodes), bytes: bytes(`${render(alone)}\n`) };
+      return { id, type, name, at, lines: countLines(alone.nodes), bytes: bytes(`${render(alone)}\n`) };
     });
     const reason = `the detail is ${bytes(full)} bytes, over ${MAX_BYTES}`;
     if (values.json) {
@@ -74,7 +74,7 @@ export const propsCommand: Command = {
       summary(answer, file, link),
       `incomplete: ${reason}. Ask one part at a time: props ${pathArgument(link ?? file)} <id>`,
       ...line,
-      ...parts.map(p => `[${p.id}] ${p.type}${p.name === undefined ? '' : ` ${quote(p.name)}`}: ${p.lines} line${p.lines === 1 ? '' : 's'}, ${p.bytes} bytes`),
+      ...parts.map(p => `[${p.id}] ${p.type}${p.name === undefined ? '' : ` ${quote(p.name)}`}${p.at === undefined ? '' : ` at ${p.at}`}: ${p.lines} line${p.lines === 1 ? '' : 's'}, ${p.bytes} bytes`),
     ].join('\n') };
   },
 };
