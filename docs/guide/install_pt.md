@@ -82,7 +82,7 @@ Depois de atualizar:
 Para voltar, ou para instalar uma versão:
 
 ```bash
-UNDERPEEL_VERSION=0.3.0 underpeel update
+UNDERPEEL_VERSION=0.4.0 underpeel update
 ```
 
 O instalador mantém a versão anterior à nova e remove as mais antigas. Se o `update` falhar, execute o [comando de instalação](#instalação) de novo. Para uma cópia do código, execute `git pull` e depois os [passos dessa instalação](#outras-formas-de-instalar) a partir de `npm ci`.
