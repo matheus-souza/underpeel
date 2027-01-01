@@ -431,3 +431,41 @@ test('at shows the place of a layer that no auto layout sets, from the line abov
   assert.deepEqual(answer.parts.map(part => part.at), ['0 -230', undefined, '30.26 20', '30 50']);
   assert.doesNotMatch(JSON.stringify(props(root, CONTEXT, true, 0, true)), /"at"/);
 });
+
+test('an icon in a larger box has a line with the box and the drawing', () => {
+  const place = (x: number, y: number, width: number, height: number) => ({ absoluteBoundingBox: { x, y, width, height } });
+  const glyph = (id: string) => node(id, 'VECTOR', { ...place(11, 12, 14, 12), fills: [hex('000000')], strokes: [] });
+  const bounds = node('2:9', 'RECTANGLE', { ...place(10, 10, 16, 16), fills: [], strokes: [] });
+  const icon = (type: string, children: DesignNode[], extra: Partial<DesignNode> = {}) => node('2:1', type, { name: 'Icon', ...place(10, 10, 16, 16), children, ...extra });
+  assert.deepEqual(lines(frame([icon('GROUP', [bounds, glyph('2:2')])])).slice(2), [
+    '  2:1 GROUP "Icon" w 16, h 16, drawing 14x12 at 1 2',
+    '    2:2 VECTOR "2:2" w 14, h 12, fill #000000',
+  ]);
+  assert.match(line(frame([icon('FRAME', [glyph('2:2')])]), '2:1')!, /drawing 14x12 at 1 2$/);
+  // The line is of the group that has the box, also when a group holds several icons.
+  const inner = (id: string) => node(id, 'GROUP', { ...place(10, 10, 16, 16), children: [bounds, glyph(`${id}1`)] });
+  const toolbar = icon('GROUP', [inner('2:5'), inner('2:6')]);
+  assert.doesNotMatch(lines(frame([toolbar])).find(l => l.includes('2:1 ')) ?? '', /drawing/);
+  assert.match(line(frame([toolbar]), '2:5')!, /×2 .*drawing 14x12 at 1 2$/);
+  // A box in a box: only the outer one is the box of the icon.
+  const nested = node('2:4', 'GROUP', { ...place(8, 8, 20, 20), children: [node('2:3', 'RECTANGLE', { ...place(8, 8, 20, 20), fills: [], strokes: [] }), inner('2:5')] });
+  assert.deepEqual(lines(frame([nested])).filter(l => l.includes('drawing')).map(l => l.trim()), ['2:4 GROUP "2:4" w 20, h 20, drawing 14x12 at 3 4']);
+  // A menu icon of rectangles only.
+  const bar = node('2:7', 'RECTANGLE', { ...place(11, 12, 14, 12), fills: [hex('000000')], strokes: [] });
+  assert.match(line(frame([icon('GROUP', [bounds, bar])]), '2:1')!, /drawing 14x12 at 1 2$/);
+  // No drawing of a line with no height, in a rotated box or of two things side by side.
+  // No news: a box of the same size, a box that paints, a box with nothing in it and the box of a picture.
+  const tight = icon('GROUP', [glyph('2:2')], place(11, 12, 14, 12));
+  const large = icon('FRAME', [glyph('2:2')], place(0, 0, 97, 40));
+  const flat = node('2:8', 'VECTOR', { ...place(11, 12, 14, 0), fills: [], strokes: [hex('000000')], strokeWeight: 1 });
+  const rotated = icon('FRAME', [glyph('2:2')], { rotation: Math.PI / 2 });
+  const dots = icon('FRAME', [glyph('2:2'), glyph('2:3')], { layoutMode: 'HORIZONTAL', paddingLeft: 1 });
+  for (const none of [icon('GROUP', [bounds, flat]), rotated, dots, tight, icon('FRAME', [glyph('2:2')], { fills: [hex('ffffff')] }), icon('GROUP', [bounds]), large]) {
+    assert.doesNotMatch(lines(frame([none])).join('\n'), /drawing/);
+  }
+  // The style of the box gives it a fill, or its values are not in the file.
+  const styled = frame([icon('FRAME', [glyph('2:2')], { styles: { fill: 's:1' } })]);
+  for (const style of [node('s:1', 'RECTANGLE', { fills: [hex('e3e3e3')] }), null]) {
+    assert.doesNotMatch(formatProps(props(styled, { ...CONTEXT, styleNodes: { 's:1': style } }), 'a.fig'), /drawing/);
+  }
+});

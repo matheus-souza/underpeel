@@ -333,3 +333,108 @@ test('children of a rotated group, laid out along the other axis, are not paired
   ] });
   assert.deepEqual(pairs(root), []);
 });
+
+test('a shape that paints nothing gives an icon its box, and is not what a person sees', () => {
+  const blank = { type: 'RECTANGLE', fills: [], strokes: [] };
+  const glyph = () => node('Glyph', [11, 12, 14, 12], { type: 'VECTOR', fills: FILL, strokes: [] });
+  const row = (bounds: Partial<DesignNode>) => pairs(node('Row', [0, 0, 84, 36], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [
+    node('Icon', [10, 10, 16, 16], { type: 'GROUP', children: [node('Bounds', [10, 10, 16, 16], bounds), glyph()] }), text('Label', [34, 10, 40, 16]),
+  ] }))[0];
+  for (const bounds of [blank, { ...blank, type: 'VECTOR' }, { ...blank, fills: [{ opacity: 0 }] }, { ...blank, fills: [{ visible: false }] }]) {
+    const pair = row(bounds);
+    assert.equal(pair?.visual, 9);
+    assert.equal(pair?.gap, 8);
+    assert.deepEqual(pair?.fromInset, { total: 1, padding: 0 });
+  }
+  // A stroke, an effect or a style whose values the file does not give can show.
+  for (const extra of [{ strokes: FILL }, { effects: FILL }, { styles: { fill: '9:9' } }, { strokes: undefined }]) {
+    assert.equal(row({ ...blank, ...extra })?.visual, 8, JSON.stringify(extra));
+  }
+});
+
+test('the box of an icon counts on every side', () => {
+  const bounds = { type: 'RECTANGLE', fills: [], strokes: [] };
+  const icon = node('Icon', [10, 10, 16, 16], { type: 'GROUP', children: [
+    node('Bounds', [10, 10, 16, 16], bounds), node('Glyph', [11, 12, 12, 11], { type: 'VECTOR', fills: FILL, strokes: [] })] });
+  const button = node('Button', [0, 0, 36, 36], { layoutMode: 'HORIZONTAL', paddingTop: 10, paddingRight: 10, paddingBottom: 10, paddingLeft: 10, fills: FILL, children: [icon] });
+  assert.deepEqual(['top', 'right', 'bottom', 'left'].map(side => edge(button, side)?.visual), [12, 13, 13, 11]);
+  assert.deepEqual(['top', 'right', 'bottom', 'left'].map(side => edge(button, side)?.outerPadding), [10, 10, 10, 10]);
+});
+
+test('outside an icon, a shape that paints nothing keeps its place', () => {
+  const blank = { type: 'RECTANGLE', fills: [], strokes: [] };
+  // A spacer at the start and in the middle of an auto layout.
+  const row = node('Row', [0, 0, 200, 16], { layoutMode: 'HORIZONTAL', paddingLeft: 16, itemSpacing: 8, fills: FILL, children: [
+    node('Spacer', [16, 0, 20, 16], blank), text('A', [44, 0, 20, 16]), node('Other', [72, 0, 20, 16], blank), text('B', [100, 0, 20, 16]),
+  ] });
+  assert.equal(edge(row, 'left')?.to.name, 'Spacer');
+  assert.deepEqual(pairs(row).map(p => [p.from.name, p.to.name, p.visual]), [['Spacer', 'A', 8], ['A', 'Other', 8], ['Other', 'B', 8]]);
+  // An empty cell, as in a calendar, and an icon that shows nothing.
+  const cell = (x: number, children: DesignNode[]) => node(`Cell ${x}`, [x, 0, 40, 40], { type: 'GROUP', children });
+  const week = node('Week', [0, 0, 88, 40], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [
+    cell(0, [node('Empty', [0, 0, 40, 40], blank)]), cell(48, [node('None', [48, 0, 40, 40], { ...blank, type: 'VECTOR' })])] });
+  assert.deepEqual(pairs(week).map(p => p.visual), [8]);
+});
+
+test('every way to give an icon a box of 16 has the same spaces', () => {
+  const glyph = node('Glyph', [11, 12, 14, 12], { type: 'VECTOR', fills: FILL, strokes: [] });
+  const bars = [12, 17, 22].map(y => node('Bar', [11, y, 14, 2], { type: 'RECTANGLE', fills: FILL, strokes: [] }));
+  const empty = { fills: [], strokes: [] };
+  const icons: [string, Partial<DesignNode>, number][] = [
+    ['frame', { children: [glyph] }, 1],
+    ['instance', { type: 'INSTANCE', component: 'Icon', children: [glyph] }, 1],
+    ['hidden rectangle', { type: 'GROUP', children: [node('B', [10, 10, 16, 16], { type: 'RECTANGLE', visible: false, fills: FILL }), glyph] }, 1],
+    ['empty rectangle', { type: 'GROUP', children: [node('B', [10, 10, 16, 16], { type: 'RECTANGLE', ...empty }), glyph] }, 1],
+    ['rectangles only', { type: 'GROUP', children: [node('B', [10, 10, 16, 16], { type: 'RECTANGLE', ...empty }), ...bars] }, 1],
+    ['a group in the group', { type: 'GROUP', children: [node('B', [10, 10, 16, 16], { type: 'RECTANGLE', ...empty }), node('G', [11, 12, 14, 12], { type: 'GROUP', children: [glyph] })] }, 1],
+  ];
+  for (const [name, icon, free] of icons) {
+    const [pair] = pairs(node('Row', [0, 0, 84, 36], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [node('Icon', [10, 10, 16, 16], icon), text('Label', [34, 10, 40, 16])] }));
+    assert.deepEqual([pair?.visual, pair?.gap, pair?.fromInset.total, pair?.fromInset.padding], [8 + free, 8, free, 0], name);
+  }
+});
+
+test('an icon with a box has its spaces beside anything, in any layout', () => {
+  const glyph = (x: number, y: number) => node('Glyph', [x + 1, y + 2, 14, 12], { type: 'VECTOR', fills: FILL, strokes: [] });
+  const icon = (x: number, y: number) => node('Icon', [x, y, 16, 16], { type: 'GROUP', children: [node('B', [x, y, 16, 16], { type: 'RECTANGLE', fills: [], strokes: [] }), glyph(x, y)] });
+  // What is beside it, and how far its own paint starts from its box, across and down.
+  const beside: [string, (x: number, y: number) => DesignNode, number, number][] = [
+    ['text', (x, y) => text('T', [x, y, 40, 16]), 0, 0],
+    ['button', (x, y) => node('Button', [x, y, 40, 16], { type: 'INSTANCE', fills: FILL, children: [text('T', [x + 4, y, 32, 16])] }), 0, 0],
+    ['button without a fill', (x, y) => node('Button', [x, y, 48, 24], { type: 'INSTANCE', layoutMode: 'HORIZONTAL', paddingLeft: 4, paddingTop: 3, children: [text('T', [x + 4, y + 3, 40, 16])] }), 4, 3],
+    ['picture', (x, y) => node('Picture', [x, y, 40, 16], { type: 'RECTANGLE', fills: [{ type: 'IMAGE', imageRef: 'a' }], strokes: [] }), 0, 0],
+    ['avatar', (x, y) => node('Avatar', [x, y, 16, 16], { type: 'ELLIPSE', fills: FILL, strokes: [] }), 0, 0],
+    ['another icon', icon, 1, 2],
+    ['icon of a frame', (x, y) => node('Icon 2', [x, y, 16, 16], { children: [glyph(x, y)] }), 1, 2],
+  ];
+  for (const [name, make, across, down] of beside) {
+    for (const layoutMode of ['HORIZONTAL', 'VERTICAL', 'NONE']) {
+      const column = layoutMode === 'VERTICAL';
+      const root = node('Root', [0, 0, 120, 80], { fills: FILL, layoutMode, itemSpacing: 8, children: [icon(10, 10), column ? make(10, 34) : make(34, 10)] });
+      assert.deepEqual(pairs(root).map(p => [p.visual, p.gap]), [[8 + (column ? 2 + down : 1 + across), 8]], `${name}, ${layoutMode}`);
+    }
+  }
+});
+
+test('only an icon has a box: a logo, a wide frame and a part of an icon have none', () => {
+  const vector = (name: string, box: [number, number, number, number]) => node(name, box, { type: 'VECTOR', fills: FILL, strokes: [] });
+  const empty = (box: [number, number, number, number], extra: Partial<DesignNode> = {}) => node('Empty', box, { type: 'RECTANGLE', fills: [], strokes: [], ...extra });
+  const group = (name: string, box: [number, number, number, number], children: DesignNode[], extra: Partial<DesignNode> = {}) => node(name, box, { type: 'GROUP', children, ...extra });
+  // The box of a rotated group, or of one with a hidden layer to one side, is larger than what it draws.
+  const petal = (x: number, extra: Partial<DesignNode>, more: DesignNode[] = []) => group(`Petal ${x}`, [x, 0, 30, 30], [vector('A', [x + 5, 5, 20, 20]), ...more], extra);
+  assert.deepEqual(pairs(node('Logo', [0, 0, 64, 30], { children: [petal(0, { rotation: 0.7 }), petal(34, { rotation: 0.7 })] })), []);
+  const hidden = (x: number) => [vector('H', [x, 0, 10, 30])].map(h => ({ ...h, visible: false }));
+  assert.deepEqual(pairs(node('Logo', [0, 0, 64, 30], { children: [petal(0, {}, hidden(0)), petal(34, {}, hidden(34))] })), []);
+  const beside = (root: DesignNode) => pairs(root).filter(p => p.container.name === 'Row');
+  // A box in a box: the outer one counts.
+  const inner = group('Inner', [4, 4, 16, 16], [empty([4, 4, 16, 16]), vector('Glyph', [5, 6, 14, 12])]);
+  const outer = group('Icon', [0, 0, 24, 24], [empty([0, 0, 24, 24]), inner]);
+  const row = (icon: DesignNode, height: number) => node('Row', [0, 0, 400, height], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [icon, text('T', [icon.absoluteBoundingBox!.width + 8, 0, 40, height])] });
+  assert.deepEqual(beside(row(outer, 24)).map(p => [p.visual, p.gap]), [[13, 8]]);
+  // The bars of a menu icon can be in a group.
+  const bars = group('Menu', [0, 0, 16, 16], [empty([0, 0, 16, 16]), group('Bars', [1, 2, 14, 12], [2, 7, 12].map(y => node('Bar', [1, y, 14, 2], { type: 'RECTANGLE', fills: FILL, strokes: [] })))]);
+  assert.deepEqual(beside(row(bars, 16)).map(p => [p.visual, p.gap]), [[9, 8]]);
+  // Empty cells at the ends of something wide keep their place.
+  const wide = node('Wide', [0, 0, 300, 20], { children: [empty([0, 0, 40, 20]), vector('Line', [130, 9, 20, 2]), empty([260, 0, 40, 20])] });
+  assert.deepEqual(beside(row(wide, 20)).map(p => [p.visual, p.gap]), [[8, 8]]);
+});
