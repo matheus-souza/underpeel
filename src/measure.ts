@@ -185,6 +185,10 @@ function isDrawing(n: DesignNode): boolean {
   return !!n.children?.length && n.children.every(onlyShapes) && artwork;
 }
 
+/** True when the design gives each child its place: there is no auto layout, and it is not a drawing. */
+export const placesChildren = (n: DesignNode): boolean =>
+  (!n.layoutMode || n.layoutMode === 'NONE') && FREE_CONTAINERS.has(n.type) && !isDrawing(n);
+
 type Insets = Record<Side, Inset>;
 
 /**
@@ -403,7 +407,6 @@ export function measure(root: DesignNode, chains?: Chains, part = false, ends?: 
   };
 
   const freePairs = (n: DesignNode): void => {
-    if (isDrawing(n)) return;
     const children = visible(n);
     for (const axis of ['x', 'y'] as const) {
       const [end, start] = sidesOf(axis);
@@ -445,7 +448,7 @@ export function measure(root: DesignNode, chains?: Chains, part = false, ends?: 
       // An unpainted container has no visible edge: its insets count in the container that shows one.
       edges(n, !((n === root && !part) || isPainted(n)));
       pairs(n);
-    } else if ((!n.layoutMode || n.layoutMode === 'NONE') && FREE_CONTAINERS.has(n.type)) {
+    } else if (placesChildren(n)) {
       freePairs(n);
     }
     n.children?.forEach(walk);

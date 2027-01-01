@@ -25,6 +25,7 @@ components used:
 - Uma linha para cada nó que pinta algo, é um componente ou tem auto layout. Um valor padrão não aparece.
 - Uma instância para no componente: a linha tem a variante, as propriedades, o tamanho, o fill, stroke, raio e efeitos dela, e os textos. `contains` nomeia as instâncias logo dentro. O seu código já tem esse componente. `--expand` abre todas as instâncias. O nó que você pede está sempre aberto. Irmãos com interior diferente nunca aparecem como um só.
 - `w` e `h` são um número quando o tamanho é fixo, `fill` ou `hug`, com `min` e `max` quando há.
+- `at 0 -230` é onde uma camada começa, em px a partir do canto superior esquerdo da linha acima dela: primeiro na horizontal, depois na vertical. Só aparece quando nenhum auto layout posiciona a camada, e não aparece para `0 0` nem para as formas de um desenho. Irmãos iguais têm uma posição cada: `at 0 0 | 0 56`.
 - Uma cor ou medida ligada a uma variável tem o valor e o nome: `#1e1e1e (Text/Default/Default)`. Uma cor com transparência é `#000000/0.1`.
 - Um estilo com nome mostra os valores e o nome. Quando várias linhas usam o mesmo estilo e a lista ocupa menos bytes, os valores aparecem uma vez, em `styles used`. Um estilo de biblioteca que o arquivo não tem diz `values not in the file`.
 - Um texto tem conteúdo, fonte, peso, tamanho e altura de linha. As partes `span` dão os trechos de outro estilo.
