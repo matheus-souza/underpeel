@@ -113,7 +113,7 @@ underpeel works with any agent that runs commands or uses MCP. `underpeel doctor
 |---|---|---|
 | Claude Code | [Claude Code](docs/guide/agents.md#claude-code) | On Linux |
 | GitHub Copilot CLI | [GitHub Copilot CLI](docs/guide/agents.md#github-copilot-cli) | On Linux |
-| Kiro CLI and IDE | [Kiro](docs/guide/agents.md#kiro) | Documentation only |
+| Kiro CLI and IDE | [Kiro](docs/guide/agents.md#kiro) | CLI on Linux |
 | VS Code with Copilot | [VS Code](docs/guide/agents.md#vs-code) | Documentation only |
 | Another agent | [MCP](docs/guide/agents.md#mcp), or [three lines of instructions](docs/guide/install.md#install) | With a test client, on Linux |
 
