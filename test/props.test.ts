@@ -407,8 +407,18 @@ test('at shows the place of a layer that no auto layout sets, from the line abov
   assert.match(line(root, '1:6')!, / at 30 50, .*: "Hi"$/);
   // The start of the box is the default.
   assert.equal(line(free([page('1:3', 10, 10)]), '1:3'), '1:3 INSTANCE "Page" w 100, h 20');
-  // Auto layout gives the place, also through a group. Inside a drawing, the place is artwork.
-  for (const layoutMode of ['VERTICAL', 'GRID']) assert.doesNotMatch(lines(free(root.children!, { layoutMode })).join('\n'), / at /);
+  // Auto layout places the group, not what is inside it, and not a layer that is out of the flow.
+  for (const layoutMode of ['VERTICAL', 'GRID']) {
+    const laid = free([...root.children!, paint('1:9', 20, 15, { layoutPositioning: 'ABSOLUTE' })], { layoutMode });
+    assert.doesNotMatch(line(laid, '1:2')!, / at /);
+    assert.match(line(laid, '1:5')!, / at 30\.26 20, /);
+    assert.match(line(laid, '1:9')!, / at 10 5, w 100, h 20, absolute/);
+  }
+  // A drawing with no line of its own has the place of its shapes, if nothing else places it.
+  const logo = (x: number, y: number) => node('3:1', 'GROUP', { ...place(x, y), children: [node('3:2', 'VECTOR', { ...place(x, y), fills: [hex('000000')] })] });
+  assert.match(line(free([logo(60, 50), text('3:3', 'Hi', place(10, 90))]), '3:2')!, / at 50 40, /);
+  assert.doesNotMatch(line(free([logo(60, 50), text('3:3', 'Hi', place(10, 90))], { layoutMode: 'VERTICAL' }), '3:2')!, / at /);
+  // The shapes of a drawing with a line are artwork.
   assert.doesNotMatch(lines(free([node('1:7', 'VECTOR', { ...place(20, 20), fills: [hex('000000')] }), paint('1:8', 30, 30)])).join('\n'), / at /);
   // The box of a turned frame is not where its layers start.
   assert.doesNotMatch(lines(free(root.children!, { rotation: Math.PI / 4 })).join('\n'), / at /);

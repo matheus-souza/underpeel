@@ -613,8 +613,8 @@ function merge(peers: NodeProps[], outer = 1): NodeProps {
   };
 }
 
-/** What an entry and its children write of their own, in characters. */
-const written = (l: NodeProps): number => JSON.stringify([l.name, ...(l.at === undefined ? [] : [l.at]), l.text, l.spans, l.texts, l.properties?.filter(p => p.text)]).length
+/** What an entry and its children write of their own, in characters. The place inside an equal sibling is the same. */
+const written = (l: NodeProps): number => JSON.stringify([l.name, l.text, l.spans, l.texts, l.properties?.filter(p => p.text)]).length
   + l.children.reduce((sum, child) => sum + written(child), 0);
 
 /** The most that a group writes of what differs, so that its lines stay inside one line of the limit. */
@@ -624,7 +624,7 @@ function group(nodes: NodeProps[]): NodeProps[] {
   const runs: NodeProps[][] = [];
   let last = '', seen = '', total = 0;
   for (const l of nodes) {
-    const key = shape(l), look = shape(l, false), length = written(l);
+    const key = shape(l), look = shape(l, false), length = written(l) + (l.at === undefined ? 0 : JSON.stringify(l.at).length);
     // Without this note, two lines would read the same and stand for different nodes.
     if (key !== last && look === seen) l.attributes.push('differs inside: --expand');
     seen = look;
@@ -656,23 +656,24 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const parts: Props['parts'] = [];
   const missing = new Set<string>();
   const styled: Styled = new Map();
-  // `from` is the last node with a line, when no auto layout between it and this node sets a place.
-  const walk = (raw: DesignNode, held: number, from?: DesignNode): NodeProps[] => {
+  // `from` is the last node with a line. `placed` is true when the design gives this node its place, and no auto layout does.
+  const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false): NodeProps[] => {
     const turn = held + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
     const filled = fill(raw, context, missing);
     const own = isRoot || hasLine(filled.node) || filled.unread.size > 0;
-    const start = own ? raw : from;
+    // A drawing with no line is known by its shapes. In one with a line, they are artwork.
+    const free = placesChildren(raw) || (placed && !own && !DIRECTIONS[raw.layoutMode ?? '']);
     // A comparison is of the values. The box of a turned node does not start where its children count from.
-    const next = !each && turn % 360 === 0 && placesChildren(raw) ? start : undefined;
-    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, next));
+    const steady = !each && turn % 360 === 0;
+    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE')));
     if (isRoot) {
       parts.push(...children.map(({ id, type, name: label, at }) =>
         ({ id, type, ...(typeof label === 'string' ? { name: label } : {}), ...(typeof at === 'string' && at !== START ? { at } : {}) })));
     }
     if (!own) return children;
-    const at = placeIn(from, raw);
+    const at = placed ? placeIn(from, raw) : undefined;
     return [{ ...describe(filled, context, variables, styled, closed, turn), ...(at !== undefined && { at }), children: each ? children : group(children) }];
   };
   const nodes = walk(root, above);
