@@ -1,6 +1,6 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
 import { contract, formatContract, type Contract } from './contract.ts';
-import { isHidden, placesChildren } from './measure.ts';
+import { drawingIn, isHidden, placesChildren } from './measure.ts';
 import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
 import { interactions, still } from './prototype.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
@@ -736,17 +736,22 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const missing = new Set<string>();
   const styled: Styled = new Map();
   const surroundings = surrounding(root);
+  /** What has its drawing on its line. A box inside it is a part of that drawing. */
+  const icons = new Set<DesignNode>();
   // `from` is the last node with a line. `placed` is true when the design gives this node its place, and no auto layout does.
   const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false): NodeProps[] => {
     const turn = held + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
     const filled = fill(raw, context, missing);
-    const own = isRoot || hasLine(filled.node) || filled.unread.size > 0;
-    // A drawing with no line is known by its shapes. In one with a line, they are artwork.
-    const free = placesChildren(raw) || (placed && !own);
     // A comparison is of the values. The box of a turned node does not start where its children count from.
     const steady = !each && turn % 360 === 0;
+    // In a rotated box, the sides of the drawing would not be the ones of the line.
+    const drawing = steady && !closed && !filled.unread.size && !(from && icons.has(from)) ? drawingIn(filled.node) : undefined;
+    if (drawing) icons.add(raw);
+    const own = isRoot || hasLine(filled.node) || filled.unread.size > 0 || drawing !== undefined;
+    // A drawing with no line is known by its shapes. In one with a line, they are artwork.
+    const free = placesChildren(raw) || (placed && !own);
     const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE')));
     if (isRoot) {
       parts.push(...children.map(({ id, type, name: label, at }) =>
@@ -754,9 +759,11 @@ export function props(asked: DesignNode, context: Context, expand = false, above
     }
     if (!own) return children;
     const at = placed ? placeIn(from, raw) : undefined;
-    const line = describe(filled, context, variables, styled, closed, turn), around = steady ? surroundings.get(raw) : undefined;
-    if (around !== undefined) line.attributes.push(around);
-    return [{ ...line, ...(at !== undefined && { at }), children: each ? children : group(children) }];
+    const entry = describe(filled, context, variables, styled, closed, turn);
+    if (drawing) entry.attributes.push(`drawing ${num(drawing.width)}x${num(drawing.height)} at ${placeIn(raw, { ...raw, absoluteBoundingBox: drawing })!}`);
+    const around = steady ? surroundings.get(raw) : undefined;
+    if (around !== undefined) entry.attributes.push(around);
+    return [{ ...entry, ...(at !== undefined && { at }), children: each ? children : group(children) }];
   };
   const nodes = walk(root, above);
   nodes[0]!.attributes.push(...variables.mode());
