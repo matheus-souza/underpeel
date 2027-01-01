@@ -52,8 +52,19 @@ function same(path: string, data: Buffer): boolean {
   }
 }
 
+/** Makes the folder of the files that a command writes. */
+export function makeFolder(folder: string): void {
+  try {
+    mkdirSync(folder, { recursive: true });
+  } catch (error) {
+    const { code = '' } = error as NodeJS.ErrnoException;
+    if (code === 'EEXIST' || code === 'ENOTDIR') throw new Error(`${folder} is a file, or is inside one.\nGive a folder.`, { cause: error });
+    throw systemError(code, folder) ?? error;
+  }
+}
+
 /** Writes a new file, or keeps the one that is there when it is the same image. It never writes over another one. */
-function save(path: string, data: Buffer): void {
+export function save(path: string, data: Buffer): void {
   let there = false;
   try {
     writeFileSync(path, data, { flag: 'wx' });
@@ -75,15 +86,7 @@ export async function originals(file: string, node: string, folder?: string): Pr
   const root = await readNode(file, node);
   const layers = used(root);
   const found = new Map<string, Original>();
-  if (folder !== undefined && layers.size) {
-    try {
-      mkdirSync(folder, { recursive: true });
-    } catch (error) {
-      const { code = '' } = error as NodeJS.ErrnoException;
-      if (code === 'EEXIST' || code === 'ENOTDIR') throw new Error(`${folder} is a file, or is inside one.\nGive a folder.`, { cause: error });
-      throw systemError(code, folder) ?? error;
-    }
-  }
+  if (folder !== undefined && layers.size) makeFolder(folder);
   if (layers.size) {
     eachImage(file, new Set(layers.keys()), (ref, data) => {
       if (!data) {
@@ -109,7 +112,7 @@ export function formatOriginals(root: DesignNode, images: Original[]): string {
   });
   return [
     `${oneLine(root.name)} [${root.id}]: ${images.length} original image${images.length === 1 ? '' : 's'}`
-      + (images.length ? '' : '. A drawing or an icon has none: write it with render to a .svg'),
+      + (images.length ? '' : '. A drawing or an icon has none: list them with --icons'),
     ...lines,
   ].join('\n');
 }

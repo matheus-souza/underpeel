@@ -105,7 +105,29 @@ images/image_7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
 - An image comes once, with the layers that use it. Layers of the same name have one id, and `+62` counts the others.
 - The name of a file comes from its content, and Android takes it as the name of a resource. It never writes over another file.
 - An image of a library can be out of the file: `not in the file`. A `.fig` of an old format can have only a reduced copy of an image, and says the same. An image of more than 256 MB is not read.
-- Icons and drawings have no image file. Write them with `render` to a `.svg`.
+- Icons and drawings have no image file. See [The icons](#the-icons).
+
+## The icons
+
+`--icons` gives the icons and the drawings of a node. Each one is a `.svg` that code can convert to the format of its platform:
+
+```console
+$ underpeel render design.fig 348:13517 icons --icons
+Page Product Results [348:13517]: 4 icons and drawings in icons
+ic_x.svg 16x16, drawing 8x8, stroke #1e1e1e (Icon/Default/Default) 1.6 center: "X" [I189:29089;315:32311] +2
+ic_check.svg 16x16, drawing 10.7x7.3, stroke #f5f5f5 (Icon/Brand/On Brand) 1.6 center: "Check" [I377:16404;9762:1427;565:14467] +10
+ic_search.svg 16x16, drawing 12x12, stroke #1e1e1e (Icon/Default/Default) 1.6 center: "Search" [I348:13771;2236:15005] +1
+ic_sliders.svg 20x20, drawing 18.3x15, stroke #f5f5f5 (Icon/Brand/On Brand) 2 center: "Sliders" [I348:13760;11:11510]
+```
+
+- Without a folder, it lists the icons and writes nothing. It never writes over another file.
+- The file has the box of the icon, 16x16 here, and not only its drawing. Its numbers start at 0, and a clip that cuts nothing is not there. The same holds for `render` of one icon to a `.svg`.
+- An icon comes once for each size and color, and `+2` counts its other places. The name of a file is also a name that Android takes.
+- `file 24x24` says that the file is larger than the box, because of a shadow or of the stroke of a shape without a frame.
+- `uses` names what a vector format can lack: a gradient, a shadow or a blur, a mask, an image, a blend or one opacity for a group. With a shadow, a blur, a mask, an image or a blend, the file stays as the engine wrote it.
+- `cut` says that the drawing passes its box, and the file does not show that part. `render` to a `.png` shows all of it.
+- `not exact: see the warning` says that the engine does not draw the icon as Figma does. Do not use the file before you look at the design.
+- underpeel gives no Android or iOS format. The agent converts the `.svg`, with the rules of the project.
 
 ## Variables and their modes
 

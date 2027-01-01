@@ -56,6 +56,40 @@ test('an unknown node fails with exit code 1', async () => {
     e.code === 1 && /^underpeel: /.test(e.stderr ?? ''));
 });
 
+test('the icons of a screen are .svg files with the box of each icon', async () => {
+  const folder = join(dir, 'icons');
+  const lines = (await render(SAMPLE, '348:13517', folder, '--icons')).split('\n');
+  assert.equal(lines[0], `Page Product Results [348:13517]: 4 icons and drawings in ${folder}`);
+  assert.match(lines[1]!, /^ic_x\.svg 16x16, drawing 8x8, stroke #1e1e1e \(Icon\/Default\/Default\) 1\.6 center: "X" \[I189:29089;315:32311\] \+2$/);
+  const x = await readFile(join(folder, 'ic_x.svg'), 'utf8');
+  assert.match(x, /width="16" height="16" viewBox="0 0 16 16"/);
+  // No place of the page, and no clip that cuts nothing.
+  assert.doesNotMatch(x, /transform|clip|\d{3}\./);
+});
+
+test('icons that change inside one component are not one icon', async () => {
+  const lines = await render(SAMPLE, '4333:9150', '--icons');
+  assert.match(lines, /"Chevron left"/i);
+  assert.match(lines, /"Chevron right"/i);
+});
+
+test('a hundred public icons have their box, and start at 0', async () => {
+  const folder = join(dir, 'sizes');
+  let count = 0;
+  for (const [section, size] of [['522:12152', 16], ['5633:9326', 32]] as const) {
+    const lines = (await render(SAMPLE, section, join(folder, String(size)), '--icons', '--out', join(dir, `${size}.txt`)) && await readFile(join(dir, `${size}.txt`), 'utf8')).split('\n').slice(1);
+    for (const line of lines) {
+      const name = /^(ic_\w+\.svg) (\d+)x(\d+)/.exec(line);
+      if (!name || Number(name[2]) !== size || / file /.test(line)) continue;
+      const svg = await readFile(join(folder, String(size), name[1]!), 'utf8');
+      assert.match(svg, new RegExp(`width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"`), line);
+      assert.doesNotMatch(svg, /transform/, line);
+      count++;
+    }
+  }
+  assert.ok(count >= 100, `${count} icons`);
+});
+
 test('the original images of a page are written as the file has them', async () => {
   const folder = join(dir, 'originals');
   const { stdout } = await run(process.execPath, ['src/cli.ts', 'render', SAMPLE, '7641:2142', folder, '--originals']);

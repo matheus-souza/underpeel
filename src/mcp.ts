@@ -106,9 +106,9 @@ const TOOLS: Record<string, Tool> = {
   },
   render: {
     command: renderCommand,
-    description: 'Save an image of a node.',
+    description: 'Save a node image.',
     positionals: ['file', 'node', 'out'],
-    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg; folder for originals' }, scale: { type: 'number' }, originals: { type: 'boolean' }, from: FROM },
+    properties: { ...TARGET, out: { ...STRING, description: 'png, jpg, webp, svg or folder' }, scale: { type: 'number' }, originals: { type: 'boolean' }, icons: { type: 'boolean' }, from: FROM },
     required: [],
   },
   review: {
@@ -119,7 +119,7 @@ const TOOLS: Record<string, Tool> = {
     properties: {
       ...TARGET, capture: STRING,
       'crop-top': { type: 'integer', description: 'bar px' }, 'crop-bottom': { type: 'integer' },
-      spacing: { type: 'boolean', description: 'experimental, can err' },
+      spacing: { type: 'boolean', description: 'experimental' },
       strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, comma separated' },
       'full-page': { type: 'boolean' }, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING, from: FROM,
     },

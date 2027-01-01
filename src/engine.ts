@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { closeSync, constants, existsSync, openSync, readSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { closeSync, constants, existsSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { totalmem } from 'node:os';
+import { tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerKey, answersEnabled, cacheFolder, identity, savedAnswer, saveAnswer, sweepAnswers } from './answers.ts';
@@ -937,7 +937,7 @@ const OF_LAYER = /^(?:Render (approximate|skipped)|Image \S+) at node (\S+?)(?: 
 const MAX_NAMED = 3;
 
 /** The warnings of the engine, with one line for the layers that have the same one. */
-function gather(warnings: string[]): string[] {
+export function gather(warnings: string[]): string[] {
   const groups = new Map<string, Set<string>>();
   for (const warning of warnings) {
     const [, state, id, why] = OF_LAYER.exec(warning) ?? [];
@@ -974,6 +974,33 @@ export async function renderNode(file: string, node: string, out: string, scale?
   const { path, width, height, warnings = [] } = parsed<Partial<RenderedImage>>(await run(args, ids));
   if (!path || !width || !height) throw badAnswer('the engine returned no image');
   return { path, width, height, warnings: gather(warnings) };
+}
+
+/** An .svg as the engine wrote it. Its warnings are of the layers, one by one: `gather` joins them. */
+export interface RawSvg { text: string; warnings: string[] }
+
+/** The most nodes that one export of the engine takes. */
+const MAX_EXPORTS = 64;
+
+/**
+ * The .svg of many nodes, in their order, with one read of the file for each 64. With `layout`, an image has the box of its
+ * node; without it, all that the node draws. A node that the engine cannot draw gives its error.
+ */
+export async function exportSvgs(file: string, nodes: { id: string; layout: boolean }[]): Promise<(RawSvg | Error)[]> {
+  const folder = mkdtempSync(join(tmpdir(), 'underpeel-svg-')), list = join(folder, 'items.json');
+  const found: (RawSvg | Error)[] = [];
+  try {
+    for (let start = 0; start < nodes.length; start += MAX_EXPORTS) {
+      const part = nodes.slice(start, start + MAX_EXPORTS);
+      writeFileSync(list, JSON.stringify(part.map(({ id, layout }, i) => ({ node: id, out: join(folder, `${start + i}.svg`), bounds: layout ? 'layout' : 'render' }))));
+      const { items = [] } = parsed<{ items?: { path?: string; error?: string; warnings?: string[] }[] }>(await run(['export', file, '--batch', list], part.map(n => n.id)));
+      found.push(...part.map((_, i) => items[i]?.error === undefined && items[i]?.path ? { text: readFileSync(items[i].path, 'utf8'), warnings: items[i].warnings ?? [] }
+        : new Error(ownWords(items[i]?.error ?? 'the engine returned no image'))));
+    }
+    return found;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 export interface Size { width: number; height: number }

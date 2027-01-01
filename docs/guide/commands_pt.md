@@ -13,6 +13,7 @@
 | `underpeel tree <file.fig> <node>` | Lista os filhos de um nó, com tipo, tamanho e quantos nós há dentro. `--depth N` mostra mais níveis. Numa section com telas, a primeira linha traz o comando `screens`, que mostra os textos delas. Cada tela listada traz o texto que o `screens` dá a ela |
 | `underpeel render <file.fig> <node> <out.png>` | Grava a imagem de um nó, em png, jpg, webp ou svg. `--scale 2` dobra o tamanho |
 | `underpeel render ... [folder] --originals` | Lista os arquivos de imagem que um nó usa, e os grava na pasta. Veja [As imagens originais](nodes_pt.md#as-imagens-originais) |
+| `underpeel render ... [folder] --icons` | Lista os ícones e os desenhos de um nó, e grava cada um na pasta como `.svg`. Veja [Os ícones](nodes_pt.md#os-ícones) |
 | `underpeel tree <file.fig> [node] --components` | Lista os componentes do arquivo, de uma página ou de um nó. Veja [Os componentes do arquivo](nodes_pt.md#os-componentes-do-arquivo) |
 | `underpeel screens <file.fig> <node>...` | Lista as telas de sections ou de uma lista de nós, as variações e o que não é tela. Veja [Telas de uma section](screens_pt.md#telas-de-uma-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lista só o que cada outra tela ou parte muda em relação à base. Veja [O que muda entre telas](screens_pt.md#o-que-muda-entre-telas) |

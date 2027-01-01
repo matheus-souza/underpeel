@@ -85,7 +85,7 @@ test('a folder that cannot be made or written, a cloud address and --scale are e
 test('a node without images says what to do with a drawing, and a damaged .fig is an error', async () => {
   answer({ id: '1:1', name: 'Icon', type: 'VECTOR' });
   const none = join(dir, 'none');
-  assert.equal(await run(none), 'Icon [1:1]: 0 original images. A drawing or an icon has none: write it with render to a .svg');
+  assert.equal(await run(none), 'Icon [1:1]: 0 original images. A drawing or an icon has none: list them with --icons');
   assert.ok(!existsSync(none));
   answer({ id: '1:1', name: 'Old', type: 'FRAME', fills: [image(A)] });
   const broken = writeFig(join(dir, 'broken.fig'), [{ ...entry(`images/${A}`, Buffer.from('not deflated')), method: 8 }]);
