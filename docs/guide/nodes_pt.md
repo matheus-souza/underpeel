@@ -93,14 +93,14 @@ O `render` dá um nó como ele aparece, com o corte e a escala. `--originals` d�
 ```console
 $ underpeel render design.fig 7641:2142 images --originals
 Examples [7641:2142]: 3 original images
-images/0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
-images/11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
-images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
+images/image_0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
+images/image_11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
+images/image_7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
 ```
 
 - Sem uma pasta, ele lista as imagens e não grava nada.
 - Uma imagem aparece uma vez, com as camadas que a usam. Camadas de mesmo nome têm um id só, e `+62` conta as outras.
-- O nome de um arquivo vem do seu conteúdo. Ele nunca grava por cima de outro arquivo.
+- O nome de um arquivo vem do seu conteúdo, e o Android o aceita como nome de recurso. Ele nunca grava por cima de outro arquivo.
 - Uma imagem de biblioteca pode estar fora do arquivo: `not in the file`. Um `.fig` de formato antigo pode ter só uma cópia reduzida da imagem, e diz o mesmo. Uma imagem de mais de 256 MB não é lida.
 - Ícones e desenhos não têm arquivo de imagem. Grave-os com `render` em um `.svg`.
 

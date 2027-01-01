@@ -58,16 +58,16 @@ test('each image comes once, with its size, its format and the layers that use i
 test('with a folder, each file is written there as it is, and never over another one', async () => {
   const folder = join(dir, 'new', 'images');
   const first = await run(folder);
-  assert.match(first, new RegExp(`^${folder}/aaaaaaaaaaaa\\.png 1200x800 png`, 'm'));
-  assert.deepEqual(readdirSync(folder).sort(), ['aaaaaaaaaaaa.png', 'bbbbbbbbbbbb.bin']);
-  assert.deepEqual(readFileSync(join(folder, 'aaaaaaaaaaaa.png')), png(1200, 800));
-  assert.deepEqual(readFileSync(join(folder, 'bbbbbbbbbbbb.bin')), other);
+  assert.match(first, new RegExp(`^${folder}/image_aaaaaaaaaaaa\\.png 1200x800 png`, 'm'));
+  assert.deepEqual(readdirSync(folder).sort(), ['image_aaaaaaaaaaaa.png', 'image_bbbbbbbbbbbb.bin']);
+  assert.deepEqual(readFileSync(join(folder, 'image_aaaaaaaaaaaa.png')), png(1200, 800));
+  assert.deepEqual(readFileSync(join(folder, 'image_bbbbbbbbbbbb.bin')), other);
   assert.ok(!existsSync(join(dir, 'evil')));
   // The same images again are no problem.
   assert.equal(await run(folder), first);
-  writeFileSync(join(folder, 'aaaaaaaaaaaa.png'), 'mine');
-  await assert.rejects(run(folder), /aaaaaaaaaaaa\.png is there, and it is another file\.\nUse another folder/);
-  assert.equal(readFileSync(join(folder, 'aaaaaaaaaaaa.png'), 'utf8'), 'mine');
+  writeFileSync(join(folder, 'image_aaaaaaaaaaaa.png'), 'mine');
+  await assert.rejects(run(folder), /image_aaaaaaaaaaaa\.png is there, and it is another file\.\nUse another folder/);
+  assert.equal(readFileSync(join(folder, 'image_aaaaaaaaaaaa.png'), 'utf8'), 'mine');
 });
 
 test('a folder that cannot be made or written, a cloud address and --scale are errors', async () => {
@@ -75,8 +75,8 @@ test('a folder that cannot be made or written, a cloud address and --scale are e
   writeFileSync(file, '');
   await assert.rejects(run(file), /file is a file, or is inside one\.\nGive a folder/);
   await assert.rejects(run(join(file, 'in')), /is a file, or is inside one/);
-  mkdirSync(join(dir, 'taken', 'aaaaaaaaaaaa.png'), { recursive: true });
-  await assert.rejects(run(join(dir, 'taken')), /aaaaaaaaaaaa\.png is there, and it is another file/);
+  mkdirSync(join(dir, 'taken', 'image_aaaaaaaaaaaa.png'), { recursive: true });
+  await assert.rejects(run(join(dir, 'taken')), /image_aaaaaaaaaaaa\.png is there, and it is another file/);
   await assert.rejects(run('gs://bucket/x'), /only local files/);
   await assert.rejects(run('--scale', '2'), /--originals takes no --scale/);
   await assert.rejects(renderCommand.run([fig, '--originals']) as Promise<string>, /needs a file and a node/);
@@ -110,12 +110,12 @@ test('an old .fig, with no ZIP, gives the images that it keeps among its layers'
   writeFileSync(old, canvasBytes(encode({ nodeChanges: [record('0:0', 'DOCUMENT', undefined, { fillPaints })], blobs, pasteKey: 'x' }, spec), { spec }));
   assert.deepEqual((await renderCommand.run([old, '1:1', folder, '--originals']) as string).split('\n'), [
     'Old [1:1]: 3 original images',
-    `${folder}/${name.slice(0, 12)}.png 300x200 png 40 bytes: "Old" [1:1]`,
+    `${folder}/image_${name.slice(0, 12)}.png 300x200 png 40 bytes: "Old" [1:1]`,
     `${lost.slice(0, 12)} not in the file: "Old" [1:1]`,
     'cccccccccccc not in the file: "Old" [1:1]',
   ]);
-  assert.deepEqual(readdirSync(folder), [`${name.slice(0, 12)}.png`]);
-  assert.deepEqual(readFileSync(join(folder, `${name.slice(0, 12)}.png`)), photo);
+  assert.deepEqual(readdirSync(folder), [`image_${name.slice(0, 12)}.png`]);
+  assert.deepEqual(readFileSync(join(folder, `image_${name.slice(0, 12)}.png`)), photo);
 });
 
 test('the size of each format that Figma takes', () => {

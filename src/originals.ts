@@ -22,6 +22,8 @@ export interface Original {
 }
 
 const NAME = 12;
+/** A resource of Android starts with a letter, and has no hyphen. Most hashes start with a digit. */
+const PREFIX = 'image_';
 /** How many layers a line names. */
 const MAX_NAMED = 3;
 
@@ -89,7 +91,7 @@ export async function originals(file: string, node: string, folder?: string): Pr
         return;
       }
       const kind = kindOf(data);
-      const path = folder === undefined ? undefined : join(folder, `${ref.slice(0, NAME)}.${kind?.type ?? 'bin'}`);
+      const path = folder === undefined ? undefined : join(folder, `${PREFIX}${ref.slice(0, NAME)}.${kind?.type ?? 'bin'}`);
       if (path !== undefined) save(path, data);
       found.set(ref, { ref, ...kind, bytes: data.length, ...(path !== undefined && { path }), layers: layers.get(ref)! });
     });

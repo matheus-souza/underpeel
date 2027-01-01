@@ -93,14 +93,14 @@ properties:
 ```console
 $ underpeel render design.fig 7641:2142 images --originals
 Examples [7641:2142]: 3 original images
-images/0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
-images/11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
-images/7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
+images/image_0707e6b20224.png 160x160 png 2113 bytes: "Section" [175:4451], "Image" [I175:4837;321:8686] +62
+images/image_11dbcb982f9b.png 512x512 png 516221 bytes: "Shape" [I175:4453;78:24785;2010:15583;2010:15576;9762:1114] +18
+images/image_7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
 ```
 
 - Without a folder, it lists the images and writes nothing.
 - An image comes once, with the layers that use it. Layers of the same name have one id, and `+62` counts the others.
-- The name of a file comes from its content. It never writes over another file.
+- The name of a file comes from its content, and Android takes it as the name of a resource. It never writes over another file.
 - An image of a library can be out of the file: `not in the file`. A `.fig` of an old format can have only a reduced copy of an image, and says the same. An image of more than 256 MB is not read.
 - Icons and drawings have no image file. Write them with `render` to a `.svg`.
 
