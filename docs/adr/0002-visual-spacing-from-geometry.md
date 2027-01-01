@@ -16,6 +16,7 @@ Each gap between siblings says where it comes from (`gapSource`):
 
 - A painted node ends the measure at its own box. The inner padding of a card with a background does not count for its neighbor.
 - The box of a text includes the line height. The measure does not use the outline of the letters.
+- Inside an icon, a shape that paints nothing does not limit a space: it gives the icon its box. The distance from that box to the drawing is `free`. Anywhere else, such a shape counts as any other, as a spacer or an empty cell. When the file does not give the values of a style, the shape counts as painted. So does a mask with a fill.
 - A line of a `WRAP` counts as one box. The offset of a child inside it is `free`.
 - Without Auto Layout, a pair is two siblings that overlap on one axis, without a third one between them. A sibling that covers both is a background and does not count.
 - Padding appears as the design declares it. Content that passes the box creates negative `free`, and the space is no longer `declared`.
