@@ -2,6 +2,19 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the merged pull requests: the `Release note:` of each one, or the title of a feature or a fix. Edit it in the pull request of the version.
 
+## 0.3.0 (2027-01-01)
+
+**New**
+- `props` says where a layer starts when no auto layout places it, such as `at 0 -230` (#65)
+- In MCP, the second `find` in the same file is much faster: from 1 s to 0.02 s in a file of 8 MB, and from 3.3 s to 0.1 s in one of 57 MB. The engine stays open for at most 2 minutes without a question (#62)
+- The same question about the same file is now answered in about 0.3 s. underpeel saves the answers of the engine on your disk, at most 200 MB, where only you can read them. `underpeel cache --clear` removes them, and `UNDERPEEL_CACHE=off` turns this off (#61)
+- `review` checks the spacings of a web page, with no image. `underpeel review --page-script` prints a script to run in the page, and `underpeel review design.fig <node> page.json` says each space that differs, in px (#60)
+
+**Fixed**
+- On macOS, a command killed at its start no longer lets a second engine run beside the first one (#67)
+- The files of `render --originals` are now `image_<hash>.png`, a name that Android accepts. In a folder that you already filled, the images come again with the new name (#66)
+- `review` of a web page measures an icon of an SVG sprite by what it draws. Before, it could report a difference of some px that was not there (#64)
+
 ## 0.2.1 (2026-12-31)
 
 **Fixed**
