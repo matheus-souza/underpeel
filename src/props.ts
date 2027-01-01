@@ -656,6 +656,8 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const parts: Props['parts'] = [];
   const missing = new Set<string>();
   const styled: Styled = new Map();
+  /** What has its drawing on its line. A box inside it is a part of that drawing. */
+  const icons = new Set<DesignNode>();
   // `from` is the last node with a line. `placed` is true when the design gives this node its place, and no auto layout does.
   const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false): NodeProps[] => {
     const turn = held + degreesOf(raw.rotation);
@@ -665,7 +667,8 @@ export function props(asked: DesignNode, context: Context, expand = false, above
     // A comparison is of the values. The box of a turned node does not start where its children count from.
     const steady = !each && turn % 360 === 0;
     // In a rotated box, the sides of the drawing would not be the ones of the line.
-    const drawing = steady && !closed && !filled.unread.size ? drawingIn(filled.node) : undefined;
+    const drawing = steady && !closed && !filled.unread.size && !(from && icons.has(from)) ? drawingIn(filled.node) : undefined;
+    if (drawing) icons.add(raw);
     const own = isRoot || hasLine(filled.node) || filled.unread.size > 0 || drawing !== undefined;
     // A drawing with no line is known by its shapes. In one with a line, they are artwork.
     const free = placesChildren(raw) || (placed && !own);

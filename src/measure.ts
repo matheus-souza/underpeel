@@ -195,21 +195,28 @@ function isDrawing(n: DesignNode): boolean {
   };
   if (!n.children?.length || !n.children.every(onlyShapes) || !artwork) return false;
   // An icon with a box of its own, beside a picture or another icon, is one of several things.
-  const shown = n.children.filter(c => !isHidden(c));
-  return shown.length < 2 || !shown.some(c => drawingIn(c));
+  const shown = n.children.filter(c => !isHidden(c) && !isBlank(c));
+  return shown.length < 2 || !shown.some(isWhole);
 }
 
 /** The shapes inside a node that show. */
 const shapesIn = (n: DesignNode): DesignNode[] => (n.children ?? []).flatMap(c =>
   isHidden(c) || !c.absoluteBoundingBox ? [] : SHAPES.has(c.type) ? [c] : shapesIn(c));
 
-/** An icon is a drawing, or some rectangles, such as a menu icon, with an empty shape that gives them their box. */
+/** A shape that paints nothing, or a hidden layer, with the box of the node: it only gives the node its size. */
+const hasBounds = (n: DesignNode): boolean => (n.children ?? []).some(c => (isHidden(c) || isBlank(c))
+  && !!c.absoluteBoundingBox && contains(boxOf(c), boxOf(n)));
+
+/** An icon is a small drawing, or some rectangles, such as a menu icon, with an empty shape that gives them their box. */
 function isIcon(n: DesignNode): boolean {
-  if (isDrawing(n)) return true;
-  const box = n.absoluteBoundingBox, shapes = shapesIn(n);
-  return !!box && Math.max(box.width, box.height) <= MAX_ICON && FREE_CONTAINERS.has(n.type) && (n.children ?? []).every(c => isHidden(c) || c.type === 'RECTANGLE')
-    && shapes.some(c => isBlank(c) && contains(boxOf(c), box));
+  const box = n.absoluteBoundingBox;
+  if (!box || Math.max(box.width, box.height) > MAX_ICON) return false;
+  const bars = (c: DesignNode): boolean => isHidden(c) || c.type === 'RECTANGLE' || (c.type === 'GROUP' && !!c.children?.length && c.children.every(bars));
+  return isDrawing(n) || (FREE_CONTAINERS.has(n.type) && !!n.children?.length && n.children.every(bars) && hasBounds(n));
 }
+
+/** An icon with a box of its own inside a larger drawing. A rotated group has a larger box too, but it is a part of a logo. */
+const isWhole = (n: DesignNode): boolean => !n.rotation && hasBounds(n) && drawingIn(n) !== undefined;
 
 const arranges = (n: DesignNode): boolean => !!n.layoutMode && n.layoutMode !== 'NONE';
 
@@ -246,9 +253,9 @@ const drawings = new WeakMap<DesignNode, Box | undefined>();
 
 function findDrawing(n: DesignNode): Box | undefined {
   const box = n.absoluteBoundingBox;
-  if (!box || Math.max(box.width, box.height) > MAX_ICON || isHidden(n) || isPainted(n) || !isIcon(n)) return undefined;
-  // Two things side by side are not one icon, and with icons inside, each one has its own box.
-  if ((arranges(n) && (n.children ?? []).filter(c => !isHidden(c)).length > 1) || n.children!.some(c => drawingIn(c))) return undefined;
+  if (!box || isHidden(n) || isPainted(n) || !isIcon(n)) return undefined;
+  // Two things side by side are not one icon.
+  if (arranges(n) && n.children!.filter(c => !isHidden(c)).length > 1) return undefined;
   const boxes = shapesIn(n).filter(c => !isBlank(c)).map(boxOf);
   if (!boxes.length) return undefined;
   const drawing = union(boxes);

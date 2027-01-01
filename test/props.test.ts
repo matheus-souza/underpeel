@@ -447,6 +447,9 @@ test('an icon in a larger box has a line with the box and the drawing', () => {
   const toolbar = icon('GROUP', [inner('2:5'), inner('2:6')]);
   assert.doesNotMatch(lines(frame([toolbar])).find(l => l.includes('2:1 ')) ?? '', /drawing/);
   assert.match(line(frame([toolbar]), '2:5')!, /×2 .*drawing 14x12 at 1 2$/);
+  // A box in a box: only the outer one is the box of the icon.
+  const nested = node('2:4', 'GROUP', { ...place(8, 8, 20, 20), children: [node('2:3', 'RECTANGLE', { ...place(8, 8, 20, 20), fills: [], strokes: [] }), inner('2:5')] });
+  assert.deepEqual(lines(frame([nested])).filter(l => l.includes('drawing')).map(l => l.trim()), ['2:4 GROUP "2:4" w 20, h 20, drawing 14x12 at 3 4']);
   // A menu icon of rectangles only.
   const bar = node('2:7', 'RECTANGLE', { ...place(11, 12, 14, 12), fills: [hex('000000')], strokes: [] });
   assert.match(line(frame([icon('GROUP', [bounds, bar])]), '2:1')!, /drawing 14x12 at 1 2$/);

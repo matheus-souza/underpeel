@@ -415,3 +415,26 @@ test('an icon with a box has its spaces beside anything, in any layout', () => {
     }
   }
 });
+
+test('only an icon has a box: a logo, a wide frame and a part of an icon have none', () => {
+  const vector = (name: string, box: [number, number, number, number]) => node(name, box, { type: 'VECTOR', fills: FILL, strokes: [] });
+  const empty = (box: [number, number, number, number], extra: Partial<DesignNode> = {}) => node('Empty', box, { type: 'RECTANGLE', fills: [], strokes: [], ...extra });
+  const group = (name: string, box: [number, number, number, number], children: DesignNode[], extra: Partial<DesignNode> = {}) => node(name, box, { type: 'GROUP', children, ...extra });
+  // The box of a rotated group, or of one with a hidden layer to one side, is larger than what it draws.
+  const petal = (x: number, extra: Partial<DesignNode>, more: DesignNode[] = []) => group(`Petal ${x}`, [x, 0, 30, 30], [vector('A', [x + 5, 5, 20, 20]), ...more], extra);
+  assert.deepEqual(pairs(node('Logo', [0, 0, 64, 30], { children: [petal(0, { rotation: 0.7 }), petal(34, { rotation: 0.7 })] })), []);
+  const hidden = (x: number) => [vector('H', [x, 0, 10, 30])].map(h => ({ ...h, visible: false }));
+  assert.deepEqual(pairs(node('Logo', [0, 0, 64, 30], { children: [petal(0, {}, hidden(0)), petal(34, {}, hidden(34))] })), []);
+  const beside = (root: DesignNode) => pairs(root).filter(p => p.container.name === 'Row');
+  // A box in a box: the outer one counts.
+  const inner = group('Inner', [4, 4, 16, 16], [empty([4, 4, 16, 16]), vector('Glyph', [5, 6, 14, 12])]);
+  const outer = group('Icon', [0, 0, 24, 24], [empty([0, 0, 24, 24]), inner]);
+  const row = (icon: DesignNode, height: number) => node('Row', [0, 0, 400, height], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [icon, text('T', [icon.absoluteBoundingBox!.width + 8, 0, 40, height])] });
+  assert.deepEqual(beside(row(outer, 24)).map(p => [p.visual, p.gap]), [[13, 8]]);
+  // The bars of a menu icon can be in a group.
+  const bars = group('Menu', [0, 0, 16, 16], [empty([0, 0, 16, 16]), group('Bars', [1, 2, 14, 12], [2, 7, 12].map(y => node('Bar', [1, y, 14, 2], { type: 'RECTANGLE', fills: FILL, strokes: [] })))]);
+  assert.deepEqual(beside(row(bars, 16)).map(p => [p.visual, p.gap]), [[9, 8]]);
+  // Empty cells at the ends of something wide keep their place.
+  const wide = node('Wide', [0, 0, 300, 20], { children: [empty([0, 0, 40, 20]), vector('Line', [130, 9, 20, 2]), empty([260, 0, 40, 20])] });
+  assert.deepEqual(beside(row(wide, 20)).map(p => [p.visual, p.gap]), [[8, 8]]);
+});
