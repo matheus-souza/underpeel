@@ -11,7 +11,7 @@ Cada agente precisa de três coisas: a skill, a permissão para executar `underp
 | Agente | Pasta da skill, no projeto e na sua home | Liberar | Testado |
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Testado: 2.1.358 no Linux (2026-12-27), só com MCP e só com a skill |
-| Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Só documentação. Nada foi testado no Kiro, em sistema nenhum |
+| Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Testado: CLI 3.14.0 no Linux (2027-01-01), com os motores V2 e V3, só com MCP, só com a skill e com um agente customizado. A IDE é só documentação |
 | GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Testado: 1.0.129 no Linux (2026-12-27), só com MCP e só com a skill |
 | VS Code com Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Só documentação |
 
@@ -85,6 +85,21 @@ rules:
     match: ["underpeel/*"]
     effect: allow
 ```
+
+No V3, um comando também precisa ler a pasta do projeto. Só com a regra `shell`, o Kiro pergunta, e uma execução com `--no-interactive` nega o comando. Um agente customizado pode ter as próprias regras. Este bloco funcionou no CLI 3.14.0:
+
+```json
+{
+  "permissions": {
+    "rules": [
+      { "capability": "shell", "match": ["underpeel *"], "effect": "allow" },
+      { "capability": "fs_read", "match": ["."], "effect": "allow" }
+    ]
+  }
+}
+```
+
+Com `--no-interactive`, o V3 também pergunta antes de carregar uma skill. Acrescente `--trust-tools=disclose_context`. Sem `--agent-engine v3`, essa execução pode usar o motor V2, que lê as configurações do [CLI 2](#cli-2).
 
 O Kiro confere cada parte de um comando com `;`, `&&`, `||` ou `|`. A documentação dele não diz como `underpeel *` trata um redirecionamento `>` ou uma substituição `$(…)`.
 
