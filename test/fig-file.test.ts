@@ -5,8 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { deflateRawSync } from 'node:zlib';
-import { inflate, readCanvas } from '../src/fig/canvas.ts';
+import { constants, deflateRawSync, zstdCompressSync } from 'node:zlib';
+import { inflate, readCanvas, writeCanvas } from '../src/fig/canvas.ts';
 import { cutFile, WORTH_CUTTING, worthCutting } from '../src/fig/cut-file.ts';
 import { CUT_ENTRY } from '../src/fig/entry.ts';
 import { FigFormatError } from '../src/fig/error.ts';
@@ -194,6 +194,13 @@ test('the Rust program has the same input, output and errors', { skip: NATIVE ==
         { cut: false, reason: 'a chunk is too large to decompress', memory: true });
     }
   }
+  // A byte that changed, which only the checksum of zstd shows.
+  const checked = zstdCompressSync(message, { params: { [constants.ZSTD_c_checksumFlag]: 1, [constants.ZSTD_c_compressionLevel]: 1 } });
+  const canvas = readCanvas(canvasBytes(message))!;
+  const withSum = (sum: Buffer): string => runNative([fig(writeCanvas({ ...canvas, chunks: [canvas.chunks[0]!, sum] })), path()], '1:1').stdout;
+  assert.match(withSum(checked), /^\{"cut":true/);
+  checked[checked.length - 1]! ^= 1;
+  assert.match(withSum(checked), /a chunk does not decompress/);
   const stored = fig(canvasBytes(message, { extra: [Buffer.alloc(2 ** 20)] }));
   assert.match(runNative([stored, path(), '1'], '1:1').stdout, /canvas\.fig is too large to read","memory":true/);
   const packed = fig(canvasBytes(message, { extra: [Buffer.alloc(2 ** 20)] }), true);

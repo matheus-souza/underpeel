@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { promisify } from 'node:util';
+import { NATIVE } from '../src/fig/entry.ts';
 import { doctor } from '../src/commands/doctor.ts';
 import { init } from '../src/commands/init.ts';
 import { engineState } from '../src/engine.ts';
@@ -172,10 +173,16 @@ test('doctor says the free memory and the limit of the engine', async () => {
   }
 });
 
-test('doctor says when the cut is off, and a wrong UNDERPEEL_CUT stops', async () => {
+test('doctor says when the cut is off or in Node, and a wrong UNDERPEEL_CUT stops', async () => {
   const { system } = setup();
+  const { path } = NATIVE;
   try {
+    NATIVE.path = process.execPath;
     assert.doesNotMatch((await doctor(system)).text, /cut/);
+    NATIVE.path = '/no/such/program';
+    assert.match((await doctor(system)).text, /\nok cut: in Node, which takes more memory: this package has no program in Rust for this computer\n/);
+    process.env['UNDERPEEL_CUT'] = 'node';
+    assert.match((await doctor(system)).text, /\nok cut: in Node, as UNDERPEEL_CUT says/);
     process.env['UNDERPEEL_CUT'] = 'off';
     assert.match((await doctor(system)).text, /\nok cut: off by UNDERPEEL_CUT, so the engine always reads the whole file\n/);
     process.env['UNDERPEEL_CUT'] = 'on';
@@ -183,6 +190,7 @@ test('doctor says when the cut is off, and a wrong UNDERPEEL_CUT stops', async (
     assert.equal(failed, true);
     assert.match(text, /\ncut: UNDERPEEL_CUT takes only "off" or "node", not "on"\n/);
   } finally {
+    NATIVE.path = path;
     delete process.env['UNDERPEEL_CUT'];
   }
 });

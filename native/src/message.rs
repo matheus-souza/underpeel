@@ -184,7 +184,10 @@ impl<'a> Choice<'a, '_> {
             } else { break }
         }
         // Of a destination, only its blobs: what it refers to does not show.
-        for guid in std::mem::take(&mut self.far) { for at in self.guids.range(guid) { self.keep(self.guids.all[at].1) } }
+        let mut far = std::mem::take(&mut self.far);
+        far.sort_unstable();
+        far.dedup();
+        for guid in far { for at in self.guids.range(guid) { self.keep(self.guids.all[at].1) } }
         while let Some(i) = self.to_read.pop() {
             self.scan(i, Mode::OnlyBlobs, &mut out)?;
             self.blobs_of(&mut out);

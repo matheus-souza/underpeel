@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -254,11 +255,30 @@ test('the pages alone, and the variables with the styles, are selectors in place
   assert.equal(kept(VARIABLES), 6);
 });
 
+test('a schema that gives its fields any number costs little memory', { skip: NATIVE === undefined }, () => {
+  // Each definition has one field with a high number. `ulimit` stops a program that takes memory by that number.
+  const many: Spec = Array.from({ length: 12_000 }, (_, i) => [`D${i}`, 2, ['x:uint']]);
+  const spec: Spec = [...SPEC, ...many], schema = schemaBytes(spec, (name, position) => /^D\d/.test(name) ? 65_535 : position);
+  const file = writeFig(join(dir, 'b.fig'), [entry('canvas.fig', canvasBytes(encode({ nodeChanges: BASE }), { schema }))]);
+  const done = spawnSync('sh', ['-c', 'ulimit -v 400000 2>/dev/null; exec "$@"', 'sh', NATIVE!, file, join(dir, 'b-out.fig')], { input: '1:1', encoding: 'utf8' });
+  assert.match(done.stdout, /^\{"cut":true/, done.stderr);
+});
+
 test('many records of one id cost linear time', () => {
   const same = Array.from({ length: 20_000 }, () => node('1:1', 'FRAME', '1:1', { symbol: ref('1:1') }));
   const started = performance.now();
   const result = cutMessage(encode({ nodeChanges: [DOCUMENT, PAGE, ...same] }), ['1:1']);
   assert.ok(result.cut);
   assert.deepEqual(result.nodes, { kept: 20_002, total: 20_002 });
+  assert.ok(performance.now() - started < 5000);
+});
+
+test('many interactions to one id with many records cost linear time', () => {
+  const same = Array.from({ length: 20_000 }, () => node('4:2', 'FRAME', '0:1'));
+  const from = node('3:1', 'FRAME', '0:1', { prototypeInteractions: Array.from({ length: 20_000 }, () => ({ destination: ref('4:2') })) });
+  const started = performance.now();
+  const result = cutMessage(encode({ nodeChanges: [DOCUMENT, PAGE, from, ...same] }), ['3:1']);
+  assert.ok(result.cut);
+  assert.deepEqual(result.nodes, { kept: 20_003, total: 20_003 });
   assert.ok(performance.now() - started < 5000);
 });

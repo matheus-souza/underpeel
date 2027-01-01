@@ -26,12 +26,14 @@ fn deflated(data: &[u8], most: usize, large: &'static str, broken: &str) -> Res<
 fn inflate(chunk: &[u8], most: usize) -> Res<Vec<u8>> {
     let (large, broken) = ("a chunk is too large to decompress", "a chunk does not decompress");
     if !is_zstd(chunk) { return deflated(chunk, most, large, broken) }
-    let Ok(decoder) = ruzstd::decoding::StreamingDecoder::new(chunk) else { return bad(broken) };
+    let Ok(mut decoder) = ruzstd::decoding::StreamingDecoder::new(chunk) else { return bad(broken) };
     // The size that the chunk says is only a hint: a small chunk can say any number.
     let hint = usize::try_from(decoder.decoder.content_size()).unwrap_or(most).min(most).min(chunk.len().saturating_mul(64));
     let mut out = Vec::with_capacity(hint + 1);
-    if decoder.take(most as u64 + 1).read_to_end(&mut out).is_err() { return bad(broken) }
+    if (&mut decoder).take(most as u64 + 1).read_to_end(&mut out).is_err() { return bad(broken) }
     if out.len() > most { return Err(Error::TooLarge(large)) }
+    let said = decoder.decoder.get_checksum_from_data();
+    if said.is_some() && said != decoder.decoder.get_calculated_checksum() { return bad(broken) }
     Ok(out)
 }
 

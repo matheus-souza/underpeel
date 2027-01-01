@@ -1,5 +1,6 @@
 //! The Kiwi format of the .fig: the schema and a walk through the values, which builds no objects.
 use crate::{Res, bad};
+use std::collections::BTreeMap;
 
 pub const BOOL: i32 = -1;
 pub const BYTE: i32 = -2;
@@ -15,20 +16,19 @@ pub const MESSAGE: u8 = 2;
 /// Values inside values: the limit of the engine.
 const MAX_DEPTH: usize = 384;
 const NONE: u32 = u32::MAX;
-const TABLE: u32 = 65_536;
 
 /// What a field is for the cut, by its name.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Role { Other, Guid, Parent, Type, StyleType, Key, NotFollowed, Interactions }
 
 pub struct Field { pub name: String, pub ty: i32, pub array: bool, pub value: u32, pub role: Role, blob: bool }
-pub struct Definition { pub name: String, pub kind: u8, pub fields: Vec<Field>, by: Vec<u32> }
+/// `by` gives the place of a field by its number, and `rare` does it for a number too large for a table of that size.
+pub struct Definition { pub name: String, pub kind: u8, pub fields: Vec<Field>, by: Vec<u32>, rare: BTreeMap<u32, u32> }
 
 impl Definition {
     pub fn field(&self, value: u32) -> Res<&Field> {
-        let found = if value < TABLE { self.by.get(value as usize).filter(|i| **i != NONE).map(|i| &self.fields[*i as usize]) }
-            else { self.fields.iter().rfind(|f| f.value == value) };
-        found.ok_or(()).or_else(|()| bad(&format!("{} has no field {value}", self.name)))
+        let place = self.by.get(value as usize).filter(|i| **i != NONE).or_else(|| self.rare.get(&value));
+        place.map(|i| &self.fields[*i as usize]).ok_or(()).or_else(|()| bad(&format!("{} has no field {value}", self.name)))
     }
     pub fn named(&self, name: &str) -> Option<&Field> { self.fields.iter().find(|f| f.name == name) }
 }
@@ -101,19 +101,18 @@ impl Schema {
             let name = text(r.string()?);
             let kind = r.byte()?;
             if kind > MESSAGE { return bad("the schema has a definition of an unknown kind") }
-            let (mut fields, mut by) = (Vec::new(), Vec::new());
-            for i in 0..r.count()? {
+            let count = r.count()?;
+            // A few bytes can give a field any number, so the table grows with the fields and not with their numbers.
+            let (mut fields, mut by, mut rare) = (Vec::new(), vec![NONE; count * 4], BTreeMap::new());
+            for i in 0..count as u32 {
                 let name = text(r.string()?);
                 let (ty, array, value) = (signed(r.uint()?), r.byte()? != 0, r.uint()?);
-                if value < TABLE {
-                    if by.len() <= value as usize { by.resize(value as usize + 1, NONE) }
-                    by[value as usize] = i as u32;
-                }
+                match by.get_mut(value as usize) { Some(place) => *place = i, None => { rare.insert(value, i); } }
                 fields.push(Field { role: role(&name), blob: name.to_ascii_lowercase().contains("blob"), name, ty, array, value });
             }
             // A struct without fields takes no bytes: an array of it would have no limit.
             if kind == STRUCT && fields.is_empty() { return bad("the schema has an empty struct") }
-            all.push(Definition { name, kind, fields, by });
+            all.push(Definition { name, kind, fields, by, rare });
         }
         let size = all.len() as i32;
         if all.iter().any(|d| d.kind != ENUM && d.fields.iter().any(|f| f.ty < UINT64 || f.ty >= size)) { return bad("the schema has an unknown type") }

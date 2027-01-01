@@ -12,7 +12,7 @@ import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
 import { CUT_ENTRY, nativeCut } from './fig/entry.ts';
 import { debug } from './debug.ts';
 import {
-  badAnswer, both, cutKind, describe, EngineError, MAX_ANSWER_MB, notMade, ofGroup, systemError, withoutCut, type CutFailure,
+  badAnswer, both, cutKind, describe, EngineError, MAX_ANSWER_MB, notMade, ofGroup, systemError, withoutCut, type CutFailure, type Kind,
   type Happened,
 } from './failure.ts';
 import { acquire, orphanIn, releaseAll, type Turn } from './lock.ts';
@@ -229,8 +229,10 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
     const inNode = (): Promise<string> => cutWith(process.execPath, [...heap, CUT_ENTRY]);
     const native = cutInNode() ? undefined : nativeCut();
     const answer = native === undefined ? await inNode() : await cutWith(native, []).catch((error: unknown) => {
-      // It does not start on this computer, or it stopped with no reason that we know.
-      if (!(error instanceof EngineError) || error.kind !== 'other') throw error;
+      // It does not start on this computer, or it stopped with no reason that we know. Node throws an error of its own for
+      // a program that the system refuses at once. macOS kills one whose signature it does not accept.
+      const again: Kind[] = process.platform === 'darwin' ? ['other', 'killed'] : ['other'];
+      if (error instanceof Cancelled || (error instanceof EngineError && !again.includes(error.kind))) throw error;
       debug('the Rust program of the cut failed: trying the one in Node');
       rmSync(out, { force: true });
       return inNode();

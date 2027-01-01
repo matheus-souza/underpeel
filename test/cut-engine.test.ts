@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, afterEach, beforeEach, test } from 'node:test';
@@ -587,6 +587,11 @@ test('when the Rust program does not run on this computer, the one in Node makes
       assert.ok(read().every(one => isCut(one)), body);
       removeCuts();
     }
+    // The system refuses at once a program that is open to be written.
+    const writing = openSync(other, 'r+');
+    await readNode(file, '1:1').finally(() => closeSync(writing));
+    assert.ok(read().every(one => isCut(one)));
+    removeCuts();
     // Without memory, the one in Node would need more: there is no cut.
     writeFileSync(other, '#!/bin/sh\necho "memory allocation of 9 bytes failed" >&2\nexit 1\n');
     rmSync(log);

@@ -4,13 +4,13 @@ The cut (ADR 0010) opens the `.fig`, decompresses it and walks through all of it
 
 The program is in `native/`. It takes the same input as the one in Node and gives the same answer. So the change is only which program runs.
 
-## Measured on Linux x64, in the cases of one day, with the same answers
+## Measured on Linux x64, the middle of five runs, with the same answers
 
 | Command | Node | Rust |
 |---|---|---|
-| `measure`, 8 MB | 0.27 s, 123 MB | 0.18 s, 82 MB |
-| `measure`, 57 MB | 0.64 s, 205 MB | 0.35 s, 112 MB |
-| `props`, 57 MB | 0.69 s, 219 MB | 0.44 s, 111 MB |
+| `measure`, 8 MB | 0.38 s, 126 MB | 0.32 s, 101 MB |
+| `measure`, 57 MB | 0.79 s, 215 MB | 0.46 s, 99 MB |
+| `props`, 57 MB | 0.82 s, 211 MB | 0.53 s, 104 MB |
 
 ## Alternatives
 
