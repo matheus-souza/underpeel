@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { closeSync, constants, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, existsSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { totalmem } from 'node:os';
+import { tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerKey, answersEnabled, cacheFolder, identity, savedAnswer, saveAnswer, sweepAnswers } from './answers.ts';
@@ -963,6 +963,30 @@ export async function renderNode(file: string, node: string, out: string, scale?
   const { path, width, height, warnings = [] } = parsed<Partial<RenderedImage>>(await run(args, ids));
   if (!path || !width || !height) throw badAnswer('the engine returned no image');
   return { path, width, height, warnings: gather(warnings) };
+}
+
+/** The most nodes that one export of the engine takes. */
+const MAX_EXPORTS = 64;
+
+/**
+ * The .svg of many nodes, in their order, with one read of the file for each 64. With `layout`, an image has the box of its
+ * node; without it, all that the node draws. A node that the engine cannot draw gives its error.
+ */
+export async function exportSvgs(file: string, nodes: { id: string; layout: boolean }[]): Promise<(string | Error)[]> {
+  const folder = mkdtempSync(join(tmpdir(), 'underpeel-svg-')), list = join(folder, 'items.json');
+  const found: (string | Error)[] = [];
+  try {
+    for (let start = 0; start < nodes.length; start += MAX_EXPORTS) {
+      const part = nodes.slice(start, start + MAX_EXPORTS);
+      writeFileSync(list, JSON.stringify(part.map(({ id, layout }, i) => ({ node: id, out: join(folder, `${start + i}.svg`), bounds: layout ? 'layout' : 'render' }))));
+      const { items = [] } = parsed<{ items?: { path?: string; error?: string }[] }>(await run(['export', file, '--batch', list], part.map(n => n.id)));
+      found.push(...part.map((_, i) => items[i]?.error === undefined && items[i]?.path ? readFileSync(items[i].path, 'utf8')
+        : new Error(ownWords(items[i]?.error ?? 'the engine returned no image'))));
+    }
+    return found;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 export interface Size { width: number; height: number }

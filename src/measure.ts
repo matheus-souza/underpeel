@@ -90,6 +90,8 @@ const PADDING = { top: 'paddingTop', right: 'paddingRight', bottom: 'paddingBott
 const SHAPES = new Set(['TEXT', 'VECTOR', 'ELLIPSE', 'RECTANGLE', 'LINE', 'STAR', 'REGULAR_POLYGON', 'BOOLEAN_OPERATION']);
 /** Shapes that only draw. A rectangle is not here: it also works as a tile, a card or a placeholder. */
 const ARTWORK = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'ELLIPSE', 'LINE', 'STAR', 'REGULAR_POLYGON']);
+/** Artwork of its own form: an ellipse or a line alone is a dot or a divider. */
+const DRAWN = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'REGULAR_POLYGON']);
 /** Nodes without auto layout whose children are interface. Boards of the editor and shape operands are not. */
 const FREE_CONTAINERS = new Set(['FRAME', 'GROUP', 'INSTANCE', 'COMPONENT']);
 const TOLERANCE = 0.5;
@@ -213,6 +215,14 @@ function isIcon(n: DesignNode): boolean {
   if (!box || Math.max(box.width, box.height) > MAX_ICON) return false;
   const bars = (c: DesignNode): boolean => isHidden(c) || c.type === 'RECTANGLE' || (c.type === 'GROUP' && !!c.children?.length && c.children.every(bars));
   return isDrawing(n) || (FREE_CONTAINERS.has(n.type) && !!n.children?.length && n.children.every(bars) && hasBounds(n));
+}
+
+/** An icon, or a larger drawing such as a logo or an illustration, and not a line or a dot of the interface. */
+export function isArtwork(n: DesignNode): boolean {
+  if (!n.absoluteBoundingBox || isHidden(n)) return false;
+  if (!n.children?.length) return DRAWN.has(n.type) && !isBlank(n);
+  const shapes = shapesIn(n).filter(c => !isBlank(c));
+  return (isIcon(n) || isDrawing(n)) && (shapes.length > 1 || shapes.some(c => DRAWN.has(c.type)));
 }
 
 /** An icon with a box of its own inside a larger drawing. A rotated group has a larger box too, but it is a part of a logo. */
