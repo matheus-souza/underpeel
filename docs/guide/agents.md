@@ -11,7 +11,7 @@ Each agent needs three things: the skill, the permission to run `underpeel`, and
 | Agent | Skill folder, in a project and in your home | Allow | Tested |
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` in settings.json | Tested: 2.1.358 on Linux (2026-12-27), with MCP only and with the skill only |
-| Kiro CLI and IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Tested: CLI 3.14.0 on Linux (2027-01-01), with the V2 and V3 engines, with MCP only, with the skill only and with a custom agent. The IDE is documentation only |
+| Kiro CLI and IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Tested: CLI 3.14.0 on Linux (2027-01-01), with the V2 and V3 engines, with MCP only, with the skill only and with a custom agent. The IDE and `permissions.yaml` are documentation only |
 | GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Tested: 1.0.129 on Linux (2026-12-27), with MCP only and with the skill only |
 | VS Code with Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Documentation only |
 
@@ -86,7 +86,7 @@ rules:
     effect: allow
 ```
 
-In V3, a command also needs to read the folder of the project. With the `shell` rule alone, Kiro asks, and a run with `--no-interactive` denies the command. A custom agent can have its own rules. This block worked on CLI 3.14.0:
+A custom agent can have its own rules. With the `shell` rule alone, V3 also asked to read the folder of the project, and a run with `--no-interactive` denied the command. This block worked on CLI 3.14.0:
 
 ```json
 {
@@ -99,7 +99,7 @@ In V3, a command also needs to read the folder of the project. With the `shell` 
 }
 ```
 
-With `--no-interactive`, V3 also asks before it loads a skill. Add `--trust-tools=disclose_context`. Without `--agent-engine v3`, such a run can use the V2 engine, which reads the settings of [CLI 2](#cli-2).
+V3 also asks before it loads a skill. With `--no-interactive`, add `--trust-tools=disclose_context`. Without `--agent-engine v3`, such a run can use the V2 engine, which reads the settings of [CLI 2](#cli-2).
 
 Kiro checks each part of a command with `;`, `&&`, `||` or `|`. Its documentation does not say how `underpeel *` treats a redirect `>` or a substitution `$(…)`.
 
