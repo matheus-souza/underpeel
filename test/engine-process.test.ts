@@ -345,9 +345,12 @@ test('after a SIGKILL of underpeel, its engine keeps the turn, and is stopped af
   const closed = new Promise(resolve => cli.once('close', resolve));
   await until(() => engines(log).length === 1, 'the engine started');
   const [orphan] = engines(log);
+  const folder = join(dir, 'underpeel');
+  // On macOS the start time comes some milliseconds after the engine.
+  await until(() => readdirSync(folder).some(name => name.startsWith('turn.')
+    && (JSON.parse(readFileSync(join(folder, name), 'utf8')) as { start?: string }[])[1]?.start), 'the turn has the start time of the engine');
   cli.kill('SIGKILL');
   await closed;
-  const folder = join(dir, 'underpeel');
   assert.equal(await acquire(folder, 0.3, () => false), 'late');
   assert.equal(alive(orphan!.pid), true);
   assert.equal(orphanIn(folder), orphan!.pid);
