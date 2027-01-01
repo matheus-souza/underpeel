@@ -27,6 +27,8 @@ components used:
 - `w` and `h` are a number when the size is fixed, `fill` or `hug`, with `min` and `max` when there are some.
 - `at 0 -230` is where a layer starts, in px from the top left corner of the line above it: first across, then down. It shows only when no auto layout places the layer, also for an `absolute` one, and not for `0 0` or for the shapes of a drawing that has its own line. Equal siblings have one place each: `at 0 0 | 0 56`. For a rotated layer, it is the corner of the box that holds it. Inside a rotated frame, no layer has it.
 - A color or a measure that a variable sets has the value and the name: `#1e1e1e (Text/Default/Default)`. A color with transparency is `#000000/0.1`.
+- A gradient is the CSS of it: `radial-gradient(50% 50% at 50% 50%, #ff0000 0%, #0000ff 100%)`. A variable of a color comes after the color. Three parts are not CSS. `turned 30deg` turns the ellipse around its center. `diamond-gradient` has the parts of a radial one. `approximate` is for an angular gradient in an ellipse: the colors are exact at each stop and a little off between them.
+- `around "Star" by 12` is on a shape behind other layers, such as the circle of an icon. It gives the room on each side, in the order of CSS: top, right, bottom, left.
 - A named style shows its values and its name. When several lines use one style and a list takes fewer bytes, the values come once, under `styles used`. A style of a library that the file does not have says `values not in the file`.
 - A text has its content, font, weight, size and line height. `span` lines give the runs of another style.
 - A stroke of 1 px inside the box is just `stroke` and its color.
