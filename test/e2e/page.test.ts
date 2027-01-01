@@ -86,18 +86,24 @@ test('an icon is what it draws, a hidden text is out, and a field keeps its alig
 });
 
 test('an icon of a sprite is what its symbol draws', { skip }, async () => {
-  const { items } = JSON.parse(await treeOf(`<style>body{margin:0} svg{display:block}</style>
-    <svg style="display:none"><symbol id="x" viewBox="0 0 16 16"><path d="m12 4-8 8m0-8 8 8" fill="none" stroke="currentColor"/></symbol>
-      <symbol id="square" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="none"/><path d="M4 6h10v8z"/></symbol>
-      <symbol id="nested"><use href="#shape"/></symbol><defs><path id="shape" d="M4 6h10v8z"/></defs></svg>
-    <svg width="20" height="20"><use href="#x"/></svg>
-    <svg width="24" height="24" fill="none" stroke="none"><use xlink:href="#shape" x="2" y="3"/></svg>
-    <svg width="24" height="24"><path d="M4 6h10v8z"/><use href="#missing"/></svg>
-    <svg width="24" height="24"><use href="#missing"/></svg>
-    <svg width="24" height="24"><use href="#square"/></svg>
-    <svg width="24" height="24"><use href="#nested"/></svg>
-    <svg width="24" height="24"><path d="M4 6h10v8z"/><use href="other.svg#x"/></svg>`)) as Page;
-  // The last three can draw more than the script sees, so they have no ink.
-  assert.deepEqual(items.filter(item => item.kind === 'image').map(({ box, ink }) => ink && [ink[0] - box[0], ink[1] - box[1], ink[2], ink[3]]),
-    [[5, 5, 10, 10], [6, 9, 10, 8], [4, 6, 10, 8], undefined, undefined, undefined, undefined]);
+  const P = '<path d="M4 6h10v8z"/>', square = 'M0 0h24v24H0z';
+  const inkOf = async (...icons: string[]) => {
+    const { items } = JSON.parse(await treeOf(`<style>body{margin:0} svg{display:block}</style>
+      <svg style="display:none"><symbol id="x" viewBox="0 0 16 16"><path d="m12 4-8 8m0-8 8 8" fill="none" stroke="currentColor"/></symbol>
+        <symbol id="empty"><path d="${square}" fill="none"/></symbol><symbol id="around"><path d="${square}" fill="none"/>${P}</symbol>
+        <symbol id="clear"><path d="${square}" opacity="0"/>${P}</symbol><symbol id="hidden"><path d="${square}" visibility="hidden"/>${P}</symbol>
+        <symbol id="gone"><path d="${square}" display="none"/>${P}</symbol><symbol id="a b"><path d="${square}" fill="none"/>${P}</symbol>
+        <symbol id="nested"><use href="#shape"/></symbol><defs><path id="shape" d="M4 6h10v8z"/></defs></svg>
+      ${icons.map(icon => icon.startsWith('<div') ? icon : `<svg width="24" height="24"${icon.startsWith('<') ? '>' : ' '}${icon}</svg>`).join('\n')}`)) as Page;
+    return items.filter(item => item.kind === 'image').map(({ box, ink }) => ink ? [ink[0] - box[0], ink[1] - box[1], ink[2], ink[3]].join(' ') : 'box');
+  };
+  const own = '4 6 10 8';
+  assert.deepEqual(await inkOf('<use href="#x"/>', '<use xlink:href="#shape" x="2" y="3"/>', '<use href="#gone"/>',
+    `<div><template shadowrootmode="open"><svg width="24" height="24"><symbol id="in">${P}</symbol><use href="#in"/></svg></template></div>`), ['6 6 12 12', '6 9 10 8', own, own]);
+  // What the script cannot tell counts as the whole icon.
+  assert.deepEqual(await inkOf(...['#missing', '#empty', '#around', '#clear', '#hidden', '#nested', '#a%20b', 'other.svg#x'].map(href => `<use href="${href}"/>`),
+    `fill="none">${P}<use href="#shape"/>`), Array(9).fill('box'));
+  // It does not take away the shapes that the icon has of its own.
+  assert.deepEqual(await inkOf(...['<use href="#empty"/>', '<use/>', '<use style="display:none" href="#x"/>', '<use href="other.svg#x"/>',
+    '<defs><g><use href="#around"/></g></defs>', '<mask><use href="#shape"/></mask>', `<path d="${square}" opacity="0"/>`].map(more => P + more)), Array(7).fill(own));
 });

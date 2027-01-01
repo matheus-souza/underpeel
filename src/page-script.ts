@@ -38,26 +38,21 @@ const SCRIPT = String.raw`(selector => {
     clip = before;
   };
   const SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon';
-  const unpainted = s => (s.fill === 'none' || clear(s.fill)) && (s.stroke === 'none' || clear(s.stroke));
-  // The shapes of a sprite, for a use element. Undefined: it can draw what the script does not see, such as another file.
+  const unpainted = s => +s.opacity === 0 || ((s.fill === 'none' || clear(s.fill)) && (s.stroke === 'none' || clear(s.stroke)));
+  // The box of a use element counts all that its symbol has, also an empty square. So every shape there must paint.
   const sprite = use => {
-    const href = use.href.baseVal;
-    if (!href.startsWith('#')) return;
-    const target = use.getRootNode().getElementById(href.slice(1));
-    if (!target) return [];
-    const all = target.matches(SHAPES) ? [target] : [...target.querySelectorAll(SHAPES + ',use')];
-    // The box of the use element counts an empty square too.
-    return all.some(p => p.tagName === 'use' || unpainted(getComputedStyle(p))) ? undefined : all;
+    const href = use.href.baseVal, target = href.startsWith('#') && use.getRootNode().getElementById(href.slice(1));
+    if (!target) return false;
+    const all = (target.matches(SHAPES) ? [target] : [...target.querySelectorAll(SHAPES + ',use')]).map(p => [p, getComputedStyle(p)]).filter(([, s]) => s.display !== 'none');
+    return all.every(([p, s]) => p.tagName !== 'use' && s.visibility !== 'hidden' && !unpainted(s));
   };
   // What an icon draws is smaller than its element. A design gives the shape without its stroke.
   const drawn = node => {
-    const shapes = [...node.querySelectorAll(SHAPES + ',use')];
-    if (shapes.some(p => p.tagName === 'use' && !sprite(p))) return {};
-    const ends = shapes.filter(p => !p.closest('defs,clipPath,mask,symbol')).flatMap(p => {
+    const ends = [...node.querySelectorAll(SHAPES + ',use')].filter(p => !p.closest('defs,clipPath,mask,symbol')).flatMap(p => {
       const b = p.getBBox(), m = p.getScreenCTM(), s = getComputedStyle(p);
       if (!m || !(b.width || b.height) || s.display === 'none' || s.visibility === 'hidden') return [];
       // Many icons have an empty square around them.
-      if (p.tagName !== 'use' && unpainted(s)) return [];
+      if (unpainted(s) || (p.tagName === 'use' && !sprite(p))) return [];
       const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => [x * m.a + y * m.c + m.e, x * m.b + y * m.d + m.f]);
       const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
       return [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]];

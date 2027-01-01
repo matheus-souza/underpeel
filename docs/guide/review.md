@@ -63,7 +63,7 @@ Avatar Block [2236:16098]
 - Each space tolerates 1 px. Colors, fonts and images are not checked: compare a PNG capture too.
 - The file has the texts of the page, without passwords. Do not commit it. The limit is 5,000 elements.
 - It does not see what CSS draws with `::before` and `::after`, nor the inside of an `iframe`.
-- An icon is measured by what it draws, also with `<use>` of a symbol in the page. If the symbol is in another file, or has an empty square around the drawing, the whole `svg` counts.
+- An icon is measured by what it draws, also with `<use>` of a symbol in the page. If the symbol is in another file, uses another symbol, or has an empty square around the drawing, the whole `svg` counts.
 
 ## Spacing check (experimental)
 
