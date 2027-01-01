@@ -1,10 +1,15 @@
 //! Writes a .fig with only some nodes and what they use: `underpeel-cut <file> <out> [MB]`, with one node id on each line
-//! of the input. It answers with JSON, as `src/fig/main.ts` does.
+//! of the input. No part of the file takes more than MB when it is read, and the program takes four times that at most.
+//! It answers with JSON, as `src/fig/main.ts` does.
 mod kiwi;
+mod limit;
 mod message;
 mod zip;
 
 use std::{env, fs::{File, OpenOptions}, io::{Read, Write}, os::unix::fs::{FileExt, OpenOptionsExt}, process::exit};
+
+#[global_allocator]
+static MEMORY: limit::Limited = limit::Limited;
 
 pub enum Error { Bad(String), TooLarge(&'static str), Io(std::io::Error) }
 pub type Res<T> = Result<T, Error>;
@@ -24,7 +29,12 @@ fn deflated(data: &[u8], most: usize, large: &'static str, broken: &str) -> Res<
 }
 
 fn inflate(chunk: &[u8], most: usize) -> Res<Vec<u8>> {
-    let (large, broken) = ("a chunk is too large to decompress", "a chunk does not decompress");
+    let large = "a chunk is too large to decompress";
+    inflate_to(chunk, most, large).map_err(|error| if limit::reached() { Error::TooLarge(large) } else { error })
+}
+
+fn inflate_to(chunk: &[u8], most: usize, large: &'static str) -> Res<Vec<u8>> {
+    let broken = "a chunk does not decompress";
     if !is_zstd(chunk) { return deflated(chunk, most, large, broken) }
     let Ok(mut decoder) = ruzstd::decoding::StreamingDecoder::new(chunk) else { return bad(broken) };
     // The size that the chunk says is only a hint: a small chunk can say any number.
@@ -137,11 +147,17 @@ fn cut_file(file: &str, ids: &[String], out: &str, most: usize) -> Res<Answer> {
 }
 
 fn quoted(text: &str) -> String {
-    text.chars().fold(String::from('"'), |out, c| match c {
-        '"' | '\\' => format!("{out}\\{c}"),
-        c if (c as u32) < 32 => format!("{out}\\u{:04x}", c as u32),
-        c => format!("{out}{c}"),
-    }) + "\""
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn main() {
@@ -154,6 +170,7 @@ fn main() {
         exit(2);
     };
     let most = args.get(2).and_then(|mb| mb.parse::<usize>().ok()).map_or(1 << 30, |mb| mb << 20);
+    limit::set(most.saturating_mul(4));
     let whole = |reason: &str, memory: &str| println!("{{\"cut\":false,\"reason\":{}{memory}}}", quoted(reason));
     match cut_file(file, &ids, out, most) {
         Ok(Answer::Cut { nodes, blobs }) => println!("{{\"cut\":true,\"nodes\":{{\"kept\":{},\"total\":{}}},\"blobs\":{{\"kept\":{},\"total\":{}}}}}", nodes.0, nodes.1, blobs.0, blobs.1),

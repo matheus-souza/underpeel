@@ -23,6 +23,7 @@ The program is in `native/`. It takes the same input as the one in Node and give
 
 - The npm package has the programs of Linux and macOS, x64 and arm64. Each package of a release has the one of its system. On Linux it is static.
 - When the program does not start or stops with no known reason, the one in Node makes the cut. `UNDERPEEL_CUT=node` always uses that one. It stays for one version at least. Without memory there is no second try: Node needs more.
+- The program counts the memory that it takes, and stops at the limit of the engine. What a file says of itself can take much more than its size. This is the same on Linux and on macOS, without `ulimit`.
 - Every test of the cut runs on the two programs, and the answers must be equal. CI builds the program, and fails without it.
 - A change in the cut is made twice while both exist.
 - The message of the cut is not compressed. The file is temporary, and the engine reads it faster.

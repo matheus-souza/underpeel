@@ -8,7 +8,8 @@ import { cutMessage as cutOnly, PAGES, VARIABLES, type Cut } from '../src/fig/cu
 import { FigFormatError } from '../src/fig/error.ts';
 import { parseSchema, Reader } from '../src/fig/kiwi.ts';
 import { canvasBytes, encode, entry, guid, node, schemaBytes, SPEC, writeFig, type Spec } from './fig-fixture.ts';
-import { cutInBoth, NATIVE } from './native.ts';
+import { cutKind } from '../src/failure.ts';
+import { cutInBoth, NATIVE, runNative } from './native.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'underpeel-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -262,6 +263,28 @@ test('a schema that gives its fields any number costs little memory', { skip: NA
   const file = writeFig(join(dir, 'b.fig'), [entry('canvas.fig', canvasBytes(encode({ nodeChanges: BASE }), { schema }))]);
   const done = spawnSync('sh', ['-c', 'ulimit -v 400000 2>/dev/null; exec "$@"', 'sh', NATIVE!, file, join(dir, 'b-out.fig')], { input: '1:1', encoding: 'utf8' });
   assert.match(done.stdout, /^\{"cut":true/, done.stderr);
+});
+
+test('the Rust program stops at its limit of memory, whatever the file makes of it', { skip: NATIVE === undefined }, () => {
+  const count = 2_000_000, size = [count & 127 | 128, count >> 7 & 127 | 128, count >> 14];
+  // Definitions without a name or a field: 3 bytes each in the schema, which decompresses to 6 MB, and much more in the memory.
+  const schema = Buffer.concat([Buffer.from(size), Buffer.alloc(count * 3, Buffer.from([0, 2, 0]))]);
+  const file = writeFig(join(dir, 'c.fig'), [entry('canvas.fig', canvasBytes(encode({ nodeChanges: BASE }), { schema }))]);
+  const out = join(dir, 'c-out.fig'), done = runNative([file, out, '16'], '1:1');
+  assert.notEqual(done.status, 0);
+  assert.equal(cutKind(done.stderr, done.signal ?? undefined), 'memory', done.stderr);
+});
+
+test('a long name in the reason costs linear time', () => {
+  const spec: Spec = [...SPEC, ['x'.repeat(1_000_000), 2, []]];
+  // The message is of that definition: it has a field that is not there.
+  const named: Spec = spec.map(d => d[0] === 'NodeChange' ? [d[0], d[1], [...d[2], `long:${'x'.repeat(1_000_000)}`]] : d);
+  const bytes = encode({ nodeChanges: [...BASE, node('3:1', 'FRAME', '0:1', { long: {} })] }, named);
+  // The end of that value, before the one of the node and of the message, becomes a field.
+  bytes[bytes.length - 3] = 99;
+  const started = performance.now();
+  assert.throws(() => cutMessage(bytes, ['1:1'], named), /x has no field 99/);
+  assert.ok(performance.now() - started < 5000);
 });
 
 test('many records of one id cost linear time', () => {

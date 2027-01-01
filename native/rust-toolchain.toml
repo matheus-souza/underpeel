@@ -1,0 +1,4 @@
+# The version in native/LICENSES.
+[toolchain]
+channel = "1.97.1"
+profile = "minimal"
