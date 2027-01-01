@@ -33,6 +33,8 @@ export interface NodeProps {
   properties?: Property[];
   /** Where the box starts, from the box of the entry above it, as `8 -230`. Only when no auto layout sets it. */
   at?: Slot<string>;
+  /** What a shape goes around, and the room on each side. */
+  around?: Slot<string>;
   attributes: string[];
   /** The content of a text node. */
   text?: Slot<string>;
@@ -153,6 +155,17 @@ function boundTo(node: DesignNode, property: string): Alias[] {
 type Point = [number, number];
 
 /**
+ * The sides of a node. The engine gives the box that holds the turned node: the sides come back from it, but not near 45
+ * degrees, where every shape has the same box. Then `exact` is false.
+ */
+function sidesOf({ absoluteBoundingBox: box }: DesignNode, turn: number): { box?: { width: number; height: number }; exact: boolean } {
+  if (!box) return { exact: false };
+  const angle = turn * Math.PI / 180, across = Math.abs(Math.cos(angle)), down = Math.abs(Math.sin(angle)), apart = across ** 2 - down ** 2;
+  const width = (box.width * across - box.height * down) / apart, height = (box.height * across - box.width * down) / apart;
+  return Math.abs(apart) < 0.2 || width < 0 || height < 0 ? { box, exact: false } : { box: { width, height }, exact: true };
+}
+
+/**
  * The gradient as CSS writes it, so that code can take it as it is. CSS has no diamond, and turns no ellipse: then the line
  * has the same parts, in the same order. `turn` is the rotation of the node, which the code gives to the node.
  */
@@ -163,17 +176,21 @@ function gradient(paint: Paint, node: DesignNode, variables: Variables, turn: nu
     return { at: s.position, text: `${color(s.color, paint.opacity)}${variables.note(s.boundVariables?.color)}` };
   });
   const write = (stops: typeof all): string => stops.map(s => `${s.text} ${num(s.at * 100)}%`).join(', ');
-  const turned = node.absoluteBoundingBox, handles = paint.gradientHandlePositions ?? [];
-  const box = turned && Math.abs(turn % 180) === 90 ? { width: turned.height, height: turned.width } : turned;
+  const handles = paint.gradientHandlePositions ?? [], { box, exact } = sidesOf(node, turn);
+  const end = exact ? '' : ' approximate';
   const [from, to, side] = handles.map(({ x, y }): Point => [x * (box?.width ?? 0), y * (box?.height ?? 0)]);
   const plain = `${kind}-gradient(${write(all)})`;
   if (!box || !from || !to) return plain;
   const u: Point = [to[0] - from[0], to[1] - from[1]];
-  if (kind === 'linear') return linear(box, from, u, side, place => write(all.map(s => ({ ...s, at: place(s.at) })))) ?? plain;
+  if (kind === 'linear') {
+    const text = linear(box, from, u, side, place => write(all.map(s => ({ ...s, at: place(s.at) }))));
+    return text === undefined ? plain : text + end;
+  }
   // Without the third handle, the two axes are equal.
   const v: Point = side ? [side[0] - from[0], side[1] - from[1]] : [-u[1], u[0]];
   const area = u[0] * v[1] - u[1] * v[0];
   if (!area) return plain;
+  const square = Math.abs(u[0] * v[0] + u[1] * v[1]) < 0.01 * Math.abs(area);
   const center = `at ${num(handles[0]!.x * 100)}% ${num(handles[0]!.y * 100)}%`;
   if (kind === 'angular') {
     // Where a part of the turn ends in the box: an ellipse spreads the colors in an uneven way.
@@ -182,18 +199,18 @@ function gradient(paint: Paint, node: DesignNode, variables: Variables, turn: nu
     const place = (at: number): number => {
       const angle = at * 2 * Math.PI, whole = Math.floor(at);
       if (at === whole) return at;
-      const end = degrees([u[0] * Math.cos(angle) + v[0] * Math.sin(angle), u[1] * Math.cos(angle) + v[1] * Math.sin(angle)]);
-      const clockwise = ((area > 0 ? end - start : start - end) % 360 + 360) % 360;
+      const stop = degrees([u[0] * Math.cos(angle) + v[0] * Math.sin(angle), u[1] * Math.cos(angle) + v[1] * Math.sin(angle)]);
+      const clockwise = ((area > 0 ? stop - start : start - stop) % 360 + 360) % 360;
       return whole + clockwise / 360;
     };
     const stops = all.map(s => ({ ...s, at: area > 0 ? place(s.at) : 1 - place(s.at) }));
-    const even = Math.abs(Math.hypot(...u) / Math.hypot(...v) - 1) < 0.01 && Math.abs(u[0] * v[0] + u[1] * v[1]) < 0.01 * Math.abs(area);
-    return `conic-gradient(from ${num((start + 360) % 360)}deg ${center}, ${write(area > 0 ? stops : stops.toReversed())})${even ? '' : ' approximate'}`;
+    const even = square && Math.abs(Math.hypot(...u) / Math.hypot(...v) - 1) < 0.01;
+    return `conic-gradient(from ${num((start + 360) % 360)}deg ${center}, ${write(area > 0 ? stops : stops.toReversed())})${even ? end : ' approximate'}`;
   }
   const { radii: [across, down], degrees } = kind === 'radial' ? ellipse(u, v) : upright([Math.hypot(...u), Math.hypot(...v)], Math.atan2(u[1], u[0]));
   // A turned axis goes along no side of the box, so a part of a side says nothing.
   const radii = degrees ? `${num(across)}px ${num(down)}px` : `${num(across / box.width * 100)}% ${num(down / box.height * 100)}%`;
-  return `${kind}-gradient(${radii} ${center}, ${write(all)})${degrees ? ` turned ${degrees}deg` : ''}`;
+  return `${kind}-gradient(${radii} ${center}, ${write(all)})${degrees ? ` turned ${degrees}deg` : ''}${kind === 'radial' || square ? end : ' approximate'}`;
 }
 
 /** The two radii and the turn of an axis, with the smallest turn that says the same: the first radius goes across. */
@@ -224,6 +241,8 @@ function linear(box: { width: number; height: number }, [x0, y0]: Point, [ux, uy
   [dx, dy] = [dx / length, dy / length];
   // The gradient line of CSS goes through the center, and its ends touch the corners of the box.
   const line = Math.abs(dx) * box.width + Math.abs(dy) * box.height;
+  // A line has no height, and a gradient across it has no size.
+  if (line < 0.01) return undefined;
   const start = dx * (x0 - box.width / 2) + dy * (y0 - box.height / 2);
   const span = dx * ux + dy * uy;
   // As in CSS: 0 goes up, and 90 goes right.
@@ -479,15 +498,18 @@ const paintsBox = (node: DesignNode): boolean => [node.fills, node.strokes, node
 
 /**
  * The shapes that go around the layers in front of them, such as the circle behind an icon, and the room on each side. In
- * an auto layout the padding says it, and a shape that holds only a part of what is in front of it is not around it.
+ * an auto layout the padding says it. In a drawing it is artwork. A shape that holds only a part of what is in front of it
+ * is not around it.
  */
+const PLAIN = new Set(['RECTANGLE', 'ELLIPSE']);
+
 function surrounding(root: DesignNode): Map<DesignNode, string> {
   const found = new Map<DesignNode, string>();
   const visit = (node: DesignNode): void => {
     const children = visible(node);
     children.forEach(visit);
-    if (DIRECTIONS[node.layoutMode ?? '']) return;
-    const at = children.findIndex(c => c.type !== 'TEXT' && !c.children?.length && (paintsBox(c) || styleOf(c, 'fill') !== undefined || styleOf(c, 'stroke') !== undefined));
+    if (!placesChildren(node)) return;
+    const at = children.findIndex(c => PLAIN.has(c.type) && !c.isMask && (paintsBox(c) || styleOf(c, 'fill') !== undefined || styleOf(c, 'stroke') !== undefined));
     const behind = children[at], box = behind?.absoluteBoundingBox, inside = children.slice(at + 1);
     const boxes = inside.flatMap(c => c.absoluteBoundingBox ?? []);
     if (!behind || !box || !boxes.length || boxes.length < inside.length) return;
@@ -497,7 +519,7 @@ function surrounding(root: DesignNode): Map<DesignNode, string> {
     ].map(side => num(side));
     if (room.some(side => side < 0) || !room.some(side => side > 0)) return;
     const what = inside.length === 1 ? quote(name(inside[0]!.name)) : `${inside.length} layers`;
-    found.set(behind, `around ${what} by ${room.every(side => side === room[0]) ? room[0] : room.join(' ')}`);
+    found.set(behind, `${what} by ${room.every(side => side === room[0]) ? room[0] : room.join(' ')}`);
   };
   visit(root);
   return found;
@@ -571,7 +593,7 @@ function contained(node: DesignNode, context: Context): string[] {
 
 /** All that shows inside an instance, apart from the content of its texts and the sizes that the content sets. */
 function interiorOf(node: DesignNode, context: Context): unknown[] {
-  const look = (paints: Paint[] = []) => paints.filter(shown).map(p => [p.type, p.color, p.opacity, p.offset, p.radius, p.spread]);
+  const look = (paints: Paint[] = []) => paints.filter(shown).map(p => [p.type, p.color, p.opacity, p.offset, p.radius, p.spread, p.gradientStops, p.gradientHandlePositions]);
   return visible(node).map(c => [c.type, c.component, componentProperties(c, context).filter(p => !p.text),
     look(c.fills), look(c.strokes), look(c.effects), c.strokeWeight, c.individualStrokeWeights, c.rotation,
     c.style, Object.values(c.styleOverrideTable ?? {}), c.cornerRadius, c.rectangleCornerRadii, c.opacity, c.annotations, interiorOf(c, context)]);
@@ -658,7 +680,7 @@ function placeIn(from: DesignNode | undefined, node: DesignNode): string | undef
  */
 function shape(l: NodeProps, inside = true): string {
   // Written once: a string inside a string would double its escapes at each level.
-  const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.at !== undefined, n.attributes,
+  const parts = (n: NodeProps): unknown[] => [n.type, n.count, n.instance ? n.name : null, inside ? n.interior : null, n.at !== undefined, n.around !== undefined, n.attributes,
     n.notes, n.prototype, n.spans !== undefined, n.properties?.map(p => p.text ? p.name : [p.name, p.value]), n.texts !== undefined,
     n.children.map(parts)];
   return JSON.stringify(parts(l));
@@ -682,6 +704,7 @@ function merge(peers: NodeProps[], outer = 1): NodeProps {
     ...first,
     ...(first.name === undefined ? {} : { name: take(l => l.name) }),
     ...(first.at === undefined ? {} : { at: take(l => l.at) }),
+    ...(first.around === undefined ? {} : { around: take(l => l.around) }),
     ...(first.text === undefined ? {} : { text: take(l => l.text) }),
     ...(first.spans === undefined ? {} : { spans: take(l => l.spans) }),
     ...(first.texts === undefined ? {} : { texts: take(l => l.texts) }),
@@ -693,7 +716,7 @@ function merge(peers: NodeProps[], outer = 1): NodeProps {
 }
 
 /** What an entry and its children write of their own, in characters. The places do not count. */
-const written = (l: NodeProps): number => JSON.stringify([l.name, l.text, l.spans, l.texts, l.properties?.filter(p => p.text)]).length
+const written = (l: NodeProps): number => JSON.stringify([l.name, l.text, l.around, l.spans, l.texts, l.properties?.filter(p => p.text)]).length
   + l.children.reduce((sum, child) => sum + written(child), 0);
 
 /** The most that a group writes of what differs, so that its lines stay inside one line of the limit. */
@@ -762,8 +785,7 @@ export function props(asked: DesignNode, context: Context, expand = false, above
     const entry = describe(filled, context, variables, styled, closed, turn);
     if (drawing) entry.attributes.push(`drawing ${num(drawing.width)}x${num(drawing.height)} at ${placeIn(raw, { ...raw, absoluteBoundingBox: drawing })!}`);
     const around = steady ? surroundings.get(raw) : undefined;
-    if (around !== undefined) entry.attributes.push(around);
-    return [{ ...entry, ...(at !== undefined && { at }), children: each ? children : group(children) }];
+    return [{ ...entry, ...(at !== undefined && { at }), ...(around !== undefined && { around }), children: each ? children : group(children) }];
   };
   const nodes = walk(root, above);
   nodes[0]!.attributes.push(...variables.mode());
@@ -827,7 +849,7 @@ function head(l: NodeProps): string {
 
 /** The text of an entry and of its children. */
 export function lines(l: NodeProps, indent: string): string[] {
-  const rest = [...(l.at === undefined ? [] : [`at ${either(l.at, v => v)}`]), ...l.attributes, ...(l.texts === undefined ? [] : [`texts ${values(l.texts).map(t => t.map(v => quote(v)).join(', ')).join(' | ')}`])];
+  const rest = [...(l.at === undefined ? [] : [`at ${either(l.at, v => v)}`]), ...l.attributes, ...(l.around === undefined ? [] : [`around ${either(l.around, v => v)}`]), ...(l.texts === undefined ? [] : [`texts ${values(l.texts).map(t => t.map(v => quote(v)).join(', ')).join(' | ')}`])];
   const text = l.text === undefined ? '' : `: ${either(l.text, quote)}`;
   const runs = l.spans === undefined ? '' : `, ${values(l.spans).map(s => s.join('; ')).join(' | ')}`;
   return [

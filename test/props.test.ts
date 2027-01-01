@@ -334,6 +334,30 @@ test('a gradient that is not linear has its center, its size and its turn, as in
   assert.equal(fill('LINEAR', [[0, 0.5], [1, 0.5]], {}, [stop(0, 'ff0000', 'v:fg'), stop(1, '0000ff')]), 'linear-gradient(90deg, #ff0000 (Text/Default) 0%, #0000ff 100%)');
 });
 
+test('a gradient in a turned node is of its own sides, and says when the file does not give them', () => {
+  const stops = [{ position: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } }];
+  // The box that holds a node of 200x100 with this turn.
+  const fill = (type: string, points: [number, number][], degrees: number, [w, h] = [200, 100]) => {
+    const a = degrees * Math.PI / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    return line(frame([node('1:2', 'RECTANGLE', { absoluteBoundingBox: box(w! * c + h! * s, w! * s + h! * c), rotation: a,
+      fills: [{ type: `GRADIENT_${type}`, gradientStops: stops, gradientHandlePositions: points.map(([x, y]) => ({ x, y })) }] })]), '1:2')!;
+  };
+  const colors = '#ff0000 0%, #0000ff 100%';
+  const corner: [number, number][] = [[0.25, 0], [0.75, 1], [-0.25, 1]];
+  for (const degrees of [0, 30, 90, 120]) {
+    assert.ok(fill('LINEAR', corner, degrees).includes('linear-gradient(135deg, '), `${degrees}`);
+    assert.doesNotMatch(fill('LINEAR', corner, degrees), /approximate/);
+    assert.ok(fill('ANGULAR', [[0, 0], [1, 1], [-0.5, 2]], degrees).includes(`conic-gradient(from 116.57deg at 0% 0%, ${colors})`), `${degrees}`);
+  }
+  // Near 45 degrees, every shape has the same box.
+  assert.match(fill('LINEAR', corner, 45), /approximate/);
+  assert.match(fill('RADIAL', [[0.5, 0.5], [1, 0.5], [0.5, 1]], 45), /radial-gradient\(50% 50% at 50% 50%, .*\) approximate/);
+  // A diamond has two axes: when they are not at 90 degrees, no word of the line says it.
+  assert.match(fill('DIAMOND', [[0.5, 0.5], [1, 0.5], [0.75, 1]], 0), /approximate/);
+  // A line has no height.
+  assert.match(fill('LINEAR', [[0.5, 0], [0.5, 1]], 0, [200, 0]), /fill linear-gradient\(#ff0000 0%, #0000ff 100%\)/);
+});
+
 test('a shape behind other layers says what it goes around, and the room on each side', () => {
   const at = (x: number, y: number, width: number, height: number) => ({ absoluteBoundingBox: { x, y, width, height } });
   const ring = (extra: Partial<DesignNode> = {}) => node('1:3', 'ELLIPSE', { ...at(0, 0, 40, 40), fills: [hex('ff0000')], ...extra });
@@ -350,6 +374,15 @@ test('a shape behind other layers says what it goes around, and the room on each
   for (const none of [holder([icon, ring()]), holder([ring(), icon], { layoutMode: 'HORIZONTAL' }), holder([ring(), wide]), holder([ring(), same]), holder([ring(), icon], { rotation: Math.PI / 2 })]) {
     assert.doesNotMatch(none, /around/);
   }
+  // Artwork and a mask.
+  for (const none of [holder([ring({ type: 'VECTOR' }), icon]), holder([ring({ isMask: true }), icon])]) assert.doesNotMatch(none, /around/);
+  // The names and the rooms of equal siblings are values of one line.
+  const badge = (i: number, characters: string, left: number) => node(`3:${i}`, 'FRAME', { ...at(i * 100, 0, 80, 40), name: 'Badge', opacity: 0.5, children: [
+    node(`4:${i}`, 'RECTANGLE', { ...at(i * 100, 0, 80, 40), name: 'Back', fills: [hex('ff0000')] }), node(`5:${i}`, 'TEXT', { ...at(i * 100 + left, 10, 40, 20), name: characters, characters }),
+  ] });
+  const badges = formatProps(props(frame([badge(0, 'Home', 10), badge(1, 'Work', 14), badge(2, 'Play', 20)]), CONTEXT), 'a.fig');
+  assert.match(badges, /×3/);
+  assert.match(badges, /around ("Home" by 10 30 10 10 \| "Work" by 10 26 10 14 \| "Play" by 10 20 10 20)/);
 });
 
 test('a node with only a visual effect has a line', () => {
