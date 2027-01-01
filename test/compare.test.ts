@@ -516,3 +516,18 @@ test('a layer placed by position that moves is said once, not as a space of its 
   // Another layer there: its own line does not say where it is.
   assert.ok(changesOf(field(2), field(12, '1:5', 'RECTANGLE')).some(c => c.includes('space top: 2 → 12')));
 });
+
+test('a gradient that only follows the size of its layer is no difference', () => {
+  const fills = (type: string, blue = 1, x = 0.75) => [{ type: `GRADIENT_${type}`,
+    gradientStops: [{ position: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, { position: 0.2, color: { r: 0, g: 1, b: 0, a: 1 } }, { position: 1, color: { r: 0, g: 0, b: blue, a: 1 } }],
+    gradientHandlePositions: [{ x: 0.5, y: 0.5 }, { x, y: 0.9 }, { x: 0.2, y: 0.7 }] }];
+  const one = (width: number, own: DesignNode['fills'], over: Partial<DesignNode> = {}) => screen([node('1:2', 'RECTANGLE', [0, 0, width, 100], { fills: own!, ...over })], {}, width);
+  for (const type of ['LINEAR', 'RADIAL', 'ANGULAR', 'DIAMOND']) {
+    assert.deepEqual(changesOf(one(360, fills(type)), one(720, fills(type))), [], type);
+    assert.match(changesOf(one(360, fills(type)), one(720, fills(type, 0.5)))[0]!, /fill .* → /);
+    assert.match(changesOf(one(360, fills(type)), one(720, fills(type, 1, 0.6)))[0]!, /fill .* → /);
+  }
+  const edge = (weight: number) => ({ strokes: fills('LINEAR'), strokeWeight: weight });
+  assert.deepEqual(changesOf(one(360, solid(1), edge(2)), one(720, solid(1), edge(2))), []);
+  assert.match(changesOf(one(360, solid(1), edge(2)), one(720, solid(1), edge(4)))[0]!, /stroke .* → /);
+});
