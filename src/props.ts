@@ -1,6 +1,6 @@
 /** What a person needs to write the UI of a node, apart from the spaces. Pure: no file, process or network. */
 import { contract, formatContract, type Contract } from './contract.ts';
-import { isHidden, placesChildren } from './measure.ts';
+import { drawingIn, isHidden, placesChildren } from './measure.ts';
 import { undrawn, type Alias, type Color, type DesignNode, type Paint, type TextStyle } from './node.ts';
 import { interactions, still } from './prototype.ts';
 import { nodeArguments, oneLine, quote } from './text.ts';
@@ -657,24 +657,28 @@ export function props(asked: DesignNode, context: Context, expand = false, above
   const missing = new Set<string>();
   const styled: Styled = new Map();
   // `from` is the last node with a line. `placed` is true when the design gives this node its place, and no auto layout does.
-  const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false): NodeProps[] => {
+  // `inDrawing` is true inside a drawing that has its box written: the groups in it are artwork.
+  const walk = (raw: DesignNode, held: number, from?: DesignNode, placed = false, inDrawing = false): NodeProps[] => {
     const turn = held + degreesOf(raw.rotation);
     const isRoot = raw === root;
     const closed = !isRoot && !expand && raw.type === 'INSTANCE';
     const filled = fill(raw, context, missing);
-    const own = isRoot || hasLine(filled.node) || filled.unread.size > 0;
+    const drawing = each || closed || inDrawing ? undefined : drawingIn(raw);
+    const own = isRoot || hasLine(filled.node) || filled.unread.size > 0 || drawing !== undefined;
     // A drawing with no line is known by its shapes. In one with a line, they are artwork.
     const free = placesChildren(raw) || (placed && !own);
     // A comparison is of the values. The box of a turned node does not start where its children count from.
     const steady = !each && turn % 360 === 0;
-    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE')));
+    const children = closed ? [] : visible(raw).flatMap(c => walk(c, turn, own ? raw : from, steady && (free || c.layoutPositioning === 'ABSOLUTE'), inDrawing || drawing !== undefined));
     if (isRoot) {
       parts.push(...children.map(({ id, type, name: label, at }) =>
         ({ id, type, ...(typeof label === 'string' ? { name: label } : {}), ...(typeof at === 'string' && at !== START ? { at } : {}) })));
     }
     if (!own) return children;
     const at = placed ? placeIn(from, raw) : undefined;
-    return [{ ...describe(filled, context, variables, styled, closed, turn), ...(at !== undefined && { at }), children: each ? children : group(children) }];
+    const entry = describe(filled, context, variables, styled, closed, turn);
+    if (drawing) entry.attributes.push(`drawing ${num(drawing.width)}x${num(drawing.height)} at ${placeIn(raw, { ...raw, absoluteBoundingBox: drawing })!}`);
+    return [{ ...entry, ...(at !== undefined && { at }), children: each ? children : group(children) }];
   };
   const nodes = walk(root, above);
   nodes[0]!.attributes.push(...variables.mode());

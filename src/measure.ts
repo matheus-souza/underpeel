@@ -93,15 +93,27 @@ const ARTWORK = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'ELLIPSE', 'LINE', 'STAR
 /** Nodes without auto layout whose children are interface. Boards of the editor and shape operands are not. */
 const FREE_CONTAINERS = new Set(['FRAME', 'GROUP', 'INSTANCE', 'COMPONENT']);
 const TOLERANCE = 0.5;
+/** The longest side of the box of an icon. In a larger box, shapes are a picture or a screen, and the box is no news. */
+const MAX_ICON = 96;
 
 const round = (n: number): number => Math.round(n * 100) / 100 + 0;
 const ref = (n: DesignNode) => ({ id: n.id, name: n.name });
 const shows = (paints?: Paint[]): boolean => (paints ?? []).some(p => p.visible !== false && (p.opacity ?? 1) > 0);
 export const isHidden = (n: DesignNode): boolean => n.visible === false || n.opacity === 0;
 
+/**
+ * True for a shape that paints nothing, as the rectangle that gives an icon its box. A style without its values, or a shape
+ * without the two lists, is not known: it counts as painted.
+ */
+function isBlank(n: DesignNode): boolean {
+  if (n.type === 'TEXT' || !n.fills || !n.strokes) return false;
+  return ![n.fills, n.strokes, n.effects].some(shows) && !Object.keys(n.styles ?? {}).some(kind => /^(fill|stroke|effect)s?$/.test(kind));
+}
+
 /** A painted node has something a person sees at its own box: a fill, a stroke, an effect or content. */
 export function isPainted(n: DesignNode): boolean {
-  return SHAPES.has(n.type) || shows(n.fills) || (shows(n.strokes) && (n.strokeWeight ?? 0) > 0) || shows(n.effects);
+  if (SHAPES.has(n.type)) return !isBlank(n);
+  return shows(n.fills) || (shows(n.strokes) && (n.strokeWeight ?? 0) > 0) || shows(n.effects);
 }
 
 /** Distance from the outer box to the inner box on one side. Positive means the inner box is inside. */
@@ -183,6 +195,21 @@ function isDrawing(n: DesignNode): boolean {
     return node.type === 'GROUP' && !!node.children?.length && node.children.every(onlyShapes);
   };
   return !!n.children?.length && n.children.every(onlyShapes) && artwork;
+}
+
+/**
+ * What an icon paints, when its box is larger: a drawing of 14x12 in a box of 16x16. Code gives the icon the size of the
+ * box. Undefined when the box adds nothing, or when the node is not an icon or paints a box of its own.
+ */
+export function drawingIn(n: DesignNode): Box | undefined {
+  if (!n.absoluteBoundingBox || isHidden(n) || isPainted(n) || !isDrawing(n)) return undefined;
+  if (Math.max(boxOf(n).width, boxOf(n).height) > MAX_ICON) return undefined;
+  const painted = (node: DesignNode): Box[] => isHidden(node) || !node.absoluteBoundingBox ? []
+    : isPainted(node) ? [boxOf(node)] : (node.children ?? []).flatMap(painted);
+  const boxes = painted(n);
+  if (!boxes.length) return undefined;
+  const drawing = union(boxes);
+  return contains(boxOf(n), drawing) && !contains(drawing, boxOf(n)) ? drawing : undefined;
 }
 
 /** True when the design gives each child its place: there is no auto layout, and it is not a drawing. */

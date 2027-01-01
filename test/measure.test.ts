@@ -333,3 +333,30 @@ test('children of a rotated group, laid out along the other axis, are not paired
   ] });
   assert.deepEqual(pairs(root), []);
 });
+
+test('a shape that paints nothing gives an icon its box, and is not what a person sees', () => {
+  const blank = { type: 'RECTANGLE', fills: [], strokes: [] };
+  const glyph = () => node('Glyph', [11, 12, 14, 12], { type: 'VECTOR', fills: FILL, strokes: [] });
+  const row = (bounds: Partial<DesignNode>) => pairs(node('Row', [0, 0, 84, 36], { layoutMode: 'HORIZONTAL', itemSpacing: 8, children: [
+    node('Icon', [10, 10, 16, 16], { type: 'GROUP', children: [node('Bounds', [10, 10, 16, 16], bounds), glyph()] }), text('Label', [34, 10, 40, 16]),
+  ] }))[0];
+  for (const bounds of [blank, { ...blank, type: 'VECTOR' }, { ...blank, fills: [{ opacity: 0 }] }, { ...blank, fills: [{ visible: false }] }]) {
+    const pair = row(bounds);
+    assert.equal(pair?.visual, 9);
+    assert.equal(pair?.gap, 8);
+    assert.deepEqual(pair?.fromInset, { total: 1, padding: 0 });
+  }
+  // A stroke, an effect or a style whose values the file does not give can show.
+  for (const extra of [{ strokes: FILL }, { effects: FILL }, { styles: { fill: '9:9' } }, { strokes: undefined }]) {
+    assert.equal(row({ ...blank, ...extra })?.visual, 8, JSON.stringify(extra));
+  }
+});
+
+test('the box of an icon counts on every side', () => {
+  const bounds = { type: 'RECTANGLE', fills: [], strokes: [] };
+  const icon = node('Icon', [10, 10, 16, 16], { type: 'GROUP', children: [
+    node('Bounds', [10, 10, 16, 16], bounds), node('Glyph', [11, 12, 12, 11], { type: 'VECTOR', fills: FILL, strokes: [] })] });
+  const button = node('Button', [0, 0, 36, 36], { layoutMode: 'HORIZONTAL', paddingTop: 10, paddingRight: 10, paddingBottom: 10, paddingLeft: 10, fills: FILL, children: [icon] });
+  assert.deepEqual(['top', 'right', 'bottom', 'left'].map(side => edge(button, side)?.visual), [12, 13, 13, 11]);
+  assert.deepEqual(['top', 'right', 'bottom', 'left'].map(side => edge(button, side)?.outerPadding), [10, 10, 10, 10]);
+});

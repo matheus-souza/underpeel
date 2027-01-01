@@ -431,3 +431,24 @@ test('at shows the place of a layer that no auto layout sets, from the line abov
   assert.deepEqual(answer.parts.map(part => part.at), ['0 -230', undefined, '30.26 20', '30 50']);
   assert.doesNotMatch(JSON.stringify(props(root, CONTEXT, true, 0, true)), /"at"/);
 });
+
+test('an icon in a larger box has a line with the box and the drawing', () => {
+  const place = (x: number, y: number, width: number, height: number) => ({ absoluteBoundingBox: { x, y, width, height } });
+  const glyph = (id: string) => node(id, 'VECTOR', { ...place(11, 12, 14, 12), fills: [hex('000000')], strokes: [] });
+  const bounds = node('2:9', 'RECTANGLE', { ...place(10, 10, 16, 16), fills: [], strokes: [] });
+  const icon = (type: string, children: DesignNode[], extra: Partial<DesignNode> = {}) => node('2:1', type, { name: 'Icon', ...place(10, 10, 16, 16), children, ...extra });
+  assert.deepEqual(lines(frame([icon('GROUP', [bounds, glyph('2:2')])])).slice(2), [
+    '  2:1 GROUP "Icon" w 16, h 16, drawing 14x12 at 1 2',
+    '    2:2 VECTOR "2:2" w 14, h 12, fill #000000',
+  ]);
+  assert.match(line(frame([icon('FRAME', [glyph('2:2')])]), '2:1')!, /drawing 14x12 at 1 2$/);
+  // A group inside the drawing is artwork.
+  const inner = node('2:5', 'GROUP', { ...place(10, 10, 16, 16), children: [bounds, glyph('2:2')] });
+  assert.equal(line(frame([icon('GROUP', [inner])]), '2:5'), undefined);
+  // No news: a box of the same size, a box that paints, a box with nothing in it and the box of a picture.
+  const tight = icon('GROUP', [glyph('2:2')], place(11, 12, 14, 12));
+  const large = icon('FRAME', [glyph('2:2')], place(0, 0, 97, 40));
+  for (const none of [tight, icon('FRAME', [glyph('2:2')], { fills: [hex('ffffff')] }), icon('GROUP', [bounds]), large]) {
+    assert.doesNotMatch(lines(frame([none])).join('\n'), /drawing/);
+  }
+});
