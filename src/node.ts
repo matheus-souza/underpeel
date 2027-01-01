@@ -18,7 +18,8 @@ export interface Paint {
   scaleMode?: string;
   /** The crop of an image fill. */
   imageTransform?: number[][];
-  gradientStops?: { position: number; color: Color }[];
+  gradientStops?: { position: number; color: Color; boundVariables?: { color?: Alias } }[];
+  /** In the box of the node, from 0 to 1: the center, or the start of a linear one, and the ends of its two axes. */
   gradientHandlePositions?: { x: number; y: number }[];
   /** Shadow and blur. */
   offset?: { x: number; y: number };

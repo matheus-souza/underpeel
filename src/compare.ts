@@ -205,6 +205,17 @@ function attributeChanges(before: string[], after: string[], skip: (key: string)
   });
 }
 
+/** True for a gradient that only follows the size of its layer: as CSS, its angle and its stops change with the box. */
+function sameGradient(key: string, a: DesignNode, b: DesignNode): boolean {
+  if (key !== 'fill' && key !== 'stroke') return false;
+  const list = `${key}s` as const;
+  // The engine gives the positions with noise in the last digits.
+  const all = (n: DesignNode): string => JSON.stringify([n[list], n.styles?.[key] ?? n.styles?.[list],
+    ...(key === 'stroke' ? [n.strokeWeight, n.individualStrokeWeights, n.strokeAlign, n.boundVariables?.['strokeWeight']] : [])],
+  (_, value: unknown) => typeof value === 'number' ? Math.round(value * 1000) / 1000 : value);
+  return !!a[list]?.some(p => p.type?.startsWith('GRADIENT_')) && all(a) === all(b);
+}
+
 const variantsOf = (n: DesignNode): string => JSON.stringify(Object.entries(n.componentProperties ?? {})
   .filter(([, p]) => p.type === 'VARIANT').map(([name, p]) => [name, p.value]).sort());
 
@@ -341,7 +352,8 @@ class Diff {
       || (key === 'h' && (definition || Math.abs(b.box.height - a.box.height) <= 1)));
     // A side that shows nothing has no line in `props`, so it has no size to compare.
     const unsized = (key: string): boolean => (!x || !y) && (key === 'w' || key === 'h');
-    details.push(...attributeChanges(x?.attributes ?? [], y?.attributes ?? [], key => (key === 'w' && followsWidth) || still(key) || unsized(key)));
+    details.push(...attributeChanges(x?.attributes ?? [], y?.attributes ?? [],
+      key => (key === 'w' && followsWidth) || still(key) || unsized(key) || sameGradient(key, a.node, b.node)));
     const spans = (l?: NodeProps): string => ((l?.spans as string[] | undefined) ?? []).join('; ');
     if (spans(x) !== spans(y)) details.push(`runs ${spans(x) || 'none'} → ${spans(y) || 'none'}`);
     if (a.image !== b.image && a.image !== undefined && b.image !== undefined) details.push('another image');
