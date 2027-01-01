@@ -13,6 +13,7 @@
 | `underpeel tree <file.fig> <node>` | Lists the children of a node, with type, size and the number of nodes inside. `--depth N` shows more levels. For a section with screens, the first line has the `screens` command, which shows their texts. Each screen listed has the text that `screens` gives it |
 | `underpeel render <file.fig> <node> <out.png>` | Writes the image of a node, as png, jpg, webp or svg. `--scale 2` doubles the size |
 | `underpeel render ... [folder] --originals` | Lists the image files that a node uses, and writes them to the folder. See [The original images](nodes.md#the-original-images) |
+| `underpeel render ... [folder] --icons` | Lists the icons and the drawings of a node, and writes each one to the folder as a `.svg`. See [The icons](nodes.md#the-icons) |
 | `underpeel tree <file.fig> [node] --components` | Lists the components of the file, of a page or of a node. See [The components of the file](nodes.md#the-components-of-the-file) |
 | `underpeel screens <file.fig> <node>...` | Lists the screens of sections or of a list of nodes, their variations and what is not a screen. See [Screens of a section](screens.md#screens-of-a-section) |
 | `underpeel compare <file.fig> <base> <other>...` | Lists only what each other screen or part changes from the base. See [What changes between screens](screens.md#what-changes-between-screens) |

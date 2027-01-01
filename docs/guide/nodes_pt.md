@@ -105,7 +105,28 @@ images/image_7f12ea130075.png 256x256 png 2674 bytes: "Hero Image" [175:6348] +1
 - Uma imagem aparece uma vez, com as camadas que a usam. Camadas de mesmo nome têm um id só, e `+62` conta as outras.
 - O nome de um arquivo vem do seu conteúdo, e o Android o aceita como nome de recurso. Ele nunca grava por cima de outro arquivo.
 - Uma imagem de biblioteca pode estar fora do arquivo: `not in the file`. Um `.fig` de formato antigo pode ter só uma cópia reduzida da imagem, e diz o mesmo. Uma imagem de mais de 256 MB não é lida.
-- Ícones e desenhos não têm arquivo de imagem. Grave-os com `render` em um `.svg`.
+- Ícones e desenhos não têm arquivo de imagem. Veja [Os ícones](#os-ícones).
+
+## Os ícones
+
+O `--icons` dá os ícones e os desenhos de um nó. Cada um é um `.svg` que o código pode converter para o formato da sua plataforma:
+
+```console
+$ underpeel render design.fig 348:13517 icons --icons
+Page Product Results [348:13517]: 4 icons and drawings in icons
+ic_x.svg 16x16, drawing 8x8, stroke #1e1e1e (Icon/Default/Default) 1.6 center: "X" [I189:29089;315:32311] +2
+ic_check.svg 16x16, drawing 10.7x7.3, stroke #f5f5f5 (Icon/Brand/On Brand) 1.6 center: "Check" [I377:16404;9762:1427;565:14467] +10
+ic_search.svg 16x16, drawing 12x12, stroke #1e1e1e (Icon/Default/Default) 1.6 center: "Search" [I348:13771;2236:15005] +1
+ic_sliders.svg 20x20, drawing 18.3x15, stroke #f5f5f5 (Icon/Brand/On Brand) 2 center: "Sliders" [I348:13760;11:11510]
+```
+
+- Sem uma pasta, ele lista os ícones e não grava nada. Ele nunca grava por cima de outro arquivo.
+- O arquivo tem a caixa do ícone, 16x16 aqui, e não só o desenho. Os números começam em 0, e um recorte que não corta nada não aparece. O mesmo vale para o `render` de um ícone em um `.svg`.
+- Um ícone aparece uma vez para cada tamanho e cor, e `+2` conta os outros lugares. O nome de um arquivo também é um nome que o Android aceita.
+- `file 24x24` diz que o arquivo é maior que a caixa, por causa de uma sombra ou do traço de uma forma sem frame.
+- `uses` nomeia o que um formato vetorial pode não ter: gradiente, sombra ou desfoque, máscara, imagem ou mistura. Com sombra, desfoque, máscara, imagem ou mistura, o arquivo fica como o motor o gravou.
+- `cut` diz que o desenho passa da caixa, e o arquivo não mostra essa parte.
+- O underpeel não dá formato de Android nem de iOS. O agente converte o `.svg`, com as regras do projeto.
 
 ## Variáveis e seus modos
 

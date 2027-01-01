@@ -18,6 +18,8 @@ export interface Icon {
   /** What it paints, when its box is larger. */
   drawing?: string;
   paints: string[];
+  /** The size of the file, when what it draws is larger than its box. */
+  image?: string;
   uses?: string[];
   cut?: boolean;
   error?: string;
@@ -103,6 +105,10 @@ export async function icons(file: string, asked: string, folder?: string): Promi
       const { svg, uses, cut } = cleanSvg(image);
       save(join(folder, icon.file), Buffer.from(svg));
       // A frame that clips cuts it in the design too.
+      const [width, height] = ['width', 'height'].map(k => Number(new RegExp(` ${k}="([\\d.]+)"`).exec(svg)?.[1]));
+      const { width: w, height: h } = node.absoluteBoundingBox!;
+      // The engine rounds the size of an image up.
+      if (width! - w > 1 || height! - h > 1) icon.image = `${width}x${height}`;
       Object.assign(icon, { uses, cut: cut && !node.clipsContent });
     });
   }
@@ -110,8 +116,8 @@ export async function icons(file: string, asked: string, folder?: string): Promi
 }
 
 export function formatIcons({ root, icons: all }: Icons, file: string, folder?: string): string {
-  const lines = all.map(({ file: own, name, ids, size, drawing, paints, uses = [], cut, error }) => [
-    `${own} ${size}`, ...(drawing ? [`drawing ${drawing}`] : []),
+  const lines = all.map(({ file: own, name, ids, size, drawing, image, paints, uses = [], cut, error }) => [
+    `${own} ${size}`, ...(drawing ? [`drawing ${drawing}`] : []), ...(image ? [`file ${image}`] : []),
     ...paints.slice(0, MAX_PAINTS), ...(paints.length > MAX_PAINTS ? [`+${paints.length - MAX_PAINTS} paints`] : []),
     ...(uses.length ? [`uses ${uses.join(', ')}`] : []), ...(cut ? ['cut: it draws outside its box'] : []), ...(error ? [`not written: ${error}`] : []),
   ].join(', ') + `: ${quote(name)} [${ids[0]}]${ids.length > 1 ? ` +${ids.length - 1}` : ''}`);
