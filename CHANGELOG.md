@@ -6,14 +6,14 @@ Each version has the notes of its release. `npm run release` writes a new sectio
 
 **New**
 - `underpeel render <file> <node> [folder] --icons` lists the icons of a screen and writes each one as a clean `.svg` with the box of the icon, ready to convert to the format of your platform (#75)
-- Props gives every gradient as CSS, and what a shape goes around (#73)
+- `props` gives radial, angular and diamond gradients with their center, size, turn and variables, as CSS when CSS has them. A shape behind an icon says what it goes around and the room on each side (#73)
 
 **Fixed**
 - An icon that is smaller than its box is measured by what it draws, also when the box is an empty rectangle in a group. `props` shows the size of the box and of the drawing (#69)
 - `review` of a web page no longer reports a difference of about 1 px when the font is taller than its line (#71)
 
 **Faster**
-- In a large file, most commands take about half of the memory and less time: a small program in Rust now cuts it. The answers are the same (#72)
+- Most commands take less time and memory: a small program in Rust now cuts the file. In a file of 57 MB, `measure` went from 0.67 s and 215 MB to 0.42 s and 100 MB. The answers are the same (#72)
 
 ## 0.3.0 (2027-01-01)
 
