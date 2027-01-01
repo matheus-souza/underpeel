@@ -62,5 +62,5 @@ test('the original images of a page are written as the file has them', async () 
   assert.match(stdout, /^Examples \[7641:2142\]: 3 original images\n/);
   assert.match(stdout, /11dbcb982f9b\.png 512x512 png 516221 bytes: "Shape" \[/);
   // The name comes from the hash that Figma gives to the content.
-  assert.match(createHash('sha1').update(await readFile(join(folder, '11dbcb982f9b.png'))).digest('hex'), /^11dbcb982f9b/);
+  assert.match(createHash('sha1').update(await readFile(join(folder, 'image_11dbcb982f9b.png'))).digest('hex'), /^11dbcb982f9b/);
 });
