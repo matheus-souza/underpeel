@@ -12,6 +12,7 @@ import { CUT_ENTRY } from '../src/fig/entry.ts';
 import { FigFormatError } from '../src/fig/error.ts';
 import { readAt, readZip, writeZip } from '../src/fig/zip.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
+import { cutInBoth, NATIVE, runNative } from './native.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'underpeel-'));
 after(() => rm(dir, { recursive: true, force: true }));
@@ -42,7 +43,7 @@ test('the new file has the cut canvas.fig, and the other entries byte by byte', 
       const extra = [Buffer.from('a third chunk')];
       const file = fig(canvasBytes(message, { zstd, extra }), deflate);
       const out = path();
-      assert.deepEqual(cutFile(file, ['1:1'], out), { cut: true, nodes: { kept: 3, total: 4 }, blobs: { kept: 0, total: 0 } });
+      assert.deepEqual(cutInBoth(file, ['1:1'], out), { cut: true, nodes: { kept: 3, total: 4 }, blobs: { kept: 0, total: 0 } });
       assert.equal(statSync(out).mode & 0o777, 0o600);
       const [canvas, ...others] = contents(out);
       assert.deepEqual(others, contents(file).slice(1));
@@ -73,21 +74,21 @@ const bare = (canvas: Buffer): string => {
 test('an old .fig, with no ZIP, gives the same cut, also with no ZIP', () => {
   const canvas = canvasBytes(message, { extra: [Buffer.from('a thumbnail')] });
   const out = path(), same = path();
-  assert.deepEqual(cutFile(bare(canvas), ['1:1'], out), { cut: true, nodes: { kept: 3, total: 4 }, blobs: { kept: 0, total: 0 } });
+  assert.deepEqual(cutInBoth(bare(canvas), ['1:1'], out), { cut: true, nodes: { kept: 3, total: 4 }, blobs: { kept: 0, total: 0 } });
   cutFile(writeFig(path(), [entry('canvas.fig', canvas)]), ['1:1'], same);
   assert.deepEqual(readFileSync(out), contents(same)[0]!.data);
   assert.equal(worthCutting(bare(canvas)), false);
   assert.equal(worthCutting(bare(canvasBytes(message, { extra: [Buffer.alloc(WORTH_CUTTING)] }))), true);
   assert.deepEqual(cutFile(bare(canvas), ['1:1'], path(), canvas.length - 1), { cut: false, reason: 'canvas.fig is too large to read', memory: true });
   // A canvas.fig that is cut short says what a ZIP with it says.
-  assert.deepEqual(cutFile(bare(canvas.subarray(0, -1)), ['1:1'], path()), {
+  assert.deepEqual(cutInBoth(bare(canvas.subarray(0, -1)), ['1:1'], path()), {
     cut: false, reason: 'not a .fig that underpeel can read: a chunk is longer than the file',
   });
 });
 
 test('a Figma link is not a node id', () => {
   const file = fig(canvasBytes(message));
-  assert.deepEqual(cutFile(file, ['https://www.figma.com/design/abc/x?node-id=1-1'], path()), { cut: false, reason: 'not a node id' });
+  assert.deepEqual(cutInBoth(file, ['https://www.figma.com/design/abc/x?node-id=1-1'], path()), { cut: false, reason: 'not a node id' });
 });
 
 test('a file of another format gives the reason, and writes nothing', () => {
@@ -136,7 +137,7 @@ test('a file of another format gives the reason, and writes nothing', () => {
   ];
   for (const [file, reason] of cases) {
     const out = path();
-    const result = cutFile(file, ['1:1'], out);
+    const result = cutInBoth(file, ['1:1'], out);
     assert.match(result.cut ? 'cut' : result.reason, reason);
     assert.equal(existsSync(out), false);
   }
@@ -174,6 +175,31 @@ test('the process takes the ids from its input and answers with the result', () 
   assert.match(missing.stderr, /^underpeel: ENOENT/);
 });
 
+test('the Rust program has the same input, output and errors', { skip: NATIVE === undefined }, () => {
+  const file = fig(canvasBytes(message)), out = path();
+  const done = runNative([file, out, '64'], '1:1\n\n 2:1 \n');
+  assert.deepEqual(JSON.parse(done.stdout), { cut: true, nodes: { kept: 4, total: 4 }, blobs: { kept: 0, total: 0 } });
+  assert.equal(statSync(out).mode & 0o777, 0o600);
+  assert.equal(runNative([file, path()], '\n').status, 2);
+  assert.equal(runNative([file], '1:1').status, 2);
+  // It does not replace an output that is there, and says what the system said.
+  const before = readFileSync(file);
+  assert.deepEqual([runNative([file, file], '1:1').status, readFileSync(file)], [1, before]);
+  assert.match(runNative([join(dir, 'none.fig'), path()], '1:1').stderr, /^underpeel: No such file/);
+  // No part of the file takes more than the limit, whatever the file says of its own size.
+  const large = encode({ nodeChanges: nodes, pasteKey: 'x'.repeat(2 ** 20) });
+  for (const zstd of [true, false]) {
+    for (const deflate of [true, false]) {
+      assert.deepEqual(JSON.parse(runNative([fig(canvasBytes(large, { zstd }), deflate), path(), '1'], '1:1').stdout),
+        { cut: false, reason: 'a chunk is too large to decompress', memory: true });
+    }
+  }
+  const stored = fig(canvasBytes(message, { extra: [Buffer.alloc(2 ** 20)] }));
+  assert.match(runNative([stored, path(), '1'], '1:1').stdout, /canvas\.fig is too large to read","memory":true/);
+  const packed = fig(canvasBytes(message, { extra: [Buffer.alloc(2 ** 20)] }), true);
+  assert.match(runNative([packed, path(), '1'], '1:1').stdout, /canvas\.fig is too large to decompress","memory":true/);
+});
+
 test('entries that point to the same bytes are refused, because a copy of them multiplies the file', () => {
   const file = writeFig(path(), [entry('canvas.fig', canvasBytes(message)), entry('a', Buffer.alloc(100_000, 1)), entry('b', Buffer.alloc(1))]);
   const bytes = readFileSync(file);
@@ -183,6 +209,6 @@ test('entries that point to the same bytes are refused, because a copy of them m
   bytes.copy(bytes, b + 42, a + 42, a + 46);
   writeFileSync(file, bytes);
   const out = path();
-  assert.deepEqual(cutFile(file, ['1:1'], out), { cut: false, reason: 'not a .fig that underpeel can read: the entries of the ZIP share their data' });
+  assert.deepEqual(cutInBoth(file, ['1:1'], out), { cut: false, reason: 'not a .fig that underpeel can read: the entries of the ZIP share their data' });
   assert.equal(existsSync(out), false);
 });

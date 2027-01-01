@@ -28,6 +28,8 @@
   },
   "files": [
     "dist",
+    "native/bin",
+    "native/LICENSES",
     "skills",
     "ACKNOWLEDGMENTS.md"
   ],
@@ -36,6 +38,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:native": "sh scripts/native.sh",
     "dev": "node src/cli.ts",
     "test": "UNDERPEEL_CACHE=off node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",

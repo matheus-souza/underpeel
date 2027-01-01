@@ -4,3 +4,5 @@ dist/
 .env
 samples/
 dist-package/
+native/target/
+native/bin/

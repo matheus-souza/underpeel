@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { cutMessage, PAGES, VARIABLES, type Cut } from '../src/fig/cut-message.ts';
+import { after, test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cutMessage as cutOnly, PAGES, VARIABLES, type Cut } from '../src/fig/cut-message.ts';
 import { FigFormatError } from '../src/fig/error.ts';
 import { parseSchema, Reader } from '../src/fig/kiwi.ts';
-import { encode, guid, node, schemaBytes, SPEC, type Spec } from './fig-fixture.ts';
+import { canvasBytes, encode, entry, guid, node, schemaBytes, SPEC, writeFig, type Spec } from './fig-fixture.ts';
+import { cutInBoth, NATIVE } from './native.ts';
 
-const schema = parseSchema(schemaBytes());
+const dir = mkdtempSync(join(tmpdir(), 'underpeel-'));
+after(() => rmSync(dir, { recursive: true, force: true }));
+let made = 0;
+/** The cut of a message, after a check that the Rust program gives the same. */
+function cutMessage(message: Buffer, ids: string[], spec = SPEC): Cut {
+  if (NATIVE !== undefined) {
+    const file = writeFig(join(dir, 'a.fig'), [entry('canvas.fig', canvasBytes(message, { spec }))]);
+    const out = join(dir, `${made++}.fig`);
+    cutInBoth(file, ids, out);
+    rmSync(out, { force: true });
+  }
+  return cutOnly(message, parseSchema(schemaBytes(spec)), ids);
+}
 const ref = (id: string) => ({ guid: guid(id) });
 const blob = (byte: number) => ({ bytes: [byte, byte] });
 
@@ -20,7 +36,7 @@ const CANVASES = ['0:0', '0:1', '0:2'];
 function check(nodes: object[], ids: string[], kept: string[], blobs?: { all: number; used: number[] }, more: object = {}): void {
   const list = blobs && Array.from({ length: blobs.all }, (_, i) => blob(i + 1));
   const message = { sessionID: 7, nodeChanges: nodes, ...(list && { blobs: list }), ...more, pasteKey: 'x' };
-  const result = cutMessage(encode(message), schema, ids);
+  const result = cutMessage(encode(message), ids);
   assert.ok(result.cut, result.cut ? '' : result.reason);
   const stay = nodes.filter(n => {
     const { sessionID, localID } = (n as { guid: { sessionID: number; localID: number } }).guid;
@@ -110,7 +126,7 @@ test('the used blobs stay in their position, and the others are empty', () => {
 
 test('a Blob that is a struct is empty as one byte', () => {
   const spec: Spec = SPEC.map(d => d[0] === 'Blob' ? ['Blob', 1, d[2]] : d);
-  const result = cutMessage(encode({ nodeChanges: [DOCUMENT], blobs: [blob(1)] }, spec), parseSchema(schemaBytes(spec)), ['9:9']);
+  const result = cutMessage(encode({ nodeChanges: [DOCUMENT], blobs: [blob(1)] }, spec), ['9:9'], spec);
   assert.ok(result.cut);
   assert.deepEqual(result.message, encode({ nodeChanges: [DOCUMENT], blobs: [{ bytes: [] }] }, spec));
 });
@@ -163,15 +179,15 @@ test('a schema or a message that the cut does not know gives the reason, and no 
   ];
   const reason = (result: Cut): string => result.cut ? '' : result.reason;
   for (const [spec, expected] of specs) {
-    assert.match(reason(cutMessage(Buffer.from([0]), parseSchema(schemaBytes(spec)), ['1:1'])), expected);
+    assert.match(reason(cutMessage(Buffer.from([0]), ['1:1'], spec)), expected);
   }
-  const run = (data: object) => reason(cutMessage(encode(data), schema, ['1:1']));
+  const run = (data: object) => reason(cutMessage(encode(data), ['1:1']));
   assert.match(run({ sessionID: 1 }), /no nodeChanges/);
   assert.match(run({ nodeChanges: [DOCUMENT], blobs: [], blobBaseIndex: 3 }), /base position/);
   const twice = (field: number) => Buffer.from([field, 0, field, 0, 0]);
-  assert.match(reason(cutMessage(twice(2), schema, ['1:1'])), /two lists of nodes/);
-  assert.match(reason(cutMessage(twice(3), schema, ['1:1'])), /two lists of blobs/);
-  assert.match(reason(cutMessage(encode({ nodeChanges: [] }), schema, ['--all'])), /not a node id/);
+  assert.match(reason(cutMessage(twice(2), ['1:1'])), /two lists of nodes/);
+  assert.match(reason(cutMessage(twice(3), ['1:1'])), /two lists of blobs/);
+  assert.match(reason(cutMessage(encode({ nodeChanges: [] }), ['--all'])), /not a node id/);
 });
 
 test('a message cut at any byte, or with any byte changed, ends in a format error or in an answer', () => {
@@ -181,13 +197,13 @@ test('a message cut at any byte, or with any byte changed, ends in a format erro
   });
   const read = (data: Buffer): void => {
     try {
-      cutMessage(data, schema, ['3:1']);
+      cutMessage(data, ['3:1']);
     } catch (error) {
       assert.ok(error instanceof FigFormatError, String(error));
     }
   };
   for (let length = 0; length < message.length; length++) {
-    assert.throws(() => cutMessage(message.subarray(0, length), schema, ['3:1']), FigFormatError);
+    assert.throws(() => cutMessage(message.subarray(0, length), ['3:1']), FigFormatError);
   }
   for (let at = 0; at < message.length; at++) {
     for (const byte of [0, 1, 0x7f, 0xff]) {
@@ -199,7 +215,7 @@ test('a message cut at any byte, or with any byte changed, ends in a format erro
 });
 
 test('malformed values are format errors', () => {
-  const fails = (bytes: number[], what: RegExp) => assert.throws(() => cutMessage(Buffer.from(bytes), schema, ['1:1']), what);
+  const fails = (bytes: number[], what: RegExp) => assert.throws(() => cutMessage(Buffer.from(bytes), ['1:1']), what);
   fails([99, 0], /no field 99/);
   // A list with more items than the bytes that are left.
   fails([2, 0xff, 0xff, 0xff, 0xff, 0x0f, 0], /longer than what is left/);
@@ -230,7 +246,7 @@ test('the pages alone, and the variables with the styles, are selectors in place
   const nodes = [...BASE, node('3:1', 'VARIABLE_SET', '0:2'), node('3:2', 'VARIABLE', '0:2', { refs: [ref('3:1')] }),
     node('4:1', 'TEXT', '0:2', { styleType: 1 })];
   const kept = (selector: string) => {
-    const result = cutMessage(encode({ nodeChanges: nodes }, spec), parseSchema(schemaBytes(spec)), [selector]);
+    const result = cutMessage(encode({ nodeChanges: nodes }, spec), [selector], spec);
     assert.ok(result.cut);
     return result.nodes.kept;
   };
@@ -241,7 +257,7 @@ test('the pages alone, and the variables with the styles, are selectors in place
 test('many records of one id cost linear time', () => {
   const same = Array.from({ length: 20_000 }, () => node('1:1', 'FRAME', '1:1', { symbol: ref('1:1') }));
   const started = performance.now();
-  const result = cutMessage(encode({ nodeChanges: [DOCUMENT, PAGE, ...same] }), schema, ['1:1']);
+  const result = cutMessage(encode({ nodeChanges: [DOCUMENT, PAGE, ...same] }), ['1:1']);
   assert.ok(result.cut);
   assert.deepEqual(result.nodes, { kept: 20_002, total: 20_002 });
   assert.ok(performance.now() - started < 5000);

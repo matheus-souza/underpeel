@@ -23,4 +23,6 @@ If the project reuses code, the original license notice goes with the code.
 
 The engine binaries link Rust crates. figlens does not publish a list of those crates or of their licenses, so the package does not have them. It has the licenses of figlens and of kiwi-schema.
 
+The program of the cut links the Rust crates in [native/LICENSES](native/LICENSES).
+
 Independent project, not affiliated with or endorsed by Figma.

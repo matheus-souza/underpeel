@@ -1,15 +1,15 @@
 import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { closeSync, constants, existsSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, constants, existsSync, openSync, readSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { totalmem } from 'node:os';
 import { basename, dirname, join, resolve as absolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerKey, answersEnabled, cacheFolder, identity, savedAnswer, saveAnswer, sweepAnswers } from './answers.ts';
-import { cutEnabled, type Cut, keepCut, knownCut, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
+import { cutEnabled, cutInNode, type Cut, keepCut, knownCut, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
 import { canvasSize, WORTH_CUTTING, worthCutting, type CutResult } from './fig/cut-file.ts';
 import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
-import { CUT_ENTRY } from './fig/entry.ts';
+import { CUT_ENTRY, nativeCut } from './fig/entry.ts';
 import { debug } from './debug.ts';
 import {
   badAnswer, both, cutKind, describe, EngineError, MAX_ANSWER_MB, notMade, ofGroup, systemError, withoutCut, type CutFailure,
@@ -223,9 +223,18 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
     // and the size of each part that it decompresses, from the limit of the engine.
     const heap = limit === undefined ? [] : [`--max-old-space-size=${Math.floor(limit / 2)}`];
     const most = limit === undefined ? [] : [String(Math.floor(limit / 4))];
-    const answer = await execute(process.execPath, [...heap, CUT_ENTRY, file, out, ...most], ({ late, signal, stderr }) =>
+    const cutWith = (program: string, args: string[]): Promise<string> => execute(program, [...args, file, out, ...most], ({ late, signal, stderr }) =>
       notMade(late !== undefined ? 'time' : cutKind(stderr, typeof signal === 'string' ? signal : undefined), limit, late),
     turn.engine, ids.join('\n'));
+    const inNode = (): Promise<string> => cutWith(process.execPath, [...heap, CUT_ENTRY]);
+    const native = cutInNode() ? undefined : nativeCut();
+    const answer = native === undefined ? await inNode() : await cutWith(native, []).catch((error: unknown) => {
+      // It does not start on this computer, or it stopped with no reason that we know.
+      if (!(error instanceof EngineError) || error.kind !== 'other') throw error;
+      debug('the Rust program of the cut failed: trying the one in Node');
+      rmSync(out, { force: true });
+      return inNode();
+    });
     const result = JSON.parse(answer) as CutResult;
     if (result.cut) return out;
     failure = no(notMade(result.memory && limit !== undefined ? 'memory' : 'format', limit));

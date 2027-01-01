@@ -181,7 +181,7 @@ test('doctor says when the cut is off, and a wrong UNDERPEEL_CUT stops', async (
     process.env['UNDERPEEL_CUT'] = 'on';
     const { text, failed } = await doctor(system);
     assert.equal(failed, true);
-    assert.match(text, /\ncut: UNDERPEEL_CUT takes only "off", not "on"\n/);
+    assert.match(text, /\ncut: UNDERPEEL_CUT takes only "off" or "node", not "on"\n/);
   } finally {
     delete process.env['UNDERPEEL_CUT'];
   }
