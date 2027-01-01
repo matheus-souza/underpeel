@@ -235,6 +235,8 @@ function linear(box: { width: number; height: number }, [x0, y0]: Point, [ux, uy
   if (side) {
     [dx, dy] = [side[1] - y0, x0 - side[0]];
     if (dx * ux + dy * uy < 0) [dx, dy] = [-dx, -dy];
+    // In a line, which has no height, the third handle can be at the first one.
+    if (!dx && !dy) [dx, dy] = [ux, uy];
   }
   const length = Math.hypot(dx, dy);
   if (!length) return undefined;

@@ -355,6 +355,7 @@ test('a gradient in a turned node is of its own sides, and says when the file do
   // A diamond has two axes: when they are not at 90 degrees, no word of the line says it.
   assert.match(fill('DIAMOND', [[0.5, 0.5], [1, 0.5], [0.75, 1]], 0), /approximate/);
   // A line has no height.
+  assert.match(fill('LINEAR', [[0, 0.5], [1, 0.5], [0, 1]], 0, [200, 0]), /fill linear-gradient\(90deg, #ff0000 0%, #0000ff 100%\)/);
   assert.match(fill('LINEAR', [[0.5, 0], [0.5, 1]], 0, [200, 0]), /fill linear-gradient\(#ff0000 0%, #0000ff 100%\)/);
 });
 
