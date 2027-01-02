@@ -109,7 +109,7 @@ test('the reads of the whole file that need little of it take a cut, and a searc
 
 test('a cut with the variables serves for the read of the variables, and a cut of two nodes does not serve for one', async () => {
   engine(`case $1 in\n  variables) echo '{"variables":[]}' ;;\n  *) echo ${REPLY} ;;\nesac`);
-  await readNode(file, '1:1', true);
+  await readNodesAndNames(file, ['1:1'], true);
   await readVariables(file);
   assert.equal(new Set(read()).size, 1);
   assert.equal(left().length, 1);
@@ -120,7 +120,7 @@ test('a cut with the variables serves for the read of the variables, and a cut o
 
 test('when a cut with the variables fails, the variables have a cut of their own', async () => {
   engine(`case "$1 $2" in\n  variables*) echo '{"variables":[]}' ;;\n  "nodes ${file}") echo ${REPLY} ;;\n  *) exit 1 ;;\nesac`);
-  await readNode(file, '1:1', true);
+  await readNodesAndNames(file, ['1:1'], true);
   await readVariables(file);
   const [cut, whole, variables] = read();
   assert.ok(isCut(cut!) && isCut(variables!));
@@ -133,12 +133,12 @@ test('when the variables make a cut too large, each read takes its own cut, also
   const only = (first: string): void => engine(`if [ "$2" = '${file}' ] || { [ "$1" = ${first} ] && [ "$(grep -c "^${first}" '${log}')" = 1 ]; }; then ${TOO_MANY}; fi
 case $1 in variables) echo '{"variables":[]}' ;; *) echo ${REPLY} ;; esac`);
   only('nodes');
-  assert.equal((await readNode(file, '1:1', true)).id, '1:1');
+  assert.equal((await readNodesAndNames(file, ['1:1'], true)).documents[0]?.id, '1:1');
   assert.deepEqual([read().length, new Set(read()).size], [2, 2]);
   removeCuts();
   rmSync(log);
   only('variables');
-  await readNode(file, '1:1', true);
+  await readNodesAndNames(file, ['1:1'], true);
   await readVariables(file);
   const [first, shared, own] = read();
   assert.equal(shared, first);
@@ -333,7 +333,7 @@ test('the list of the variables of a small file comes from a cut too, which leav
 
 test('a cut with the names of the variables does not serve for their list', async () => {
   engine(`echo '{"document":{"id":"1:1","name":"A","type":"FRAME"},"variables":[],"collections":[]}'`);
-  await readNode(file, '1:1', true);
+  await readNodesAndNames(file, ['1:1'], true);
   await readVariables(file);
   await readTokens(file);
   const cuts = read();

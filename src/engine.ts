@@ -624,17 +624,16 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
-/** With `variables`, the cut has every variable too, for a command that reads them next: it makes one cut, not two. */
-async function readReply(file: string, node: string, variables = false): Promise<EngineReply & { document: EngineNode }> {
-  const reply = parsed<EngineReply>(await run(['nodes', file, node], [node], undefined, false, variables ? [VARIABLES] : []));
+async function readReply(file: string, node: string): Promise<EngineReply & { document: EngineNode }> {
+  const reply = parsed<EngineReply>(await run(['nodes', file, node], [node]));
   if (!reply.document?.id) throw badAnswer('the engine returned no document for this node');
   nameComponents(reply.document, reply);
   return reply as EngineReply & { document: EngineNode };
 }
 
-/** Reads one node with its instances expanded and its final geometry. `variables` as in `readReply`. */
-export async function readNode(file: string, node: string, variables = false): Promise<DesignNode> {
-  return (await readReply(file, node, variables)).document;
+/** Reads one node with its instances expanded and its final geometry. */
+export async function readNode(file: string, node: string): Promise<DesignNode> {
+  return (await readReply(file, node)).document;
 }
 
 export interface Names {
@@ -656,7 +655,8 @@ export async function readNodeAndNames(file: string, node: string): Promise<Node
 
 /**
  * Reads many nodes with one read of the file, in the order of `nodes`, each an id or a Figma link. The engine takes
- * an argument that starts with a dash as an option: the caller gives only ids and links. `variables` as in `readReply`.
+ * an argument that starts with a dash as an option: the caller gives only ids and links. With `variables`,
+ * the cut has every variable too, for a command that reads their names next: it makes one cut, not two.
  */
 export async function readNodesAndNames(file: string, nodes: string[], variables = false): Promise<Names & { documents: DesignNode[] }> {
   const output = await run(['nodes', file, '--ids', ...nodes], nodes, undefined, false, variables ? [VARIABLES] : []);

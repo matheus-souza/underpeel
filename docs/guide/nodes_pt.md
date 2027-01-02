@@ -154,7 +154,7 @@ Size; mode Default
   ...
 ```
 
-- A lista tem as coleções do arquivo, como o painel de variáveis do Figma mostra. Uma variável ou coleção apagada no Figma continua no `.fig`, e o underpeel a deixa de fora, a não ser que algo ainda a use.
+- A lista tem as coleções do arquivo, como o painel de variáveis do Figma mostra. Uma variável ou coleção apagada no Figma continua no `.fig`, e o underpeel a deixa de fora, a não ser que uma variável da lista ainda aponte para ela.
 - Os valores seguem a ordem dos modos. `(White/1000)` é a variável para onde esta aponta.
 - `(Scale 03 in Desktop)`: a outra coleção também tem modos, e o arquivo não diz qual combina com o seu. O underpeel usa o modo de mesmo nome, ou o padrão, e diz qual foi.
 - `web var(...)` é o nome no código, quando o design declara um.

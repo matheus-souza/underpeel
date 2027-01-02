@@ -154,7 +154,7 @@ Size; mode Default
   ...
 ```
 
-- The list has the collections of the file, as the variables panel of Figma shows them. A variable or a collection that was deleted in Figma stays in the `.fig`, and underpeel leaves it out, unless something still uses it.
+- The list has the collections of the file, as the variables panel of Figma shows them. A variable or a collection that was deleted in Figma stays in the `.fig`, and underpeel leaves it out, unless a variable of the list still points at it.
 - The values are in the order of the modes. `(White/1000)` is the variable that this one points at.
 - `(Scale 03 in Desktop)`: the other collection has modes too, and the file does not say which one goes with yours. underpeel takes the mode of the same name, or the default one, and names it.
 - `web var(...)` is the name in code, when the design declares one.
