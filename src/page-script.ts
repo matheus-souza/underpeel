@@ -2,6 +2,8 @@
  * The script that a person runs in the page of the built screen. It gives, as JSON, the box of each text, by its
  * lines, and of each element that paints something. It changes nothing in the page and sends nothing.
  */
+import { MAX_TEXT } from './page.ts';
+
 const SCRIPT = String.raw`(selector => {
   const items = [], round = v => Math.round(v * 100) / 100;
   const clear = c => /^rgba\(.*, 0\)$|^transparent$|\/ 0(\.0+)?%?\)$/.test(c);
@@ -78,7 +80,7 @@ const SCRIPT = String.raw`(selector => {
     const x = Math.min(...lines.map(l => l.left)), y = Math.min(...lines.map(l => l.top)) - above;
     const end = Math.max(...lines.map(l => l.right)), bottom = Math.max(...lines.map(l => l.bottom)) + extra - above;
     // Text for screen readers is in a box of 1 px.
-    if (seen(x, y, end, bottom, 1)) add('text', x, y, end - x, bottom - y, { text: node.data.replace(/\s+/g, ' ').trim().slice(0, 200) });
+    if (seen(x, y, end, bottom, 1)) add('text', x, y, end - x, bottom - y, { text: node.data.replace(/\s+/g, ' ').trim().slice(0, ${MAX_TEXT}) });
   };
   const field = (node, s, r) => {
     const secret = node.type === 'password', value = secret ? '' : node.value || node.placeholder;
@@ -89,7 +91,7 @@ const SCRIPT = String.raw`(selector => {
     const width = canvas.measureText(value).width, left = r.x + size('borderLeftWidth') + size('paddingLeft');
     const free = r.right - size('borderRightWidth') - size('paddingRight') - left - width, end = s.direction === 'rtl' ? 'start' : 'end';
     const x = free > 0 ? left + (s.textAlign === 'center' ? free / 2 : s.textAlign === 'right' || s.textAlign === end ? free : 0) : left;
-    if (seen(r.left, r.top, r.right, r.bottom, 1)) add('text', x, node.tagName === 'TEXTAREA' ? top : top + (room - height) / 2, width, height, { text: value.replace(/\s+/g, ' ').trim().slice(0, 200) });
+    if (seen(r.left, r.top, r.right, r.bottom, 1)) add('text', x, node.tagName === 'TEXTAREA' ? top : top + (room - height) / 2, width, height, { text: value.replace(/\s+/g, ' ').trim().slice(0, ${MAX_TEXT}) });
   };
   // A bar that stays in its place would be over the content.
   if (Math.round(scrollX) || Math.round(scrollY)) throw new Error('scroll the page to its start, and run the script again');

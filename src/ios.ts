@@ -1,6 +1,6 @@
 /** Reads the tree that `debugDescription` gives of an app in XCUITest, as the tree of a page. It is pure. */
 import type { Side } from './measure.ts';
-import type { Item, Page, Rect } from './page.ts';
+import { MAX_TEXT, type Item, type Page, type Rect } from './page.ts';
 
 interface View { kind: string; main: boolean; depth: number; box: Rect; about: string; above: View | undefined; children: View[] }
 
@@ -95,13 +95,13 @@ export function parseIos(text: string, path: string, width: number, asked?: stri
     if (moved(view, 'y')) throw new Error(`${path}: the screen is not at its start. Scroll it there, and print the tree again.`);
     if (box[3] && bottom(box) > bottom(root) + ROUNDING) open.add('bottom');
     const loose = sideways && { loose: ['x' as const] };
-    const label = partOf(about, 'label').slice(0, 200);
+    const label = partOf(about, 'label').slice(0, MAX_TEXT);
     if (box[2] && box[3] && view !== named) {
       if (kind === 'StaticText') {
         if (label) items.push({ kind: 'text', box, ...loose, text: label, inset: true });
       } else if (FIELDS.has(kind)) {
         const typed = (/, value: (.*)/.exec(about)?.[1] ?? '').replace(AFTER, '').trim() || partOf(about, 'placeholderValue');
-        if (typed) items.push({ kind: 'text', box, ...loose, text: typed.slice(0, 200), inset: true });
+        if (typed) items.push({ kind: 'text', box, ...loose, text: typed.slice(0, MAX_TEXT), inset: true });
       } else if (kind === 'Image' || kind === 'Icon') items.push({ kind: 'image', box, ...loose });
       else if (kind === 'Button' || kind === 'Link') {
         items.push({ kind: 'box', box, ...loose, inset: true });

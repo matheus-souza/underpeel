@@ -6,7 +6,7 @@
  */
 import { isHidden, isPainted } from './measure.ts';
 import type { Box, DesignNode } from './node.ts';
-import type { Item, Page, Rect } from './page.ts';
+import { MAX_TEXT, type Item, type Page, type Rect } from './page.ts';
 
 export interface Leaf { kind: Item['kind']; node: DesignNode; box: Rect; /** The node and, in a drawing, all inside it. */ ids: string[] }
 export interface Fit {
@@ -94,17 +94,18 @@ const MOST_OFF = 32;
 /** Case, spaces and marks between pieces do not tell two texts apart. */
 const plain = (text: string): string => text.toLowerCase().replace(/\s+/g, '');
 
-interface Option { last: number; text: string; box: Rect }
+interface Option { last: number; text: string; box: Rect; /** True when the screen can have more text than this. */ cut: boolean }
 
 /** The text that starts at an element: alone, or with the next ones on its line. */
 function options(items: Item[], start: number): Option[] {
   const { box, text } = items[start]!;
-  const out: Option[] = [{ last: start, text: plain(text ?? ''), box }];
+  const isCut = (value = ''): boolean => value.length >= MAX_TEXT;
+  const out: Option[] = [{ last: start, text: plain(text ?? ''), box, cut: isCut(text) }];
   for (let i = start + 1; i < Math.min(items.length, start + PIECES) && items[start]!.kind === 'text' && items[i]!.kind === 'text'; i++) {
     const before = out.at(-1)!, next = items[i]!.box;
     const shared = Math.min(bottom(before.box), bottom(next)) - Math.max(before.box[1], next[1]);
     if (shared < SAME_LINE * Math.min(before.box[3], next[3])) break;
-    out.push({ last: i, text: before.text + plain(items[i]!.text!), box: around([before.box, next]) });
+    out.push({ last: i, text: before.text + plain(items[i]!.text!), box: around([before.box, next]), cut: isCut(items[i]!.text) });
   }
   return out;
 }
@@ -122,13 +123,13 @@ export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items, 
   const texts = wanted.map(leaf => plain(leaf.node.characters ?? ''));
   const choices = seen.map((_, j) => options(seen, j));
 
-  const score = (i: number, j: number, { text, box }: Option): number => {
+  const score = (i: number, j: number, { text, box, cut }: Option): number => {
     const { kind, box: own, node } = wanted[i]!;
     if (kind !== seen[j]!.kind) return 0;
     // Another text has another width, so its left side, its center or its right side stays in place.
     const left = (own[0] - origin) * scale - (box[0] - page[0]), wider = own[2] * scale - box[2];
     const apart = Math.min(Math.abs(left), Math.abs(left + wider / 2), Math.abs(left + wider)) / (page[2] || 1);
-    if (kind === 'text' && texts[i] === text) return EQUAL_TEXT - apart;
+    if (kind === 'text' && (cut ? texts[i]!.startsWith(text) : texts[i] === text)) return EQUAL_TEXT - apart;
     // The box around tells the text of a button from an item of a list.
     const other = 2 * (1 - Math.min(height[i]!, heightSeen[j]!) / Math.max(height[i]!, heightSeen[j]!));
     if (kind === 'image') {
