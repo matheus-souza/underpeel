@@ -11,8 +11,8 @@ Cada agente precisa de três coisas: a skill, a permissão para executar `underp
 | Agente | Pasta da skill, no projeto e na sua home | Liberar | Testado |
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Testado: 2.1.358 no Linux (2026-12-27), só com MCP e só com a skill |
-| Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Testado: CLI 3.14.0 no Linux (2027-01-01), com os motores V2 e V3, só com MCP, só com a skill e com um agente customizado. A IDE e o `permissions.yaml` são só documentação |
-| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Testado: 1.0.129 no Linux (2026-12-27), só com MCP e só com a skill |
+| Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Testado: CLI 3.14.0 no Linux e no macOS (2027-01-01), com os motores V2 e V3, só com MCP, só com a skill e com um agente customizado. IDE 1.7.124 no macOS (2027-01-01), só com MCP e só com a skill, e com o `permissions.yaml` |
+| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Testado: 1.0.129 no Linux (2026-12-27) e no macOS (2027-01-01), só com MCP e só com a skill |
 | VS Code com Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Só documentação |
 
 O servidor MCP em si é testado no Linux com um cliente de teste, nas versões 2024-11-05, 2025-06-18 e 2025-11-25 do protocolo.
@@ -86,22 +86,24 @@ rules:
     effect: allow
 ```
 
-Um agente customizado pode ter as próprias regras. Só com a regra `shell`, o V3 também pediu para ler a pasta do projeto, e uma execução com `--no-interactive` negou o comando. Este bloco funcionou no CLI 3.14.0:
+O Kiro guarda as regras de um projeto fora dele, em `~/.kiro/workspace-roots/<hash>/permissions.yaml`, com a mesma forma.
+
+Um agente customizado pode ter as próprias regras. Só com a regra `shell`, o V3 também pediu para ler os arquivos do projeto, como o `underpeel.json`, e uma execução com `--no-interactive` pode parar ali. Este bloco funcionou no CLI 3.14.0:
 
 ```json
 {
   "permissions": {
     "rules": [
       { "capability": "shell", "match": ["underpeel *"], "effect": "allow" },
-      { "capability": "fs_read", "match": ["."], "effect": "allow" }
+      { "capability": "fs_read", "match": ["./**"], "effect": "allow" }
     ]
   }
 }
 ```
 
-O V3 também pergunta antes de carregar uma skill. Com `--no-interactive`, acrescente `--trust-tools=disclose_context`. Sem `--agent-engine v3`, essa execução pode usar o motor V2, que lê as configurações do [CLI 2](#cli-2).
+O V3 também pergunta antes de carregar uma skill. Com `--no-interactive`, acrescente `--trust-tools=disclose_context`. Sem `--agent-engine v3`, essa execução pode usar o motor V2, que lê as configurações do [CLI 2](#cli-2). Para as ferramentas do MCP no V2, escreva `--trust-tools='@underpeel/*'`: no 3.14.0, só `@underpeel` foi negado na maioria das pastas novas.
 
-O Kiro confere cada parte de um comando com `;`, `&&`, `||` ou `|`. A documentação dele não diz como `underpeel *` trata um redirecionamento `>` ou uma substituição `$(…)`.
+O Kiro confere cada parte de um comando com `;`, `&&`, `||` ou `|`. No CLI 3.14.0 com o V3, `underpeel *` não liberou um segundo comando, um pipe nem uma substituição `$(…)`. Ele liberou um redirecionamento: `underpeel … > arquivo` grava o arquivo, mesmo por cima de um antigo, e o Kiro não pergunta.
 
 MCP, no `~/.kiro/settings/mcp.json` ou no `.kiro/settings/mcp.json`. A segunda forma tem o caminho completo:
 
@@ -177,6 +179,8 @@ Libere só o underpeel, por uma sessão. A primeira linha é para os comandos, e
 copilot --allow-tool='shell(underpeel:*)'
 copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(tokens), underpeel(audit), underpeel(render), underpeel(review)'
 ```
+
+Com `shell(underpeel:*)`, o Copilot CLI 1.0.129 negou um redirecionamento, um segundo comando e uma substituição.
 
 MCP:
 

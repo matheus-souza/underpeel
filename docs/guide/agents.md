@@ -11,8 +11,8 @@ Each agent needs three things: the skill, the permission to run `underpeel`, and
 | Agent | Skill folder, in a project and in your home | Allow | Tested |
 |---|---|---|---|
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` in settings.json | Tested: 2.1.358 on Linux (2026-12-27), with MCP only and with the skill only |
-| Kiro CLI and IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Tested: CLI 3.14.0 on Linux (2027-01-01), with the V2 and V3 engines, with MCP only, with the skill only and with a custom agent. The IDE and `permissions.yaml` are documentation only |
-| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Tested: 1.0.129 on Linux (2026-12-27), with MCP only and with the skill only |
+| Kiro CLI and IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Tested: CLI 3.14.0 on Linux and macOS (2027-01-01), with the V2 and V3 engines, with MCP only, with the skill only and with a custom agent. IDE 1.7.124 on macOS (2027-01-01), with MCP only and with the skill only, and with `permissions.yaml` |
+| GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Tested: 1.0.129 on Linux (2026-12-27) and macOS (2027-01-01), with MCP only and with the skill only |
 | VS Code with Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Documentation only |
 
 The MCP server itself is tested on Linux with a test client, for the protocol versions 2024-11-05, 2025-06-18 and 2025-11-25.
@@ -86,22 +86,24 @@ rules:
     effect: allow
 ```
 
-A custom agent can have its own rules. With the `shell` rule alone, V3 also asked to read the folder of the project, and a run with `--no-interactive` denied the command. This block worked on CLI 3.14.0:
+Kiro keeps the rules of one project outside it, in `~/.kiro/workspace-roots/<hash>/permissions.yaml`, with the same form.
+
+A custom agent can have its own rules. With the `shell` rule alone, V3 also asked to read the files of the project, such as `underpeel.json`, and a run with `--no-interactive` can stop there. This block worked on CLI 3.14.0:
 
 ```json
 {
   "permissions": {
     "rules": [
       { "capability": "shell", "match": ["underpeel *"], "effect": "allow" },
-      { "capability": "fs_read", "match": ["."], "effect": "allow" }
+      { "capability": "fs_read", "match": ["./**"], "effect": "allow" }
     ]
   }
 }
 ```
 
-V3 also asks before it loads a skill. With `--no-interactive`, add `--trust-tools=disclose_context`. Without `--agent-engine v3`, such a run can use the V2 engine, which reads the settings of [CLI 2](#cli-2).
+V3 also asks before it loads a skill. With `--no-interactive`, add `--trust-tools=disclose_context`. Without `--agent-engine v3`, such a run can use the V2 engine, which reads the settings of [CLI 2](#cli-2). For the MCP tools with V2, write `--trust-tools='@underpeel/*'`: on 3.14.0, `@underpeel` alone was denied in most new folders.
 
-Kiro checks each part of a command with `;`, `&&`, `||` or `|`. Its documentation does not say how `underpeel *` treats a redirect `>` or a substitution `$(…)`.
+Kiro checks each part of a command with `;`, `&&`, `||` or `|`. On CLI 3.14.0 with V3, `underpeel *` did not allow a second command, a pipe or a substitution `$(…)`. It did allow a redirect: `underpeel … > file` writes the file, over an old one too, and Kiro does not ask.
 
 MCP, in `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`. The second form has the full path:
 
@@ -177,6 +179,8 @@ Allow only underpeel, for one session. The first line is for the commands, and t
 copilot --allow-tool='shell(underpeel:*)'
 copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(tokens), underpeel(audit), underpeel(render), underpeel(review)'
 ```
+
+With `shell(underpeel:*)`, Copilot CLI 1.0.129 denied a redirect, a second command and a substitution.
 
 MCP:
 
