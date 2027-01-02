@@ -88,14 +88,14 @@ rules:
 
 Kiro keeps the rules of one project outside it, in `~/.kiro/workspace-roots/<hash>/permissions.yaml`, with the same form.
 
-A custom agent can have its own rules. With the `shell` rule alone, V3 also asked to read the folder of the project, and a run with `--no-interactive` denied the command. This block worked on CLI 3.14.0:
+A custom agent can have its own rules. With the `shell` rule alone, V3 also asked to read the files of the project, such as `underpeel.json`, and a run with `--no-interactive` can stop there. This block worked on CLI 3.14.0:
 
 ```json
 {
   "permissions": {
     "rules": [
       { "capability": "shell", "match": ["underpeel *"], "effect": "allow" },
-      { "capability": "fs_read", "match": ["."], "effect": "allow" }
+      { "capability": "fs_read", "match": ["./**"], "effect": "allow" }
     ]
   }
 }
@@ -180,6 +180,8 @@ copilot --allow-tool='shell(underpeel:*)'
 copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(tokens), underpeel(audit), underpeel(render), underpeel(review)'
 ```
 
+With `shell(underpeel:*)`, Copilot CLI 1.0.129 denied a redirect, a second command and a substitution.
+
 MCP:
 
 ```bash
@@ -187,8 +189,6 @@ copilot mcp add underpeel -- underpeel mcp
 # With the full path:
 copilot mcp add underpeel -- "$HOME/.local/bin/underpeel" mcp
 ```
-
-With that rule, Copilot CLI 1.0.129 denied a redirect, a second command and a substitution.
 
 ### VS Code
 

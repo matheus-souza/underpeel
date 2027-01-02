@@ -86,14 +86,16 @@ rules:
     effect: allow
 ```
 
-Um agente customizado pode ter as próprias regras. Só com a regra `shell`, o V3 também pediu para ler a pasta do projeto, e uma execução com `--no-interactive` negou o comando. Este bloco funcionou no CLI 3.14.0:
+O Kiro guarda as regras de um projeto fora dele, em `~/.kiro/workspace-roots/<hash>/permissions.yaml`, com a mesma forma.
+
+Um agente customizado pode ter as próprias regras. Só com a regra `shell`, o V3 também pediu para ler os arquivos do projeto, como o `underpeel.json`, e uma execução com `--no-interactive` pode parar ali. Este bloco funcionou no CLI 3.14.0:
 
 ```json
 {
   "permissions": {
     "rules": [
       { "capability": "shell", "match": ["underpeel *"], "effect": "allow" },
-      { "capability": "fs_read", "match": ["."], "effect": "allow" }
+      { "capability": "fs_read", "match": ["./**"], "effect": "allow" }
     ]
   }
 }
@@ -178,6 +180,8 @@ copilot --allow-tool='shell(underpeel:*)'
 copilot --allow-tool='underpeel(find), underpeel(tree), underpeel(screens), underpeel(compare), underpeel(measure), underpeel(props), underpeel(tokens), underpeel(audit), underpeel(render), underpeel(review)'
 ```
 
+Com `shell(underpeel:*)`, o Copilot CLI 1.0.129 negou um redirecionamento, um segundo comando e uma substituição.
+
 MCP:
 
 ```bash
@@ -185,8 +189,6 @@ copilot mcp add underpeel -- underpeel mcp
 # With the full path:
 copilot mcp add underpeel -- "$HOME/.local/bin/underpeel" mcp
 ```
-
-Com essa regra, o Copilot CLI 1.0.129 negou um redirecionamento, um segundo comando e uma substituição.
 
 ### VS Code
 
