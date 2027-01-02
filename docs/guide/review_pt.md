@@ -91,12 +91,39 @@ Text Link List [321:11082]
 - `--root` recebe o resource-id da view que é o nó. Sem ele, o nó é todo o conteúdo do app, e o espaço do fim fica desconhecido. No Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` cria um.
 - `or a padding in the view`: o espaço é menor na tela, mas a view pode ter o resto como padding próprio, que a árvore não mostra. Olhe o código antes de mudar.
 - Views: confere a maior parte dos espaços. O padding dentro de um botão ou de um campo é desconhecido.
-- Compose: confere poucos espaços. A árvore dá ao elemento que reage ao toque o tamanho da área de toque, 48 dp, e o lugar dele fica desconhecido. Uma imagem sem `contentDescription` e um `Box` com fundo não estão na árvore. Use também uma captura PNG e o `underpeel measure`.
+- Compose: confere poucos espaços. A árvore dá ao elemento que reage ao toque o tamanho da área de toque, 48 dp, e o lugar dele fica desconhecido. Use a árvore do kit de testes: veja abaixo.
 - O espaço do início de uma view que começa no topo da tela é desconhecido: o app pode somar a ele a altura da barra de status.
 - Role a tela até o início. O que o fim da tela ou de uma lista corta é desconhecido.
 - Use a largura do nó: `adb shell wm size` muda a largura em um emulador.
 - As regras da página web para outros textos, `unknown`, `not found` e `not compared` são as mesmas.
 - O arquivo tem os textos da tela. Não faça commit dele. O limite é de 5.000 views.
+
+### Compose
+
+O kit de testes do Compose imprime uma árvore com o lugar real de cada elemento. Grave a árvore em um arquivo, em um teste, e use o nome `.txt`:
+
+```kotlin
+@get:Rule val rule = createComposeRule()
+
+@Test fun tree() {
+  rule.setContent { Footer() }
+  val text = rule.onRoot(useUnmergedTree = true).printToString(Int.MAX_VALUE)
+  File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "tree.txt").writeText(text)
+}
+```
+
+```console
+$ underpeel review design.fig 321:11146 tree.txt --density 320 --root footer
+Links [321:11145]
+  y Text Link List → Text Link List: 24 in the design, 32 on the screen (+8) ×2
+1 flexible spacing also differs, not listed while a fixed one differs
+27 of 32 spacings checked; 5 unknown
+not found on the screen: Figma [321:11075]
+```
+
+- `--density` é a densidade do aparelho do teste, e `--root` recebe uma `testTag`.
+- Uma imagem sem `contentDescription`, e um `Box` ou uma `Row` com fundo, não estão na árvore. Os espaços ao lado deles são desconhecidos. Uma `testTag` mostra um grupo, e não uma imagem.
+- Um botão do Material reserva 48 dp de altura para o toque. Quando ele é menor, o espaço em volta fica maior que o do código: `LocalMinimumInteractiveComponentSize` muda isso.
 
 ## Conferência de espaços (experimental)
 

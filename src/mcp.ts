@@ -113,7 +113,7 @@ const TOOLS: Record<string, Tool> = {
   },
   review: {
     command: reviewCommand,
-    description: 'Node against PNG, page.json (CLI: review --page-script) or uiautomator .xml. '
+    description: 'Node against PNG, page.json (CLI: review --page-script) or Android .xml/.txt. '
       + 'PNG misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {

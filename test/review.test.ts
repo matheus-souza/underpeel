@@ -485,10 +485,13 @@ test('a .xml is the tree of an Android screen, and needs its density', async () 
   assert.match(await run('--density', '160'), /^warning: the screen is 200 dp wide and the node is 100: /);
   writeFileSync(tree, '<hierarchy><node bounds="[0,0][200,400]"/></hierarchy>');
   assert.match(await run('--density', '320'), /^not compared: only 0 of the 3 layers of the node were found on the screen\. Check the node, the screen and --root\nnot found on the screen: /);
+  const printed = join(dir, 'tree.txt');
+  writeFileSync(printed, `Node #1 at (l=0.0, t=0.0, r=200.0, b=400.0)px\n${['a', 'b', 'c'].map((text, i) => ` |-Node #2 at (l=0.0, t=${i * 68}.0, r=200.0, b=${i * 68 + 40}.0)px\n | Text = '[${text}]'\n`).join('')}`);
+  assert.match(await reviewCommand.run(['design.fig', '1:1', printed, '--density', '320']), /y a → b: 10 in the design, 14 on the screen \(\+4\)\n/);
   await assert.rejects(run(), /give --density N, the number of `adb shell wm density`/);
   await assert.rejects(run('--density', '2.6'), UsageError);
   await assert.rejects(run('--density', '320', '--strict'), new UsageError('--strict is for a PNG capture'));
-  await assert.rejects(reviewCommand.run(['design.fig', '1:1', join(dir, 'a.png'), '--density', '320']), new UsageError('--density is for the .xml of an Android screen'));
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', join(dir, 'a.png'), '--density', '320']), new UsageError('--density is for the .xml or .txt of an Android screen'));
 });
 
 test('--page-script gives the script, with no file and no engine', async () => {
