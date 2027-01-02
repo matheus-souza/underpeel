@@ -123,7 +123,7 @@ ic_sliders.svg 20x20, drawing 18.3x15, stroke #f5f5f5 (Icon/Brand/On Brand) 2 ce
 - Without a folder, it lists the icons and writes nothing. It never writes over another file.
 - The file has the box of the icon, 16x16 here, and not only its drawing. Its numbers start at 0, and a clip that cuts nothing is not there. The same holds for `render` of one icon to a `.svg`.
 - An icon comes once for each size and color, and `+2` counts its other places. The name of a file is also a name that Android takes.
-- `file 24x24` says that the file is larger than the box, because of a shadow or of the stroke of a shape without a frame. A line has no height: `343x0, file 343x1`. When its stroke is inside, the engine draws nothing, in a `.png` too.
+- `file 24x24` says that the file is larger than the box, because of a shadow or of the stroke of a shape without a frame. A line has no height: `343x0, file 343x1`. When its stroke is inside, the engine can draw nothing, in a `.png` too.
 - `uses` names what a vector format can lack: a gradient, a shadow or a blur, a mask, an image, a blend or one opacity for a group. With a shadow, a blur, a mask, an image or a blend, the file stays as the engine wrote it.
 - `cut` says that the drawing passes its box, and the file does not show that part. `render` to a `.png` shows all of it.
 - `not exact: see the warning` says that the engine does not draw the icon as Figma does. Do not use the file before you look at the design.
