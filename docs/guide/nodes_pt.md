@@ -123,7 +123,7 @@ ic_sliders.svg 20x20, drawing 18.3x15, stroke #f5f5f5 (Icon/Brand/On Brand) 2 ce
 - Sem uma pasta, ele lista os ícones e não grava nada. Ele nunca grava por cima de outro arquivo.
 - O arquivo tem a caixa do ícone, 16x16 aqui, e não só o desenho. Os números começam em 0, e um recorte que não corta nada não aparece. O mesmo vale para o `render` de um ícone em um `.svg`.
 - Um ícone aparece uma vez para cada tamanho e cor, e `+2` conta os outros lugares. O nome de um arquivo também é um nome que o Android aceita.
-- `file 24x24` diz que o arquivo é maior que a caixa, por causa de uma sombra ou do traço de uma forma sem frame.
+- `file 24x24` diz que o arquivo é maior que a caixa, por causa de uma sombra ou do traço de uma forma sem frame. Uma linha não tem altura: `343x0, file 343x1`. Quando o traço dela é interno, o motor pode não desenhar nada, nem em `.png`.
 - `uses` nomeia o que um formato vetorial pode não ter: gradiente, sombra ou desfoque, máscara, imagem, mistura ou uma opacidade para um grupo. Com sombra, desfoque, máscara, imagem ou mistura, o arquivo fica como o motor o gravou.
 - `cut` diz que o desenho passa da caixa, e o arquivo não mostra essa parte. O `render` em um `.png` mostra tudo.
 - `not exact: see the warning` diz que o motor não desenha o ícone como o Figma. Não use o arquivo antes de olhar o design.

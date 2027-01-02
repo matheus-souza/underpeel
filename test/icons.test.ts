@@ -130,3 +130,16 @@ test('the .svg of one icon has its box too, and another node has all that it dra
     assert.match(readFileSync(out, 'utf8'), /^<path d="M2 2L9 2L9 9Z" fill="#000000"\/>$/m);
   }
 });
+
+test('a line has no height, so its file is what it draws', async () => {
+  const line = (width: number, height: number) => node('1:1', 'INSTANCE', [0, 0, width, height], { name: 'Divider', children: [glyph('1:2', [0, 0, width, height], { fills: [], strokes: solid(0), strokeWeight: 1 })] });
+  for (const asked of [line(343, 0.00003), line(0, 343)]) {
+    answer(asked);
+    writeFileSync(calls, '');
+    const folder = mkdtempSync(join(dir, 'line-')), lines = (await run(folder)).split('\n');
+    assert.match(lines[1]!, /^ic_divider\.svg (343x0|0x343), file 16x16, /);
+    assert.match(readFileSync(join(folder, 'ic_divider.svg'), 'utf8'), / width="16" height="16" /);
+    assert.equal(readFileSync(calls, 'utf8'), '1:1 render\n');
+  }
+  answer(ROOT);
+});

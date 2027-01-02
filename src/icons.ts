@@ -42,8 +42,11 @@ export function artwork(node: DesignNode, above = 0): { node: DesignNode; turn: 
 
 const paintsEffect = (n: DesignNode): boolean => !isHidden(n) && ((n.effects ?? []).some(e => e.visible !== false) || (n.children ?? []).some(paintsEffect));
 
+/** A line has no height, and its stroke is all out of its box. */
+const isFlat = ({ absoluteBoundingBox: box }: DesignNode): boolean => !!box && (!num(box.width) || !num(box.height));
+
 /** True when the image of a node has to be its box. A bare shape can have its stroke out of its box, and so can a shadow. */
-export const needsBox = (n: DesignNode): boolean => !!n.children?.length && isArtwork(n) && !paintsEffect(n);
+export const needsBox = (n: DesignNode): boolean => !!n.children?.length && isArtwork(n) && !isFlat(n) && !paintsEffect(n);
 
 /** A name that Android also takes: small letters, digits and `_`, with a letter first. */
 function resource(name: string): string {
