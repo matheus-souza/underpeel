@@ -91,12 +91,39 @@ Text Link List [321:11082]
 - `--root` takes the resource-id of the view that is the node. Without it, the node is the whole content of the app, and the space at its end is unknown. In Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` gives one.
 - `or a padding in the view`: the space is smaller on the screen, but the view can have the rest as its own padding, which the tree does not show. Look at the code before you change it.
 - Views: it checks most spaces. The padding inside a button or a field is unknown.
-- Compose: it checks few spaces. The tree gives an element that reacts to touch the size of its touch target, 48 dp, so its place is unknown. An image without `contentDescription` and a `Box` with a background are not in the tree. Use a PNG capture and `underpeel measure` too.
+- Compose: it checks few spaces. The tree gives an element that reacts to touch the size of its touch target, 48 dp, so its place is unknown. Use the tree of the test kit: see below.
 - The space at the start of a view that begins at the top of the screen is unknown: the app can add the height of the status bar to it.
 - Scroll the screen to its start. What the end of the screen or of a list cuts is unknown.
 - Use the width of the node: `adb shell wm size` changes it on an emulator.
 - The rules of a web page for other texts, `unknown`, `not found` and `not compared` are the same.
 - The file has the texts of the screen. Do not commit it. The limit is 5,000 views.
+
+### Compose
+
+The test kit of Compose prints a tree with the real place of each element. Write it to a file in a test, and give the file with the name `.txt`:
+
+```kotlin
+@get:Rule val rule = createComposeRule()
+
+@Test fun tree() {
+  rule.setContent { Footer() }
+  val text = rule.onRoot(useUnmergedTree = true).printToString(Int.MAX_VALUE)
+  File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "tree.txt").writeText(text)
+}
+```
+
+```console
+$ underpeel review design.fig 321:11146 tree.txt --density 320 --root footer
+Links [321:11145]
+  y Text Link List → Text Link List: 24 in the design, 32 on the screen (+8) ×2
+26 of 32 spacings checked; 6 unknown
+not found on the screen: Figma [321:11075]
+```
+
+- `--density` is the density of the device of the test, and `--root` takes a `testTag`.
+- An image without `contentDescription`, and a `Box` or a `Row` with a background, are not in the tree. The spaces next to them are unknown.
+- A list that goes sideways and is not at its start says nothing about the left and the right of its items.
+- A Material button keeps 48 dp of height for the touch. When it is smaller, the space around it is larger than the one in the code: `LocalMinimumInteractiveComponentSize` changes that.
 
 ## Spacing check (experimental)
 

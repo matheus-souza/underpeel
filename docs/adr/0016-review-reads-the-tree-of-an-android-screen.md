@@ -1,8 +1,10 @@
-# For an Android screen, `review` reads the tree of `uiautomator`
+# For an Android screen, `review` reads the tree of `uiautomator` or of Compose
 
 `review` takes the XML of `uiautomator dump` and turns it into the page tree of ADR 0012. The layers are found and compared in the same way. Each device and emulator has `uiautomator`, so the app needs no change and no library.
 
 `src/android.ts` reads the file. underpeel does not run `adb`.
+
+For Compose, `review` also takes the text that `printToString` of its test kit gives, and `src/compose.ts` reads it. Its boxes do not have the touch target. A group with only a tag gives no box, because the tag can come before a margin. It needs a test in the app, and no library that a Compose project does not have for its tests.
 
 ## Decisions
 
@@ -27,8 +29,10 @@ Two screens of the public Simple Design System, a footer and a form, written in 
 | Form, Views | 7 of 21 | 3 of 6 |
 | Footer, Compose | 0 of 32 | 0 of 6 |
 | Form, Compose | 1 of 21 | 1 of 6 |
+| Footer, Compose, test kit | 27 of 32 | 5 of 6 |
+| Form, Compose, test kit | 3 of 21 | 2 of 6 |
 
-Without a change, at the densities 320 and 420, no line was wrong. In the footer in Views, 3 lines have the mark of the padding, and the code does have it.
+Without a change, at the densities 320 and 420, no line was wrong. In the footer in Views, 3 lines have the mark of the padding, and the code does have it. In the form, the test kit shows 2.5 dp more below the button. They are real: Material keeps 48 dp for the touch.
 
 ## Limits
 
@@ -37,5 +41,5 @@ Without a change, at the densities 320 and 420, no line was wrong. In the footer
 
 ## Alternatives
 
-- **The JSON of Roborazzi**: the project needs the library and a test for the screen. It can have the real places in Compose, and stays open.
+- **The JSON of Roborazzi**: the project needs the library and a test for the screen. The test kit of Compose gives the real places without it.
 - **Layout Inspector**: it has no command that gives its tree.

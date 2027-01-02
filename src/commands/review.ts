@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { UsageError, type Command } from '../command.ts';
 import { parseScreen } from '../android.ts';
+import { parseCompose } from '../compose.ts';
 import { checkPage, type PageCheck } from '../check-page.ts';
 import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
 import { systemError } from '../failure.ts';
@@ -235,7 +236,7 @@ const FOR_IMAGES = ['diff', 'crop-top', 'crop-bottom', 'full-page', 'strict', 's
 export const reviewCommand: Command<string> = {
   usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design',
     'review <file.fig> <node> <page.json> [--ignore <id>] [--limit N] [--json]   spacings of a web page',
-    'review <file.fig> <node> <screen.xml> --density N [--root <resource-id>] [--ignore <id>] [--limit N] [--json]   spacings of an Android screen',
+    'review <file.fig> <node> <screen.xml|tree.txt> --density N [--root <resource-id>] [--ignore <id>] [--limit N] [--json]   spacings of an Android screen',
     'review --page-script [selector]   the script that gives page.json, to run in the page'],
   async run(args) {
     const { values, positionals } = parseArgs({
@@ -256,9 +257,9 @@ export const reviewCommand: Command<string> = {
     if (!file || !node || !capture || extra !== undefined) throw new UsageError('review needs a file, a node and a capture');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REGIONS) throw new UsageError(`--limit takes 1 to ${MAX_REGIONS}`);
-    const android = /\.xml$/i.test(capture);
+    const compose = /\.txt$/i.test(capture), android = compose || /\.xml$/i.test(capture);
     for (const option of ['density', 'root'] as const) {
-      if (!android && values[option] !== undefined) throw new UsageError(`--${option} is for the .xml of an Android screen`);
+      if (!android && values[option] !== undefined) throw new UsageError(`--${option} is for the .xml or .txt of an Android screen`);
     }
     if (android || /\.json$/i.test(capture)) {
       const wrong = FOR_IMAGES.find(option => values[option] !== undefined);
@@ -267,7 +268,7 @@ export const reviewCommand: Command<string> = {
       assertLocal(capture);
       await assertCapture(capture);
       const text = await readFile(capture, 'utf8');
-      const page = android ? parseScreen(text, capture, density, values.root) : parsePage(text, capture);
+      const page = android ? (compose ? parseCompose : parseScreen)(text, capture, density, values.root) : parsePage(text, capture);
       const root = await readNode(file, node);
       if (!root.absoluteBoundingBox) throw new Error(`the node ${node} has no size, so it cannot be compared`);
       const result = checkPage(root, page, ignoredIds(values.ignore));
