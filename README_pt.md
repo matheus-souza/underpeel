@@ -99,7 +99,7 @@ Esse é um trecho da saída para o rodapé do Simple Design System, do Figma. Ne
 | `tokens` | As variáveis, com o valor em cada modo |
 | `render` | A imagem de um nó, ou os arquivos originais das imagens |
 | `audit` | Os espaços fora da sua escala |
-| `review` | Uma captura da tela construída, ou os elementos de uma página web ou de uma tela Android, contra o design |
+| `review` | Uma captura da tela construída, ou os elementos de uma página web ou de uma tela Android ou iOS, contra o design |
 | `init`, `doctor`, `update` | A preparação dos agentes e as versões novas |
 | `mcp` | Os comandos que leem um design, por MCP |
 

@@ -482,7 +482,7 @@ test('a .xml is the tree of an Android screen, and needs its density', async () 
   show(12);
   assert.match(await run('--density', '320', '--root', 'list'), /y a → b: 10 in the design, 6 on the screen \(-4\), or a padding in the view\n/);
   show(20, 'other words that are long');
-  assert.match(await run('--density', '160'), /^warning: the screen is 200 dp wide and the node is 100: /);
+  assert.match(await run('--density', '160'), /^warning: the screen is 200 wide and the node is 100: /);
   writeFileSync(tree, '<hierarchy><node bounds="[0,0][200,400]"/></hierarchy>');
   assert.match(await run('--density', '320'), /^not compared: only 0 of the 3 layers of the node were found on the screen\. Check the node, the screen and --root\nnot found on the screen: /);
   const printed = join(dir, 'tree.txt');
@@ -491,7 +491,17 @@ test('a .xml is the tree of an Android screen, and needs its density', async () 
   await assert.rejects(run(), /give --density N, the number of `adb shell wm density`/);
   await assert.rejects(run('--density', '2.6'), UsageError);
   await assert.rejects(run('--density', '320', '--strict'), new UsageError('--strict is for a PNG capture'));
-  await assert.rejects(reviewCommand.run(['design.fig', '1:1', join(dir, 'a.png'), '--density', '320']), new UsageError('--density is for the .xml or .txt of an Android screen'));
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', join(dir, 'a.png'), '--density', '320']), new UsageError('--density is for the .xml or .txt of the screen of an app'));
+});
+
+test('a .txt of XCUITest is the tree of an iOS screen, in points', async () => {
+  const paint = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }];
+  const line = (id: string, y: number) => ({ id, name: id, type: 'TEXT', characters: id, fills: paint, absoluteBoundingBox: { x: 0, y, width: 100, height: 20 } });
+  fakeEngine({}, { ...LEAF, layoutMode: 'VERTICAL', itemSpacing: 10, children: [line('a', 0), line('b', 30), line('c', 60)] });
+  const printed = join(dir, 'ios.txt');
+  writeFileSync(printed, `Element subtree:\n →Application, pid: 1\n    Window (Main), 0x1, {{0.0, 0.0}, {100.0, 200.0}}\n${['a', 'b', 'c'].map((text, i) => `      StaticText, 0x2, {{0.0, ${i * 34}.0}, {100.0, 20.0}}, label: '${text}'\n`).join('')}`);
+  assert.match(await reviewCommand.run(['design.fig', '1:1', printed]), /y a → b: 10 in the design, 14 on the screen \(\+4\)\n/);
+  await assert.rejects(reviewCommand.run(['design.fig', '1:1', printed, '--density', '320']), new UsageError('the tree of an iOS screen is in points: leave --density out'));
 });
 
 test('--page-script gives the script, with no file and no engine', async () => {

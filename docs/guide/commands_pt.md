@@ -31,6 +31,7 @@
 | `underpeel review <file.fig> <node> <capture.png>` | Compara uma captura da tela pronta com o nó |
 | `underpeel review <file.fig> <node> <page.json>` | Compara os espaços de uma página web com o nó. `underpeel review --page-script [selector]` imprime o script que dá o `page.json`. Veja [Espaços de uma página web](review_pt.md#espaços-de-uma-página-web) |
 | `underpeel review <file.fig> <node> <screen.xml\|tree.txt> --density N` | Compara os espaços de uma tela Android com o nó. Veja [Espaços de uma tela Android](review_pt.md#espaços-de-uma-tela-android) |
+| `underpeel review <file.fig> <node> <tree.txt>` | Compara os espaços de uma tela iOS com o nó. Veja [Espaços de uma tela iOS](review_pt.md#espaços-de-uma-tela-ios) |
 | `underpeel <command> ... --from N` | Mostra a parte seguinte de uma resposta incompleta |
 | `underpeel <command> ... --out <file>` | Grava a resposta inteira em um arquivo novo e mostra o caminho, o tamanho e o resumo |
 | `underpeel <command> --help` | Mostra a ajuda de um comando |

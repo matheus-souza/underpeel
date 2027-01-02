@@ -31,6 +31,7 @@
 | `underpeel review <file.fig> <node> <capture.png>` | Compares a capture of the built screen with the node |
 | `underpeel review <file.fig> <node> <page.json>` | Compares the spacings of a web page with the node. `underpeel review --page-script [selector]` prints the script that gives `page.json`. See [Spacings of a web page](review.md#spacings-of-a-web-page) |
 | `underpeel review <file.fig> <node> <screen.xml\|tree.txt> --density N` | Compares the spacings of an Android screen with the node. See [Spacings of an Android screen](review.md#spacings-of-an-android-screen) |
+| `underpeel review <file.fig> <node> <tree.txt>` | Compares the spacings of an iOS screen with the node. See [Spacings of an iOS screen](review.md#spacings-of-an-ios-screen) |
 | `underpeel <command> ... --from N` | Shows the next part of a response that is not complete |
 | `underpeel <command> ... --out <file>` | Writes the whole response to a new file, and prints the path, the size and the summary |
 | `underpeel <command> --help` | Shows the help of one command |
