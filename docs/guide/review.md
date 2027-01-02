@@ -122,7 +122,7 @@ not found on the screen: Figma [321:11075]
 
 - `--density` is the density of the device of the test, and `--root` takes a `testTag`. Put the tag before the padding: after it, the padding is not in the node.
 - An open `Dialog` or `ModalBottomSheet` is a second root, and `onRoot` fails. Take the last one: `rule.onAllNodes(isRoot(), useUnmergedTree = true).onLast()`.
-- When the node is a lazy list, or goes to the end of the screen, the space at its end is unknown. A column with a scroll that fills the place above a bar can give a wrong line there.
+- When the node is a lazy list, or goes to the end of the screen, the space at its end is unknown. A column that fills the place above a bar, or a dialog as high as the screen, can give a wrong line there.
 - An image without `contentDescription`, and a `Box` or a `Row` with a background, are not in the tree. The spaces next to them are unknown.
 - A list that goes sideways and is not at its start says nothing about the left and the right of its items.
 - A Material button keeps 48 dp of height for the touch. When it is smaller, the space around it is larger than the one in the code: `LocalMinimumInteractiveComponentSize` changes that.

@@ -122,7 +122,7 @@ not found on the screen: Figma [321:11075]
 
 - `--density` é a densidade do aparelho do teste, e `--root` recebe uma `testTag`. Ponha a tag antes do padding: depois dele, o padding fica fora do nó.
 - Um `Dialog` ou `ModalBottomSheet` aberto é uma segunda raiz, e `onRoot` falha. Use a última: `rule.onAllNodes(isRoot(), useUnmergedTree = true).onLast()`.
-- Quando o nó é uma lista lazy, ou vai até o fim da tela, o espaço do fim dele é desconhecido. Uma coluna com rolagem que ocupa o lugar acima de uma barra pode dar uma linha errada ali.
+- Quando o nó é uma lista lazy, ou vai até o fim da tela, o espaço do fim dele é desconhecido. Uma coluna que ocupa o lugar acima de uma barra, ou um diálogo da altura da tela, pode dar uma linha errada ali.
 - Uma imagem sem `contentDescription`, e um `Box` ou uma `Row` com fundo, não estão na árvore. Os espaços ao lado deles são desconhecidos.
 - Uma lista horizontal que não está no início não diz nada sobre a esquerda e a direita dos itens.
 - Um botão do Material reserva 48 dp de altura para o toque. Quando ele é menor, o espaço em volta fica maior que o do código: `LocalMinimumInteractiveComponentSize` muda isso.
