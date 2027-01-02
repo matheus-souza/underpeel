@@ -90,7 +90,7 @@ Text Link List [321:11082]
 - `--density` takes the last number of `adb shell wm density`, such as 420.
 - `--root` takes the resource-id of the view that is the node. Without it, the node is the whole content of the app, and the space at its end is unknown. In Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` gives one.
 - `or a padding in the view`: the space is smaller on the screen, but the view can have the rest as its own padding, which the tree does not show. Look at the code before you change it.
-- Views: it checks most spaces. The padding inside a button or a field is unknown.
+- Views: it checks most spaces. The padding inside a button or a field is unknown. A `MaterialButton` keeps an empty strip above and below its color, and the tree counts it as the button: the space that you see is larger, unless `insetTop` and `insetBottom` are 0.
 - Compose: it checks few spaces. The tree gives an element that reacts to touch the size of its touch target, 48 dp, so its place is unknown. Use the tree of the test kit: see below.
 - The space at the start of a view that begins at the top of the screen is unknown: the app can add the height of the status bar to it.
 - Scroll the screen to its start. What the end of the screen or of a list cuts is unknown.
@@ -120,7 +120,9 @@ Links [321:11145]
 not found on the screen: Figma [321:11075]
 ```
 
-- `--density` is the density of the device of the test, and `--root` takes a `testTag`.
+- `--density` is the density of the device of the test, and `--root` takes a `testTag`. Put the tag before the padding: after it, the padding is not in the node.
+- An open `Dialog` or `ModalBottomSheet` is a second root, and `onRoot` fails. Take the last one: `rule.onAllNodes(isRoot(), useUnmergedTree = true).onLast()`.
+- The space at the end of a lazy list is unknown, and so is the one of a column that scrolls down to the end of the screen.
 - An image without `contentDescription`, and a `Box` or a `Row` with a background, are not in the tree. The spaces next to them are unknown.
 - A list that goes sideways and is not at its start says nothing about the left and the right of its items.
 - A Material button keeps 48 dp of height for the touch. When it is smaller, the space around it is larger than the one in the code: `LocalMinimumInteractiveComponentSize` changes that.

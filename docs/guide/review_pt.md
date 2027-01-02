@@ -90,7 +90,7 @@ Text Link List [321:11082]
 - `--density` recebe o último número de `adb shell wm density`, como 420.
 - `--root` recebe o resource-id da view que é o nó. Sem ele, o nó é todo o conteúdo do app, e o espaço do fim fica desconhecido. No Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` cria um.
 - `or a padding in the view`: o espaço é menor na tela, mas a view pode ter o resto como padding próprio, que a árvore não mostra. Olhe o código antes de mudar.
-- Views: confere a maior parte dos espaços. O padding dentro de um botão ou de um campo é desconhecido.
+- Views: confere a maior parte dos espaços. O padding dentro de um botão ou de um campo é desconhecido. Um `MaterialButton` tem uma faixa vazia acima e abaixo da cor, e a árvore a conta como botão: o espaço que você vê é maior, a menos que `insetTop` e `insetBottom` sejam 0.
 - Compose: confere poucos espaços. A árvore dá ao elemento que reage ao toque o tamanho da área de toque, 48 dp, e o lugar dele fica desconhecido. Use a árvore do kit de testes: veja abaixo.
 - O espaço do início de uma view que começa no topo da tela é desconhecido: o app pode somar a ele a altura da barra de status.
 - Role a tela até o início. O que o fim da tela ou de uma lista corta é desconhecido.
@@ -120,7 +120,9 @@ Links [321:11145]
 not found on the screen: Figma [321:11075]
 ```
 
-- `--density` é a densidade do aparelho do teste, e `--root` recebe uma `testTag`.
+- `--density` é a densidade do aparelho do teste, e `--root` recebe uma `testTag`. Ponha a tag antes do padding: depois dele, o padding fica fora do nó.
+- Um `Dialog` ou `ModalBottomSheet` aberto é uma segunda raiz, e `onRoot` falha. Use a última: `rule.onAllNodes(isRoot(), useUnmergedTree = true).onLast()`.
+- O espaço no fim de uma lista lazy é desconhecido, e também o de uma coluna com rolagem que vai até o fim da tela.
 - Uma imagem sem `contentDescription`, e um `Box` ou uma `Row` com fundo, não estão na árvore. Os espaços ao lado deles são desconhecidos.
 - Uma lista horizontal que não está no início não diz nada sobre a esquerda e a direita dos itens.
 - Um botão do Material reserva 48 dp de altura para o toque. Quando ele é menor, o espaço em volta fica maior que o do código: `LocalMinimumInteractiveComponentSize` muda isso.

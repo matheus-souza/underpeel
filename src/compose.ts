@@ -64,7 +64,9 @@ export function parseCompose(text: string, path: string, density: number, asked?
     if (tag !== undefined && !/^[ |]*MergeDescendants = 'true'/m.test(about)) return [];
     return [{ kind: 'box', box: dp(box), ...loose }];
   });
+  // A lazy list, and a column that scrolls down to the end of the screen, end where their place does, and not where their content does.
+  const filled = /\bVerticalScrollAxisRange = /.test(root.about) && (/\bScrollToIndex\b/.test(root.about) || bottom(root.box) >= bottom(nodes[0]!.box));
   // What goes on below the screen says that its end is not the one of the content.
-  const open = [...(root.box[1] <= 0 ? ['top' as const] : []), ...(asked === undefined || [root, ...inside].some(({ box, about }) => bottom(box) > bottom(root.box) || scrolled(about, 'Vertical', 'maxValue')) ? ['bottom' as const] : [])];
+  const open = [...(root.box[1] <= 0 ? ['top' as const] : []), ...(asked === undefined || filled || [root, ...inside].some(({ box, about }) => bottom(box) > bottom(root.box) || scrolled(about, 'Vertical', 'maxValue')) ? ['bottom' as const] : [])];
   return { root: dp(root.box), items, native: true, ...(open.length && { open }) };
 }
