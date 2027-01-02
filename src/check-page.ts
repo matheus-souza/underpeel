@@ -33,7 +33,7 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   const known = new Map([...fits].flatMap(([leaf, fit]) => leaf.ids.map(id => [id, { leaf, fit }] as const)));
   const boxOf = (fit: Fit): Rect => around(fit.items.map(i => page.items[i]!.box));
   const place = (node: DesignNode, side: Side): number | undefined => {
-    if (node.id === root.id) return page.cut && side === 'bottom' ? undefined : sideOf(page.root, side);
+    if (node.id === root.id) return page.open?.some(one => one === side) ? undefined : sideOf(page.root, side);
     const hit = known.get(node.id);
     if (!hit?.fit.sure) return undefined;
     const { leaf, fit } = hit, box = boxOf(fit), axis = AXIS[side];

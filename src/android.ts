@@ -5,6 +5,7 @@ interface View { about: Record<string, string>; box: Rect; children: View[] }
 
 const HOW = 'Save the tree of the screen: `adb exec-out uiautomator dump /dev/tty > screen.xml`.';
 const MAX_VIEWS = 5000;
+const MAX_DEPTH = 500;
 const TAG = /<(\/?)node\b((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>/g;
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -33,6 +34,7 @@ function treeOf(xml: string, path: string): View {
     const view: View = { about, box: boxOf(about.bounds) ?? [0, 0, 0, 0], children: [] };
     open.at(-1)!.children.push(view);
     if (!alone) open.push(view);
+    if (open.length > MAX_DEPTH) throw new Error(`${path} has more than ${MAX_DEPTH} views one inside the other. Give a screen with fewer.`);
   }
   if (!/<hierarchy\b/.test(xml) || !count) throw new Error(`${path} is not the tree of an Android screen.\n${HOW}`);
   return top;
@@ -40,7 +42,8 @@ function treeOf(xml: string, path: string): View {
 
 /** Compose gives a smaller element that reacts to touch this size, in dp, and cuts it where the next one starts. */
 const TOUCH = 48;
-const COMPOSE = 'androidx.compose.ui.platform.ComposeView';
+/** In Compose, a group is a plain `View`. In Views, that class has nothing inside. A dialog has no `ComposeView` around. */
+const isCompose = ({ about, children }: View): boolean => about.class === 'android.view.View' && children.length > 0;
 const isOn = (view: View, name: string): boolean => view.about[name] === 'true';
 const same = (a: Rect, b: Rect): boolean => a.every((value, i) => value === b[i]);
 const end = (box: Rect, axis: 0 | 1): number => box[axis] + box[axis + 2]!;
@@ -76,28 +79,34 @@ export function parseScreen(xml: string, path: string, density: number, asked?: 
   const dp = (box: Rect): Rect => box.map(value => value * scale) as Rect;
   const visit = (view: View, windows: Rect[], compose: boolean): void => {
     const { about, box, children } = view, name = about.class ?? '';
-    const inCompose = compose || name === COMPOSE;
-    const touch = inCompose && (isOn(view, 'clickable') || isOn(view, 'long-clickable') || isOn(view, 'checkable'));
+    const inCompose = compose || isCompose(view);
+    const touch = inCompose && (isOn(view, 'clickable') || isOn(view, 'long-clickable') || isOn(view, 'checkable') || isOn(view, 'selected'));
     const unknown = ([0, 1] as const).filter(axis => (touch && box[axis + 2]! * scale <= TOUCH + 1)
       // What reaches the end of a list or of the screen can go on after it, and so can what starts where a list does.
-      || (axis === 1 && windows.some((window, i) => end(box, 1) >= end(window, 1) || (i > 0 && box[1] <= window[1]))));
+      || windows.some((window, i) => {
+        const starts = box[axis] <= window[axis], ends = end(box, axis) >= end(window, axis);
+        // What is as wide as the list is a row of it.
+        return axis === 0 && starts && ends ? false : ends || (i > 0 && starts);
+      }));
     const loose = { ...(unknown.length && { loose: unknown.map(axis => axis ? 'y' as const : 'x' as const) }) };
     const text = (about.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
     if (box[2] && box[3] && view !== root) {
-      if (text && name.endsWith('TextView')) items.push({ kind: 'text', box: dp(box), text, ...loose, ...((!inCompose || touch) && { inset: true }) });
+      if (text && name.endsWith('TextView')) items.push({ kind: 'text', box: dp(box), text, ...loose, inset: true });
       else if (text) {
         // The text of a button or a field is somewhere inside it. Compose gives the place of a field without its padding.
-        if (!inCompose) items.push({ kind: 'box', box: dp(box), ...loose });
+        if (!inCompose) items.push({ kind: 'box', box: dp(box), ...loose, inset: true });
         items.push({ kind: 'text', box: dp(box), text, loose: ['x', 'y'] });
       } else if (/Image(View|Button)$/.test(name)) items.push({ kind: 'image', box: dp(box), ...loose });
-      // A group as large as what it has inside says nothing about a padding: another one can have it.
-      else if (children.length && !same(box, content(children))) items.push({ kind: 'box', box: dp(box), ...loose });
+      // A list has no paint of its own, and a group as large as what it has inside says nothing about a padding: another one can have it.
+      else if (children.length && !isOn(view, 'scrollable') && !same(box, content(children))) items.push({ kind: 'box', box: dp(box), ...loose });
     }
     const inside = isOn(view, 'scrollable') ? [...windows, box] : windows;
     children.forEach(child => visit(child, inside, inCompose));
   };
   const screen = above[1]?.box ?? root.box;
-  visit(root, [screen], above.some(({ about }) => about.class === COMPOSE));
-  const cut = asked === undefined || end(root.box, 1) >= end(screen, 1);
-  return { root: dp(root.box), items, native: true, ...(cut && { cut }) };
+  visit(root, [screen], above.some(isCompose));
+  // The app can draw under the bar on top, and then it adds the height of the bar to the first space.
+  const open = [...(asked === undefined && root.box[1] <= screen[1] ? ['top' as const] : []),
+    ...(asked === undefined || end(root.box, 1) >= end(screen, 1) ? ['bottom' as const] : [])];
+  return { root: dp(root.box), items, native: true, ...(open.length && { open }) };
 }

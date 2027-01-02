@@ -17,8 +17,8 @@ export interface Page {
   items: Item[];
   /** True for the tree of an app: an image can have a padding inside its box. */
   native?: true;
-  /** True when the screen can go on below its end. */
-  cut?: true;
+  /** The sides where the screen can go on, or where a bar can be. */
+  open?: ('top' | 'bottom')[];
 }
 
 /** No page is larger, in px. */

@@ -108,11 +108,11 @@ function options(items: Item[], start: number): Option[] {
 }
 
 /** Finds the element of each layer. A layer without a good one is left out. */
-export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items }: Page): Map<Leaf, Fit> {
+export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items, native }: Page): Map<Leaf, Fit> {
   const wanted = leaves.filter(leaf => leaf.kind !== 'box');
   const index = items.flatMap((item, i) => item.kind === 'box' ? [] : [i]), seen = index.map(i => items[i]!);
   const rows = wanted.length, columns = seen.length;
-  if (rows * columns > MAX_PAIRS) throw new Error(`the node has ${rows} texts and images and the page has ${columns}: too many to compare.\nGive a smaller node, and the CSS selector of its element: \`underpeel review --page-script '<selector>'\`.`);
+  if (rows * columns > MAX_PAIRS) throw new Error(`the node has ${rows} texts and images and the page has ${columns}: too many to compare.\nGive a smaller node, and ${native ? 'its view with --root' : "the CSS selector of its element: `underpeel review --page-script '<selector>'`"}.`);
   const origin = root.absoluteBoundingBox!.x, scale = page[2] / root.absoluteBoundingBox!.width || 1;
   const boxes = leaves.filter(leaf => leaf.kind === 'box');
   const height = holders(wanted.map(leaf => leaf.box), boxes.map(leaf => leaf.box));
@@ -209,7 +209,15 @@ export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items }
     if (!inside.length) continue;
     const content = around(inside.map(([, box]) => box));
     const outside = found.filter(([one]) => !under.has(one.node.id)).map(([, box]) => box);
-    const near = items.flatMap((item, i) => item.kind === 'box' && !used.has(i)
+    const own = around(inside.map(([one]) => one.box));
+    /**
+     * The tree of an app has groups that paint nothing, and can miss the one that does. So two of the spaces inside
+     * must be the ones of the design, or the group is the view of the text itself.
+     */
+    const fits = (box: Rect): boolean => !native || inside.some(([, one]) => one.every((value, i) => value === box[i]))
+      || [[content[0] - box[0], own[0] - leaf.box[0]], [content[1] - box[1], own[1] - leaf.box[1]], [bottom(box) - bottom(content), bottom(leaf.box) - bottom(own)]]
+        .filter(([built, drawn]) => Math.abs(built! - drawn!) <= SLACK).length > 1;
+    const near = items.flatMap((item, i) => item.kind === 'box' && !used.has(i) && fits(item.box)
       && holds(item.box, content, SLACK) && !outside.some(box => holds(item.box, box, 0)) ? [i] : []);
     const off = (i: number): number => Math.abs(area(items[i]!.box) - area(leaf.box));
     const [first] = near.toSorted((a, b) => off(a) - off(b));

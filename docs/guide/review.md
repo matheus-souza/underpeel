@@ -88,7 +88,7 @@ Text Link List [321:11082]
 ```
 
 - `--density` takes the last number of `adb shell wm density`, such as 420.
-- `--root` takes the resource-id of the view that is the node. Without it, the node is the whole content of the app, and the space at its end is unknown. In Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` gives one.
+- `--root` takes the resource-id of the view that is the node. Without it, the node is the whole content of the app, and the space at its end is unknown. The one at its start is unknown too when the app draws under the status bar. In Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` gives one.
 - `or a padding in the view`: the space is smaller on the screen, but the view can have the rest as its own padding, which the tree does not show. Look at the code before you change it.
 - Views: it checks most spaces. The padding inside a button or a field is unknown.
 - Compose: it checks few spaces. The tree gives an element that reacts to touch the size of its touch target, 48 dp, so its place is unknown. An image without `contentDescription` and a `Box` with a background are not in the tree. Use a PNG capture and `underpeel measure` too.
