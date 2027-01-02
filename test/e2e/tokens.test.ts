@@ -9,8 +9,9 @@ assert.ok(existsSync(SDS), 'run `npm run samples` first');
 
 test('the collections of the file, and one of them in a single response', async () => {
   const all = await respond(tokensCommand, [SDS]);
-  assert.match(all, /: 9 collections, 381 variables\./);
-  assert.match(all, /^Color: 137 color; modes SDS Light \(default\) \| SDS Dark$/m);
+  // The numbers of the variables panel of Figma. The file also has 34 that a person deleted there.
+  assert.match(all, /: 6 collections, 347 variables\./);
+  assert.match(all, /^Color: 136 color; modes SDS Light \(default\) \| SDS Dark$/m);
   const color = await respond(tokensCommand, [SDS, '--collection', 'Color']);
   assert.doesNotMatch(color, /^incomplete/m);
   // The value that the design system publishes for each theme.

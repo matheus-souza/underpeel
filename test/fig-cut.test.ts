@@ -256,6 +256,26 @@ test('the pages alone, and the variables with the styles, are selectors in place
   assert.equal(kept(VARIABLES), 6);
 });
 
+test('a deleted variable or style, and a variable of a deleted collection, stay only for what uses them', () => {
+  const spec: Spec = SPEC.map((d): Spec[number] => d[0] === 'NodeType' ? [d[0], d[1], [...d[2], 'VARIABLE', 'VARIABLE_SET']]
+    : d[0] === 'NodeChange' ? [d[0], d[1], [...d[2], 'styleType:uint', 'isSoftDeleted:bool', 'variableSetID:Ref']] : d);
+  const variable = (id: string, set: string, more = {}) => node(id, 'VARIABLE', '0:2', { variableSetID: ref(set), ...more });
+  const nodes = [...BASE, node('3:1', 'VARIABLE_SET', '0:2', { isSoftDeleted: false }), variable('3:2', '3:1'), variable('3:3', '3:1', { isSoftDeleted: true }),
+    node('4:1', 'VARIABLE_SET', '0:2', { isSoftDeleted: true }), variable('4:2', '4:1'), node('5:1', 'TEXT', '0:2', { styleType: 1, isSoftDeleted: true, refs: [ref('3:3')] }), node('5:2', 'TEXT', '0:2', { styleType: 1 }),
+    // A variable of a library has the key of its collection.
+    node('6:1', 'VARIABLE', '0:2', { variableSetID: { key: 'far' } }), node('7:1', 'FRAME', '0:1', { refs: [ref('4:2'), ref('3:3')] })];
+  const kept = (...ids: string[]) => {
+    const result = cutMessage(encode({ nodeChanges: nodes }, spec), ids, spec);
+    assert.ok(result.cut);
+    return result.nodes.kept - CANVASES.length;
+  };
+  // The collection, its variable, the other style and the one of the library.
+  assert.equal(kept(VARIABLES), 4);
+  // The layer, its two variables and their collections.
+  assert.equal(kept('7:1'), 5);
+  assert.equal(kept('7:1', VARIABLES), 8);
+});
+
 test('a schema that gives its fields any number costs little memory', { skip: NATIVE === undefined }, () => {
   // Each definition has one field with a high number. `ulimit` stops a program that takes memory by that number.
   const many: Spec = Array.from({ length: 12_000 }, (_, i) => [`D${i}`, 2, ['x:uint']]);

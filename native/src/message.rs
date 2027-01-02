@@ -69,7 +69,7 @@ impl<K: Ord + Copy> Index<K> {
     }
 }
 
-struct Node { start: u32, end: u32, guid: Guid, parent: Option<Guid>, top: bool, listed: bool }
+struct Node { start: u32, end: u32, guid: Guid, parent: Option<Guid>, top: bool, listed: bool, deleted: bool, set: Option<Guid> }
 struct Nodes<'a> { all: Vec<Node>, keys: Vec<(&'a [u8], u32)> }
 
 fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
@@ -77,17 +77,17 @@ fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
     let (mut all, mut keys, mut found) = (Vec::with_capacity(count), Vec::new(), Found::default());
     for i in 0..count {
         let start = r.at as u32;
-        let (mut guid, mut parent, mut top, mut listed) = (None, None, false, false);
+        let (mut guid, mut parent, mut top, mut listed, mut deleted, mut set) = (None, None, false, false, false, None);
         loop {
             let id = r.uint()?;
             if id == 0 { break }
             let f = t.node.field(id)?;
             match f.role {
-                Role::Guid | Role::Parent => {
+                Role::Guid | Role::Parent | Role::Set => {
                     found.guids.clear();
                     t.schema.field(r, f, Mode::References, &mut found, 0)?;
                     let first = found.guids.first().copied();
-                    if f.role == Role::Guid { guid = first } else { parent = first }
+                    match f.role { Role::Guid => guid = first, Role::Set => set = first, _ => parent = first }
                 }
                 Role::Type => {
                     let value = r.uint()?;
@@ -95,6 +95,7 @@ fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
                     top = name == "DOCUMENT" || name == "CANVAS";
                     listed |= name == "VARIABLE" || name == "VARIABLE_SET";
                 }
+                Role::Deleted if f.ty == BOOL && !f.array => deleted = r.byte()? != 0,
                 Role::Key => keys.push((r.string()?, i as u32)),
                 role => {
                     listed |= role == Role::StyleType;
@@ -103,7 +104,7 @@ fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
             }
         }
         let Some(guid) = guid else { return crate::bad("a node has no guid") };
-        all.push(Node { start, end: r.at as u32, guid, parent, top, listed });
+        all.push(Node { start, end: r.at as u32, guid, parent, top, listed, deleted, set });
     }
     Ok(Nodes { all, keys })
 }
@@ -137,6 +138,11 @@ impl<'a> Choice<'a, '_> {
         self.expanded[i as usize] = true;
         self.to_expand.push(i);
     }
+    /// Figma does not show a deleted variable or style, and the engine does not tell them. What uses one still brings it.
+    fn is_gone(&self, node: &Node) -> bool {
+        let of_set = |set| self.guids.range(set).any(|at| self.nodes[self.guids.all[at].1 as usize].deleted);
+        node.deleted || node.set.is_some_and(of_set)
+    }
     fn refer(&mut self, guid: Guid) {
         for at in self.guids.once(guid) { self.subtree(self.guids.all[at].1, false) }
     }
@@ -158,7 +164,7 @@ impl<'a> Choice<'a, '_> {
         for i in 0..self.nodes.len() { if self.nodes[i].top { self.keep(i as u32) } }
         for id in ids {
             match id.as_str() {
-                "@variables" => for i in 0..self.nodes.len() { if self.nodes[i].listed { self.subtree(i as u32, false) } },
+                "@variables" => for i in 0..self.nodes.len() { if self.nodes[i].listed && !self.is_gone(&self.nodes[i]) { self.subtree(i as u32, false) } },
                 // The pages are always kept.
                 "@pages" => {}
                 _ => {

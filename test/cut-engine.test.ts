@@ -9,7 +9,7 @@ import { treeCommand } from '../src/commands/tree.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
 import { NATIVE, nativeCut } from '../src/fig/entry.ts';
-import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readNodesAndNames, readOutline, renderNode, stopEngines } from '../src/engine.ts';
+import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readNodesAndNames, readOutline, readVariables, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
 
@@ -321,6 +321,13 @@ test('a small file, and UNDERPEEL_CUT=off, give the engine the whole file', asyn
   process.env['UNDERPEEL_CUT'] = 'no';
   await assert.rejects(readNode(file, '1:1'), { message: 'UNDERPEEL_CUT takes only "off" or "node", not "no"' });
   assert.equal(read().length, 2);
+});
+
+test('all the variables of a small file come from a cut too: it leaves out the deleted ones', async () => {
+  const small = fig('small.fig', encode({ nodeChanges: nodes }), Buffer.alloc(0));
+  engine(`echo '{"variables":[],"collections":[]}'`);
+  await readVariables(small);
+  assert.deepEqual(read().map(path => isCut(path, small)), [true]);
 });
 
 test('an output that is the .fig itself has no cut', async () => {

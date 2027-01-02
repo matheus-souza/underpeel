@@ -3,7 +3,7 @@
  * stay are copies of bytes, so the engine reads them as before.
  */
 import { bad } from './error.ts';
-import { BYTE, ENUM, fieldOf, MESSAGE, Reader, STRING, STRUCT, UINT, Walker, type Definition, type Field, type Schema, type Sink } from './kiwi.ts';
+import { BOOL, BYTE, ENUM, fieldOf, MESSAGE, Reader, STRING, STRUCT, UINT, Walker, type Definition, type Field, type Schema, type Sink } from './kiwi.ts';
 
 /** Fields that point to other nodes and that a response does not show. */
 const NOT_FOLLOWED = new Set(['handoffStatusMap', 'ancestorPathBeforeDeletion', 'detachedSymbolId', 'hyperlink', 'editInfo']);
@@ -78,6 +78,10 @@ interface Nodes {
   /** The name of the type, and `style` for a node that is a style. */
   types: (string | undefined)[];
   styles: Uint8Array;
+  /** What a person deleted in Figma: the file keeps it. */
+  deleted: Uint8Array;
+  /** The collection of a variable. */
+  sets: (string | undefined)[];
   parents: (string | undefined)[];
   byGuid: Map<string, number[]>;
   byKey: Map<string, number[]>;
@@ -88,7 +92,7 @@ function indexNodes(reader: Reader, { node, walker }: Types): Nodes {
   const count = reader.count();
   const nodes: Nodes = {
     guids: Array.from({ length: count }), starts: new Uint32Array(count), ends: new Uint32Array(count), canvas: new Uint8Array(count),
-    types: Array.from({ length: count }), styles: new Uint8Array(count),
+    types: Array.from({ length: count }), styles: new Uint8Array(count), deleted: new Uint8Array(count), sets: Array.from({ length: count }),
     parents: Array.from({ length: count }), byGuid: new Map(), byKey: new Map(), children: new Map(),
   };
   const types = walker.schema[node.fields.find(f => f.name === 'type')!.type]!;
@@ -104,15 +108,18 @@ function indexNodes(reader: Reader, { node, walker }: Types): Nodes {
     let guid: string | undefined;
     for (let id = reader.uint(); id; id = reader.uint()) {
       const field = fieldOf(node, id);
-      if (field.name === 'guid' || field.name === 'parentIndex') {
+      if (field.name === 'guid' || field.name === 'parentIndex' || field.name === 'variableSetID') {
         found = undefined;
         walker.field(reader, field, firstGuid);
         if (field.name === 'guid') guid = found;
+        else if (field.name === 'variableSetID') nodes.sets[i] = found;
         else nodes.parents[i] = found;
       } else if (field.name === 'type') {
         const value = reader.uint();
         nodes.canvas[i] = top.has(value) ? 1 : 0;
         nodes.types[i] = types.byValue.get(value)?.name;
+      } else if (field.name === 'isSoftDeleted' && field.type === BOOL && !field.array) {
+        nodes.deleted[i] = reader.byte();
       } else if (field.name === 'styleType') {
         nodes.styles[i] = 1;
         walker.field(reader, field);
@@ -209,8 +216,10 @@ function choose(message: Buffer, { node, walker }: Types, nodes: Nodes, ids: str
   for (let i = 0; i < count; i++) if (nodes.canvas[i]) keep(i, n => toRead.push(n));
   for (const id of ids) {
     if (id === VARIABLES) {
+      // Figma does not show a deleted variable or style, and the engine does not tell them. What uses one still brings it.
+      const isGone = (i: number): boolean => nodes.deleted[i] === 1 || !!nodes.byGuid.get(nodes.sets[i] ?? '')?.some(set => nodes.deleted[set]);
       for (let i = 0; i < count; i++) {
-        if (nodes.styles[i] || nodes.types[i] === 'VARIABLE' || nodes.types[i] === 'VARIABLE_SET') subtree(i);
+        if ((nodes.styles[i] || nodes.types[i] === 'VARIABLE' || nodes.types[i] === 'VARIABLE_SET') && !isGone(i)) subtree(i);
       }
       continue;
     }

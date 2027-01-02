@@ -135,9 +135,9 @@ ic_sliders.svg 20x20, drawing 18.3x15, stroke #f5f5f5 (Icon/Brand/On Brand) 2 ce
 
 ```console
 $ underpeel tokens design.fig
-design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
-Colors (deprecated): 3 color; modes Default Light (default) | Default Dark
-Color: 137 color; modes SDS Light (default) | SDS Dark
+design.fig: 6 collections, 347 variables. Ask one: underpeel tokens design.fig --collection "Color"
+Color: 136 color; modes SDS Light (default) | SDS Dark
+Color Primitives: 100 color; mode Value
 ...
 ```
 
@@ -154,6 +154,7 @@ Size; mode Default
   ...
 ```
 
+- The list has the collections of the file, as the variables panel of Figma shows them. A variable or a collection that was deleted in Figma stays in the `.fig`, and underpeel leaves it out, unless something still uses it.
 - The values are in the order of the modes. `(White/1000)` is the variable that this one points at.
 - `(Scale 03 in Desktop)`: the other collection has modes too, and the file does not say which one goes with yours. underpeel takes the mode of the same name, or the default one, and names it.
 - `web var(...)` is the name in code, when the design declares one.

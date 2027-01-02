@@ -255,12 +255,16 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
 /** The ids as the cut has them, each one once. */
 const distinct = (ids: string[]): string[] => [...new Set(ids.map(id => NODE_ID.test(id) ? id.replaceAll('-', ':') : id))];
 
-/** A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again. */
+/**
+ * A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again.
+ * All the variables always have a cut: it leaves out the deleted ones, which the engine does not tell from the others.
+ */
 async function cutOf(
   file: string, ids: string[], limit: number | undefined, turn: Turn, room?: () => Promise<number | undefined>,
 ): Promise<Cut | undefined> {
   const found = await stat(file).catch(() => undefined);
-  if (!found || (canvasSize(file) ?? 0) < WORTH_CUTTING) return undefined;
+  const size = canvasSize(file);
+  if (!found || size === undefined || (size < WORTH_CUTTING && !ids.every(id => id === VARIABLES))) return undefined;
   const wanted = distinct(ids);
   const key = JSON.stringify([absolute(file), found.size, found.mtimeMs]);
   const known = knownCut(key, wanted);
