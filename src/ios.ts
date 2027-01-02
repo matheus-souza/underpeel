@@ -77,7 +77,9 @@ export function parseIos(text: string, path: string, width: number, asked?: stri
   // can have other things above and below, so the top and the end stay unknown.
   if (asked !== undefined && hugs(named) && Math.abs(named.box[2] - width) > 1) {
     let outer = named.above;
-    while (outer && Math.abs(outer.box[2] - width) > 1) outer = outer.above;
+    // The sides of a list that moved are not the ones of its page.
+    while (outer && Math.abs(outer.box[2] - width) > 1 && !moved(outer, 'x')) outer = outer.above;
+    if (outer && moved(outer, 'x')) outer = undefined;
     if (outer) root = [outer.box[0], root[1], outer.box[2], root[3]];
     for (const side of outer ? ['top', 'bottom'] as const : ['top', 'right', 'bottom', 'left'] as const) open.add(side);
   }

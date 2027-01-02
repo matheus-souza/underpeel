@@ -99,3 +99,9 @@ test('a state after a name or a value is not a part of it, and the main window i
   assert.equal(read(text, 'field', 50).root[1], 40);
   assert.deepEqual(read(text.replace('    Window (Main)', `${view(1, 'Window', [0, 0, 9, 9])}    Window (Main)`)).root, [0, 0, 200, 400]);
 });
+
+test('a page of a list that moved to a side does not take the sides of the list', () => {
+  const page = (x: number): unknown => read(screen(view(2, 'ScrollView', [0, 20, 200, 200]), view(3, 'Other', [x, 36, 168, 20], "identifier: 'page'"), view(4, 'StaticText', [x, 36, 168, 20], "label: 'a'")), 'page').open;
+  assert.deepEqual(page(16), ['top', 'bottom']);
+  assert.deepEqual(page(-84), ['top', 'right', 'bottom', 'left']);
+});
