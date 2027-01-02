@@ -28,6 +28,10 @@ interface Sample {
   screens: string[];
 }
 
+/** The gap variables of `audit`, which are the only part that changes: a cut leaves out the deleted ones. */
+const withoutGaps = (answer: string): string =>
+  answer.replace(/^gap variables in this file: .*\n/m, '').replace(/"variables": ?\[[^\]]*\],?/, '');
+
 export function compareCli({ file, node, screens }: Sample): void {
   const calls = [
     ['measure', file, node], ['measure', file, node, '--all', '--json'],
@@ -41,7 +45,8 @@ export function compareCli({ file, node, screens }: Sample): void {
     test(`${args.join(' ')}: the same with and without the cut`, async () => {
       const whole = await cli(args, { UNDERPEEL_CUT: 'off' });
       assert.ok(!whole.startsWith('failed'), whole);
-      assert.equal(await cli(args), whole);
+      const same = args[0] === 'audit' ? withoutGaps : (answer: string): string => answer;
+      assert.equal(same(await cli(args)), same(whole));
     });
   }
 

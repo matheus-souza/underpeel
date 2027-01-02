@@ -60,11 +60,11 @@ São o tempo e o pico de memória num computador com Linux. Os três primeiros s
 
 - `measure`, `props`, `render`, `review`, `screens`, `compare`, `tokens`, `audit` e `tree` leem um recorte.
 - `find` lê o arquivo inteiro. Quando o arquivo não cabe no motor, ele busca em grupos de páginas, cada um em um recorte. Acha as mesmas camadas, mas a ordem pode mudar entre resultados do mesmo tipo. Demora mais: dezenas de segundos em um arquivo de 57 MB, e minutos para uma palavra comum com um `--limit` alto. Com `--node`, a busca lê um recorte, mas os nomes das telas dos resultados vêm do arquivo inteiro. Quando ele não cabe no motor, os nomes vêm de um recorte da página. Se isso também falha, os resultados vêm com um aviso que diz o motivo.
-- Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais. Acima disso, o `measure` também pode custar um pouco mais com o recorte, mas o `props` pode custar muito menos.
+- Um arquivo pequeno, com `canvas.fig` abaixo de 750 kB, vai inteiro para o motor: ali o recorte custa mais. Acima disso, o `measure` também pode custar um pouco mais com o recorte, mas o `props` pode custar muito menos. O `tokens` de um arquivo inteiro sempre lê um recorte, que deixa de fora as variáveis apagadas.
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
 - Um programa pequeno em Rust faz o recorte. Onde ele não roda, um mais lento em Node o faz, com a mesma resposta. `UNDERPEEL_CUT=node` usa sempre esse.
-- `UNDERPEEL_CUT=off` desliga o recorte.
+- `UNDERPEEL_CUT=off` desliga o recorte. O `tokens` e o `audit` então também mostram as variáveis apagadas.
 
 ## Respostas guardadas
 

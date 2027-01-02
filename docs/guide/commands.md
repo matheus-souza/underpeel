@@ -55,7 +55,7 @@ Without `underpeel.json`, or without `scale` in it, `audit` judges no value. It 
 ```console
 $ underpeel audit design.fig 175:4454
 Footer [175:4454]: no scale, 6 values in 28 declared spacings, 4 skipped (size, alignment or position sets them)
-gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 60, 64, 96, 160
+gap variables in this file: 0, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 160
 12 ×18: Text Link List [I175:4454;2162:8659] y Text Link List Item → Text Link List Item
 16 ×3: Button List [I175:4454;78:26377] x X Logo → Logo Instagram
 28 = 16 + 12 ×3: Text Link List [I175:4454;2162:8659] y Title → Text Link List Item

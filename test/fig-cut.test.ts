@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cutMessage as cutOnly, PAGES, VARIABLES, type Cut } from '../src/fig/cut-message.ts';
+import { cutMessage as cutOnly, LISTED, PAGES, VARIABLES, type Cut } from '../src/fig/cut-message.ts';
 import { FigFormatError } from '../src/fig/error.ts';
 import { parseSchema, Reader } from '../src/fig/kiwi.ts';
 import { canvasBytes, encode, entry, guid, node, schemaBytes, SPEC, writeFig, type Spec } from './fig-fixture.ts';
@@ -256,6 +256,33 @@ test('the pages alone, and the variables with the styles, are selectors in place
   assert.equal(kept(VARIABLES), 6);
 });
 
+/** The made-up schema with what the variables have. */
+const WITH_VARIABLES: Spec = SPEC.map((d): Spec[number] => d[0] === 'NodeType' ? [d[0], d[1], [...d[2], 'VARIABLE', 'VARIABLE_SET']]
+  : d[0] === 'NodeChange' ? [d[0], d[1], [...d[2], 'styleType:uint', 'isSoftDeleted:bool', 'variableSetID:Ref']] : d);
+
+test('the list of the variables leaves out a deleted one and one of a deleted collection, and the names have all', () => {
+  const variable = (id: string, set: string, more = {}) => node(id, 'VARIABLE', '0:2', { variableSetID: ref(set), ...more });
+  const nodes = [...BASE, node('3:1', 'VARIABLE_SET', '0:2', { isSoftDeleted: false }), variable('3:2', '3:1'), variable('3:3', '3:1', { isSoftDeleted: true }),
+    node('4:1', 'VARIABLE_SET', '0:2', { isSoftDeleted: true }), variable('4:2', '4:1'),
+    // Styles: a deleted one is no reason to keep a deleted variable.
+    node('5:1', 'TEXT', '0:2', { styleType: 1, isSoftDeleted: true, refs: [ref('3:3')] }), node('5:2', 'TEXT', '0:2', { styleType: 1 }),
+    // A variable of a library has the key of its collection.
+    node('6:1', 'VARIABLE', '0:2', { variableSetID: { key: 'far' } }), node('7:1', 'FRAME', '0:1', { refs: [ref('4:2'), ref('3:3')] })];
+  const kept = (...ids: string[]) => {
+    const result = cutMessage(encode({ nodeChanges: nodes }, WITH_VARIABLES), ids, WITH_VARIABLES);
+    assert.ok(result.cut);
+    return result.nodes.kept - CANVASES.length;
+  };
+  // The collection, its variable and the one of the library.
+  assert.equal(kept(LISTED), 3);
+  assert.equal(kept(VARIABLES), 8);
+  // The layer, its two variables and their collections.
+  assert.equal(kept('7:1'), 5);
+  // A variable that points at a deleted one brings it.
+  nodes.push(variable('3:4', '3:1', { refs: [ref('3:3')] }));
+  assert.equal(kept(LISTED), 5);
+});
+
 test('a schema that gives its fields any number costs little memory', { skip: NATIVE === undefined }, () => {
   // Each definition has one field with a high number. `ulimit` stops a program that takes memory by that number.
   const many: Spec = Array.from({ length: 12_000 }, (_, i) => [`D${i}`, 2, ['x:uint']]);
@@ -294,6 +321,16 @@ test('many records of one id cost linear time', () => {
   assert.ok(result.cut);
   assert.deepEqual(result.nodes, { kept: 20_002, total: 20_002 });
   assert.ok(performance.now() - started < 5000);
+});
+
+test('many collections of one id cost linear time', () => {
+  const nodes = [DOCUMENT, PAGE, ...Array.from({ length: 20_000 }, () => node('3:1', 'VARIABLE_SET', '0:1')),
+    ...Array.from({ length: 20_000 }, (_, i) => node(`4:${i}`, 'VARIABLE', '0:1', { variableSetID: ref('3:1') }))];
+  const message = encode({ nodeChanges: nodes }, WITH_VARIABLES), started = performance.now();
+  const result = cutMessage(message, [LISTED], WITH_VARIABLES);
+  assert.ok(result.cut);
+  assert.deepEqual(result.nodes, { kept: 40_002, total: 40_002 });
+  assert.ok(performance.now() - started < 2000);
 });
 
 test('many interactions to one id with many records cost linear time', () => {

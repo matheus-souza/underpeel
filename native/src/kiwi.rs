@@ -19,7 +19,7 @@ const NONE: u32 = u32::MAX;
 
 /// What a field is for the cut, by its name.
 #[derive(Clone, Copy, PartialEq)]
-pub enum Role { Other, Guid, Parent, Type, StyleType, Key, NotFollowed, Interactions }
+pub enum Role { Other, Guid, Parent, Type, StyleType, Key, Deleted, Set, NotFollowed, Interactions }
 
 pub struct Field { pub name: String, pub ty: i32, pub array: bool, pub value: u32, pub role: Role, blob: bool }
 /// `by` gives the place of a field by its number, and `rare` does it for a number too large for a table of that size.
@@ -83,6 +83,8 @@ fn role(name: &str) -> Role {
         "type" => Role::Type,
         "styleType" => Role::StyleType,
         "key" => Role::Key,
+        "isSoftDeleted" => Role::Deleted,
+        "variableSetID" => Role::Set,
         // They point to other nodes, and a response does not show them.
         "handoffStatusMap" | "ancestorPathBeforeDeletion" | "detachedSymbolId" | "hyperlink" | "editInfo" => Role::NotFollowed,
         "prototypeInteractions" => Role::Interactions,

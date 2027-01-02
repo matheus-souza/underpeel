@@ -7,6 +7,7 @@ Before figlens 0.15.0, the engine loaded the whole `.fig` to answer about one no
 - Node does not start under `ulimit -v`. The cut limits its heap (`--max-old-space-size`) and the size of each part that it decompresses.
 - Only a `canvas.fig` of 750 kB or more is cut. Below that, the whole file costs less.
 - `variables` without a node and the list of pages also read a cut: the output was the same, byte by byte, on the public samples.
+- The list of the variables (`tokens` of a file and the gap variables of `audit`) has a cut of its own, for a file of any size. Figma keeps what a person deletes in the `.fig`, and the engine does not tell it: this cut leaves it out. When it fails, a warning says so, and the answer is not saved. The reads that only need names have all the variables, because a layer can still use a deleted one.
 
 ## Fallback rule
 

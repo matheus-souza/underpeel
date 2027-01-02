@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { answerKey, answersEnabled, cacheFolder, identity, savedAnswer, saveAnswer, sweepAnswers } from './answers.ts';
 import { cutEnabled, cutInNode, type Cut, keepCut, knownCut, newCutDir, removeCutDir, removeCuts, sweepCuts } from './cuts.ts';
 import { canvasSize, WORTH_CUTTING, worthCutting, type CutResult } from './fig/cut-file.ts';
-import { NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
+import { LISTED, NODE_ID, PAGES, VARIABLES } from './fig/cut-message.ts';
 import { CUT_ENTRY, nativeCut } from './fig/entry.ts';
 import { debug } from './debug.ts';
 import {
@@ -255,12 +255,16 @@ async function writeCut(file: string, ids: string[], limit: number | undefined, 
 /** The ids as the cut has them, each one once. */
 const distinct = (ids: string[]): string[] => [...new Set(ids.map(id => NODE_ID.test(id) ? id.replaceAll('-', ':') : id))];
 
-/** A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again. */
+/**
+ * A cut of the file with these nodes, when the file is worth one. A cut of the same command that has them serves again.
+ * The list of the variables always has a cut: it leaves out the deleted ones, which the engine does not tell from the others.
+ */
 async function cutOf(
   file: string, ids: string[], limit: number | undefined, turn: Turn, room?: () => Promise<number | undefined>,
 ): Promise<Cut | undefined> {
   const found = await stat(file).catch(() => undefined);
-  if (!found || (canvasSize(file) ?? 0) < WORTH_CUTTING) return undefined;
+  const size = canvasSize(file);
+  if (!found || size === undefined || (size < WORTH_CUTTING && !ids.includes(LISTED))) return undefined;
   const wanted = distinct(ids);
   const key = JSON.stringify([absolute(file), found.size, found.mtimeMs]);
   const known = knownCut(key, wanted);
@@ -457,9 +461,12 @@ async function run(args: string[], ids?: string[], words?: (said: string) => str
     debug(`${args[0]}: a saved answer`);
     return known;
   }
-  const answer = await ask(engine, cutting, args, ids, words, onlyCut, also);
+  const { answer, whole } = await ask(engine, cutting, args, ids, words, onlyCut, also);
+  // The cut failed, and only it leaves out the deleted variables: the next read tries it again.
+  const withDeleted = whole && !!ids?.includes(LISTED);
+  if (withDeleted && cutting) console.error('warning: the list of variables can have some that were deleted in Figma: the file could not be cut');
   // A file that changed during the read has another key now.
-  if (key !== undefined && key === answerKey(engine, args, ids)) {
+  if (key !== undefined && !withDeleted && key === answerKey(engine, args, ids)) {
     saveAnswer(key, args, answer);
     sweepAnswers();
   }
@@ -473,7 +480,7 @@ async function run(args: string[], ids?: string[], words?: (said: string) => str
  */
 async function ask(
   engine: string, cutting: boolean, args: string[], ids?: string[], words = (said: string): string => said, onlyCut = false, also: string[] = [],
-): Promise<string> {
+): Promise<{ answer: string; whole: boolean }> {
   const [command, file] = args as [string, string];
   const before = stops;
   const cancel = (): never => { throw new Cancelled('the call was cancelled'); };
@@ -543,7 +550,7 @@ async function ask(
         { ...ran, stderr: words(ownWords(ran.stderr.trim())) },
         { phase: 'whole', limit: own, asked, file, command, narrow: ids !== undefined, head: headOf(file), program: engine, given: !!process.env['UNDERPEEL_ENGINE'] },
       )) });
-      if (answer !== undefined) return answer;
+      if (answer !== undefined) return { answer, whole: true };
       if (stops !== before) cancel();
       // The usual read shares the memory with the open engine.
       limit = memoryLimit();
@@ -567,7 +574,7 @@ async function ask(
       const inJson = (path: string): string => JSON.stringify(path).slice(1, -1);
       const said = (text: string): string => text.replaceAll(inJson(part), () => inJson(file)).replaceAll(part, () => file);
       try {
-        return said(await read(args.with(1, part), 'cut'));
+        return { answer: said(await read(args.with(1, part), 'cut')), whole: false };
       } catch (error) {
         // A node that the cut does not have is not in the file either: the whole file gives the same error.
         if (!(error instanceof EngineError) || error.kind === 'node') throw error;
@@ -580,7 +587,7 @@ async function ask(
     const memory = { limit: most, asked, total: readMemory()?.total ?? totalmem() / 1024 / 1024 };
     if (onlyCut && ofTheCut) throw ofGroup(ofTheCut, memory);
     try {
-      return await read(args, 'whole');
+      return { answer: await read(args, 'whole'), whole: true };
     } catch (error) {
       if (!(error instanceof EngineError)) throw error;
       if (ofTheCut) throw both(error, ofTheCut, memory);
@@ -617,17 +624,16 @@ function nameComponents(node: EngineNode, { components = {}, componentSets = {} 
   for (const child of node.children ?? []) nameComponents(child, { components, componentSets });
 }
 
-/** With `variables`, the cut has every variable too, for a command that reads them next: it makes one cut, not two. */
-async function readReply(file: string, node: string, variables = false): Promise<EngineReply & { document: EngineNode }> {
-  const reply = parsed<EngineReply>(await run(['nodes', file, node], [node], undefined, false, variables ? [VARIABLES] : []));
+async function readReply(file: string, node: string): Promise<EngineReply & { document: EngineNode }> {
+  const reply = parsed<EngineReply>(await run(['nodes', file, node], [node]));
   if (!reply.document?.id) throw badAnswer('the engine returned no document for this node');
   nameComponents(reply.document, reply);
   return reply as EngineReply & { document: EngineNode };
 }
 
-/** Reads one node with its instances expanded and its final geometry. `variables` as in `readReply`. */
-export async function readNode(file: string, node: string, variables = false): Promise<DesignNode> {
-  return (await readReply(file, node, variables)).document;
+/** Reads one node with its instances expanded and its final geometry. */
+export async function readNode(file: string, node: string): Promise<DesignNode> {
+  return (await readReply(file, node)).document;
 }
 
 export interface Names {
@@ -649,7 +655,8 @@ export async function readNodeAndNames(file: string, node: string): Promise<Node
 
 /**
  * Reads many nodes with one read of the file, in the order of `nodes`, each an id or a Figma link. The engine takes
- * an argument that starts with a dash as an option: the caller gives only ids and links. `variables` as in `readReply`.
+ * an argument that starts with a dash as an option: the caller gives only ids and links. With `variables`,
+ * the cut has every variable too, for a command that reads their names next: it makes one cut, not two.
  */
 export async function readNodesAndNames(file: string, nodes: string[], variables = false): Promise<Names & { documents: DesignNode[] }> {
   const output = await run(['nodes', file, '--ids', ...nodes], nodes, undefined, false, variables ? [VARIABLES] : []);
@@ -1099,7 +1106,7 @@ interface Variable { id: string; resolvedType?: string; scopes?: string[]; value
  * gap, in every mode. A name or an open scope would be a guess. Negative values pull layers together and are left out.
  */
 export async function readGapVariables(file: string): Promise<number[]> {
-  const { variables = [] } = parsed<{ variables?: Variable[] }>(await run(['variables', file], [VARIABLES]));
+  const { variables = [] } = parsed<{ variables?: Variable[] }>(await run(['variables', file], [LISTED]));
   const byId = new Map(variables.map(v => [v.id, v]));
   /** The numbers of a value. An alias gives the numbers of its variable, and `seen` stops a cycle. */
   const numbers = (value: VariableValue, seen: Set<string>): number[] => {
@@ -1184,7 +1191,7 @@ export async function readTokens(file: string, node?: string): Promise<TokenFile
       codeSyntax?: Record<string, string>; valuesByMode?: Record<string, Given> }[];
     missingVariables?: string[];
     _figlens?: { extendedCollections?: unknown[] };
-  }>(await run(['variables', file, ...(node === undefined ? [] : [node])], [node ?? VARIABLES]));
+  }>(await run(['variables', file, ...(node === undefined ? [] : [node])], [node ?? LISTED]));
   if (!variables) throw badAnswer('the engine returned no variables');
   const raw = (value: Exclude<Given, null>): RawValue =>
     typeof value === 'object' && value.id !== undefined ? { alias: value.id } : value as RawValue;

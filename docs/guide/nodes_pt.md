@@ -135,9 +135,9 @@ O `tokens` dá o tema do design: cada variável com o valor em cada modo, como c
 
 ```console
 $ underpeel tokens design.fig
-design.fig: 9 collections, 381 variables. Ask one: underpeel tokens design.fig --collection "Colors (deprecated)"
-Colors (deprecated): 3 color; modes Default Light (default) | Default Dark
-Color: 137 color; modes SDS Light (default) | SDS Dark
+design.fig: 6 collections, 347 variables. Ask one: underpeel tokens design.fig --collection "Color"
+Color: 136 color; modes SDS Light (default) | SDS Dark
+Color Primitives: 100 color; mode Value
 ...
 ```
 
@@ -154,6 +154,7 @@ Size; mode Default
   ...
 ```
 
+- A lista tem as coleções do arquivo, como o painel de variáveis do Figma mostra. Uma variável ou coleção apagada no Figma continua no `.fig`, e o underpeel a deixa de fora, a não ser que uma variável da lista ainda aponte para ela.
 - Os valores seguem a ordem dos modos. `(White/1000)` é a variável para onde esta aponta.
 - `(Scale 03 in Desktop)`: a outra coleção também tem modos, e o arquivo não diz qual combina com o seu. O underpeel usa o modo de mesmo nome, ou o padrão, e diz qual foi.
 - `web var(...)` é o nome no código, quando o design declara um.

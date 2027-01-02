@@ -19,7 +19,7 @@ export const auditCommand: Command<string> = {
     if (values.config === '') throw new UsageError('--config needs a file');
     // The config comes first: reading the .fig is the slow step.
     const scale = (await findConfig(values.config))?.config.scale;
-    const root = await readNode(file, node, !scale);
+    const root = await readNode(file, node);
     if (scale) {
       const result = audit(measure(root), scale);
       return values.json ? JSON.stringify(result) : formatAudit(root, result);
