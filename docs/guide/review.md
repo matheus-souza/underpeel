@@ -152,7 +152,7 @@ Platform=Mobile [321:11146]
 - A SwiftUI button is one element. The space between its edge and its text is unknown. The border of a field is not in the tree either.
 - An image that the app hides from accessibility is not in the tree.
 - iOS 26 draws a sheet of half height a little smaller, at about 96%, and its spaces too. A warning gives the two widths. Open the sheet to its full height before you save the tree.
-- The space at the end of a list is unknown, and a list inside the node that is not at its start is refused.
+- The space at the end of a list is unknown, and a list inside the node that is not at its start is refused. When its bar is hidden, a move of a few points does not show.
 - `or a padding in the view`, the start of the screen, the width, and the rules for other texts are as in Android.
 - The file has the texts of the screen. Do not commit it. The limit is 5,000 elements.
 

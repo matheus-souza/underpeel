@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { checkPage } from '../src/check-page.ts';
 import { isIos, parseIos } from '../src/ios.ts';
 import type { DesignNode } from '../src/node.ts';
-import type { Rect } from '../src/page.ts';
+import type { Page, Rect } from '../src/page.ts';
 
 /** One element, two spaces deeper than the one around it. */
 const view = (depth: number, kind: string, [x, y, width, height]: Rect, about = ''): string =>
@@ -93,6 +93,10 @@ test('the empty view behind a SwiftUI list starts before it, and the list did no
   const text = (y: number): string => view(4, 'StaticText', [32, y, 50, 20], "label: 'a'");
   assert.deepEqual(read(list(62, text(72)), 'list').items.map(item => [item.text, item.loose]), [[undefined, undefined], ['a', undefined]]);
   assert.throws(() => read(list(-10, text(0)), 'list'), /is not at its start/);
+  // An empty view that ends inside the list is a part of what moved.
+  const moved = (empty: Rect): Page => read(screen(view(2, 'ScrollView', [0, 0, 200, 300], "identifier: 'list'"), view(3, 'Other', empty), view(3, 'StaticText', [32, 72, 50, 20], "label: 'a'")), 'list');
+  assert.throws(() => moved([0, -80, 200, 120]), /is not at its start/);
+  assert.deepEqual(moved([-60, 0, 100, 60]).items[0]!.loose, ['x']);
 });
 
 test('the end of a list, or of a view with more content than its place, is unknown', () => {

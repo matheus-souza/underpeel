@@ -152,7 +152,7 @@ Platform=Mobile [321:11146]
 - Um botão do SwiftUI é um só elemento. O espaço entre a borda e o texto dele é desconhecido. A borda de um campo também não está na árvore.
 - Uma imagem que o app esconde da acessibilidade não está na árvore.
 - O iOS 26 desenha uma folha de meia altura um pouco menor, a cerca de 96%, com os espaços também menores. Um aviso mostra as duas larguras. Abra a folha até a altura total antes de salvar a árvore.
-- O espaço do fim de uma lista é desconhecido, e uma lista dentro do nó que não está no início é recusada.
+- O espaço do fim de uma lista é desconhecido, e uma lista dentro do nó que não está no início é recusada. Com a barra escondida, um deslocamento de poucos pontos não aparece.
 - `or a padding in the view`, o início da tela, a largura e as regras para outros textos são como no Android.
 - O arquivo tem os textos da tela. Não faça commit dele. O limite é de 5.000 elementos.
 
