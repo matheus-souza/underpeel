@@ -73,6 +73,10 @@ test('codex and antigravity share one folder, and ~/.agents does not say that th
   assert.equal((await install(at)).text, `installed .agents/${PATH} (codex and antigravity)`);
   await install(at, { global: true });
   assert.deepEqual(files(at.home), [`.agents/${PATH}`]);
+  // A file in the place of the folder is no agent, and stops no other one.
+  const odd = setup('claude');
+  writeFileSync(join(odd.home, '.gemini'), '');
+  assert.equal((await install(odd)).text, `installed .claude/${PATH} (claude)`);
   await assert.rejects(install(setup('agents', 'gemini')), /no agent found .*\.codex, \.gemini\/antigravity-cli/);
 });
 

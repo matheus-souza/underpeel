@@ -209,7 +209,7 @@ prefix_rule(
 )
 ```
 
-underpeel also works inside the sandbox of Codex. In `read-only`, it writes no file: a large file can need `workspace-write`.
+underpeel also works inside the sandbox of Codex. In `read-only`, it writes no file: a large file can need `workspace-write`. With npm, run one command outside the sandbox first: it downloads the engine.
 
 MCP, in `~/.codex/config.toml`. The last line lets Codex call the tools without asking:
 

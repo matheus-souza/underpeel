@@ -209,7 +209,7 @@ prefix_rule(
 )
 ```
 
-O underpeel também funciona dentro da caixa de areia do Codex. Em `read-only`, ele não grava arquivo: um arquivo grande pode precisar de `workspace-write`.
+O underpeel também funciona dentro da caixa de areia do Codex. Em `read-only`, ele não grava arquivo: um arquivo grande pode precisar de `workspace-write`. Com o npm, rode antes um comando fora dela: ele baixa o motor.
 
 MCP, no `~/.codex/config.toml`. A última linha deixa o Codex chamar as ferramentas sem perguntar:
 

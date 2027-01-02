@@ -62,21 +62,25 @@ async function skillLine(agent: Agent, { home, cwd }: System, wanted: string): P
     ...(resolve(cwd) === resolve(home) ? [] : [AGENTS[agent].project, ...OTHER_SKILLS[agent][1]])
       .map(folder => ({ base: cwd, folder, shown: folder, global: false })),
   ];
-  const found: { state: string; shown: string; global: boolean }[] = [];
+  const found: { state: string; folder: string; shown: string; global: boolean }[] = [];
   for (const { base, folder, shown, global } of places) {
     let content: string | null;
     try {
       content = await read(join(base, folder, ...INSIDE));
     } catch {
-      found.push({ state: 'not readable', shown, global });
+      found.push({ state: 'not readable', folder, shown, global });
       continue;
     }
     if (content === null) continue;
-    found.push({ state: content === wanted ? 'current' : isIntact(content) ? 'old' : 'changed', shown, global });
+    found.push({ state: content === wanted ? 'current' : isIntact(content) ? 'old' : 'changed', folder, shown, global });
   }
   const list = found.map(one => `${one.state} in ${one.shown}`).join(', ');
   const old = found.find(one => one.state === 'old');
-  if (old) return `${agent} skill: ${list}: run underpeel init${old.global ? ' -g' : ''} --agent ${agent}`;
+  if (old) {
+    // The folder can be the one of another agent: init writes in it only for that one.
+    const owner = [agent, ...NAMES].find(name => AGENTS[name][old.global ? 'global' : 'project'] === old.folder) ?? agent;
+    return `${agent} skill: ${list}: run underpeel init${old.global ? ' -g' : ''} --agent ${owner}`;
+  }
   if (found.some(one => one.state !== 'current')) return `${agent} skill: ${list}: move or delete that file, then run underpeel init`;
   if (found.length) return `ok ${agent} skill: ${list}`;
   if (!await exists(join(home, AGENTS[agent].home)).catch(() => null)) return `ok ${agent}: not found on this computer`;

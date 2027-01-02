@@ -47,7 +47,7 @@ export async function packagedSkill(): Promise<string> {
 }
 
 export const exists = async (path: string) => lstat(path).catch((error: NodeJS.ErrnoException) => {
-  if (error.code === 'ENOENT') return null;
+  if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
   throw error;
 });
 
