@@ -18,7 +18,8 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), 'underpeel-cuts-test-')));
 /** The folders of the cuts, apart from those of the other tests. */
 const temp = join(dir, 'tmp');
 mkdirSync(temp);
-Object.assign(process.env, { XDG_CACHE_HOME: dir, TMPDIR: temp });
+// A saved answer calls no engine, and these tests count the calls.
+Object.assign(process.env, { XDG_CACHE_HOME: dir, TMPDIR: temp, UNDERPEEL_CACHE: 'off' });
 // These tests stop and delay the program in Node. The Rust one has its own tests at the end.
 process.env['UNDERPEEL_CUT'] = 'node';
 const inherited = { ...process.env };
