@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/matheus-souza/underpeel/main/instal
 ~/.local/bin/underpeel init -g
 ```
 
-The first command installs underpeel. The second one gives the skill to the agents that you have: Claude Code, GitHub Copilot and Kiro. With npm: `npm install -g underpeel`. See [all the ways to install](docs/guide/install.md).
+The first command installs underpeel. The second one gives the skill to the agents that you have: Claude Code, GitHub Copilot, Kiro, Codex and Antigravity. With npm: `npm install -g underpeel`. See [all the ways to install](docs/guide/install.md).
 
 **Read your first screen**
 

@@ -13,7 +13,7 @@ npm install -g underpeel
 underpeel init -g
 ```
 
-`init` gives the skill to the agents that you have: Claude Code, GitHub Copilot and Kiro. The first read of a file downloads the engine and checks its SHA-256. Without Node.js, use [the installer](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/install.md).
+`init` gives the skill to the agents that you have: Claude Code, GitHub Copilot, Kiro, Codex and Antigravity. The first read of a file downloads the engine and checks its SHA-256. Without Node.js, use [the installer](https://github.com/matheus-souza/underpeel/blob/main/docs/guide/install.md).
 
 For an agent that uses MCP:
 

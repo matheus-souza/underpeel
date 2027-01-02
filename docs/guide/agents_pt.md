@@ -13,6 +13,8 @@ Cada agente precisa de três coisas: a skill, a permissão para executar `underp
 | Claude Code | `.claude/skills`, `~/.claude/skills` | `permissions` no settings.json | Testado: 2.1.358 no Linux (2026-12-27), só com MCP e só com a skill |
 | Kiro CLI e IDE | `.kiro/skills`, `~/.kiro/skills` | `permissions.yaml` (CLI 3, IDE), `toolsSettings` (CLI 2) | Testado: CLI 3.14.0 no Linux e no macOS (2027-01-01), com os motores V2 e V3, só com MCP, só com a skill e com um agente customizado. IDE 1.7.124 no macOS (2027-01-01), só com MCP e só com a skill, e com o `permissions.yaml` |
 | GitHub Copilot CLI | `.github/skills`, `~/.copilot/skills` | `--allow-tool` | Testado: 1.0.129 no Linux (2026-12-27) e no macOS (2027-01-01), só com MCP e só com a skill |
+| Codex CLI | `.agents/skills`, `~/.agents/skills` | `~/.codex/rules` | 0.180.0 no macOS (2027-01-01): ele lista a skill, a regra vale, e o underpeel roda na caixa de areia dele. Nenhuma tarefa com modelo |
+| Antigravity CLI | `.agents/skills`, `~/.agents/skills` | `permissions` no settings.json | Testado: 1.6.7 no macOS (2027-01-01), só com MCP e só com a skill |
 | VS Code com Copilot | `.github/skills`, `~/.copilot/skills` | `chat.tools.terminal.autoApprove` | Só documentação |
 
 O servidor MCP em si é testado no Linux com um cliente de teste, nas versões 2024-11-05, 2025-06-18 e 2025-11-25 do protocolo.
@@ -188,6 +190,60 @@ MCP:
 copilot mcp add underpeel -- underpeel mcp
 # With the full path:
 copilot mcp add underpeel -- "$HOME/.local/bin/underpeel" mcp
+```
+
+### Codex
+
+Instale a skill. O Codex e o Antigravity leem a mesma pasta:
+
+```bash
+underpeel init -g --agent codex
+```
+
+Libere só o underpeel, no `~/.codex/rules/default.rules`:
+
+```python
+prefix_rule(
+    pattern = ["underpeel"],
+    decision = "allow",
+)
+```
+
+O underpeel também funciona dentro da caixa de areia do Codex. Em `read-only`, ele não grava arquivo: um arquivo grande pode precisar de `workspace-write`.
+
+MCP, no `~/.codex/config.toml`. A última linha deixa o Codex chamar as ferramentas sem perguntar:
+
+```toml
+[mcp_servers.underpeel]
+command = "underpeel"
+args = ["mcp"]
+default_tools_approval_mode = "approve"
+```
+
+### Antigravity CLI
+
+Instale a skill:
+
+```bash
+underpeel init -g --agent antigravity
+```
+
+Libere só o underpeel, no `~/.gemini/antigravity-cli/settings.json`. Acrescente as entradas à lista `allow` que você tem:
+
+```json
+{
+  "permissions": {
+    "allow": ["command(underpeel)", "mcp(underpeel/*)"]
+  }
+}
+```
+
+O terminal do `agy` tem uma caixa de areia que não lê fora do projeto. Por isso, o primeiro comando pode falhar com `operation not permitted`, e o agente o repete fora dela. Com `--print`, as ferramentas do MCP são negadas sem a regra `mcp`.
+
+MCP, no `~/.gemini/config/mcp_config.json`, ou no `.agents/mcp_config.json` de um projeto:
+
+```bash
+agy mcp add underpeel -- underpeel mcp
 ```
 
 ### VS Code

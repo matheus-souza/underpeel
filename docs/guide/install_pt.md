@@ -33,7 +33,7 @@ O pacote traz o motor, então o underpeel funciona sem internet. Com o npm, a pr
 
 **Avise o seu agente**
 
-O `underpeel init -g` instala a skill no Claude Code, no GitHub Copilot e no Kiro. O comando instala em cada agente que tem uma pasta na sua home. `--agent claude`, `copilot` ou `kiro` escolhe o agente, e você pode repetir a opção. Sem `-g`, a skill vai para o projeto atual. `--dry-run` só mostra as mudanças. Um arquivo de skill que você alterou fica como está.
+O `underpeel init -g` instala a skill no Claude Code, no GitHub Copilot, no Kiro, no Codex e no Antigravity. O comando instala em cada agente que tem uma pasta na sua home. `--agent claude`, `copilot`, `kiro`, `codex` ou `antigravity` escolhe o agente, e você pode repetir a opção. Sem `-g`, a skill vai para o projeto atual. `--dry-run` só mostra as mudanças. Um arquivo de skill que você alterou fica como está.
 
 Em outro agente, coloque isto nas instruções do seu projeto:
 
