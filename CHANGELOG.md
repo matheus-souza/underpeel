@@ -2,6 +2,13 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the merged pull requests: the `Release note:` of each one, or the title of a feature or a fix. Edit it in the pull request of the version.
 
+## 0.5.0 (2027-01-02)
+
+**New**
+- `review design.fig <node> tree.txt --root <identifier>` checks the spaces of an iOS screen, in SwiftUI or UIKit, from the tree that XCUITest prints (#79)
+- `review` checks the spaces of a Compose screen from the tree that its test kit prints: `review design.fig <node> tree.txt --density N --root <testTag>` (#78)
+- `review design.fig <node> screen.xml --density N` checks the spaces of an Android screen from the tree of `uiautomator`. It checks most spaces of a screen in Views, and few in Compose (#77)
+
 ## 0.4.0 (2027-01-01)
 
 **New**
