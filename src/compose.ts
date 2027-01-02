@@ -2,7 +2,7 @@
  * Reads the tree that the test kit of Compose prints with `printToString`, as the tree of a page. It is pure.
  * Its boxes do not have the touch target, which the tree of `uiautomator` gives in their place.
  */
-import type { Item, Page, Rect } from './page.ts';
+import { MAX_TEXT, type Item, type Page, type Rect } from './page.ts';
 
 interface Node { depth: number; box: Rect; tag?: string | undefined; about: string }
 
@@ -51,7 +51,7 @@ export function parseCompose(text: string, path: string, density: number, asked?
     if (depth <= sideways) sideways = scrolled(about, 'Horizontal', 'value') ? depth : Infinity;
     const loose = depth > sideways && { loose: ['x' as const] };
     if (!box[2] || !box[3]) return [];
-    const words = listOf(about, 'Text').replace(/\s+/g, ' ').slice(0, 200), typed = valueOf(about, 'EditableText')?.trim().slice(0, 200);
+    const words = listOf(about, 'Text').replace(/\s+/g, ' ').slice(0, MAX_TEXT), typed = valueOf(about, 'EditableText')?.trim().slice(0, MAX_TEXT);
     if (words) return [{ kind: 'text', box: dp(box), text: words, ...loose, inset: true }];
     // The text of a field can have a label and icons around it, in the same box.
     if (typed) return [{ kind: 'text', box: dp(box), text: typed, loose: ['x', 'y'] }];

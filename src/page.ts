@@ -23,6 +23,8 @@ export interface Page {
   open?: Side[];
 }
 
+/** The start of a text tells it from the others. A reader keeps no more of it. */
+export const MAX_TEXT = 200;
 /** No page is larger, in px. */
 const MAX_PX = 1e6;
 /** Above this, the search for the layers takes too much memory and time. */

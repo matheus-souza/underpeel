@@ -1,5 +1,5 @@
 /** Reads the tree that `uiautomator dump` gives of an Android screen, as the tree of a page. It is pure. */
-import type { Item, Page, Rect } from './page.ts';
+import { MAX_TEXT, type Item, type Page, type Rect } from './page.ts';
 
 interface View { about: Record<string, string>; box: Rect; children: View[] }
 
@@ -89,7 +89,7 @@ export function parseScreen(xml: string, path: string, density: number, asked?: 
         return axis === 0 && starts && ends ? false : ends || (i > 0 && starts);
       }));
     const loose = { ...(unknown.length && { loose: unknown.map(axis => axis ? 'y' as const : 'x' as const) }) };
-    const text = (about.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const text = (about.text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
     if (box[2] && box[3] && view !== root) {
       if (text && name.endsWith('TextView')) items.push({ kind: 'text', box: dp(box), text, ...loose, inset: true });
       else if (text) {

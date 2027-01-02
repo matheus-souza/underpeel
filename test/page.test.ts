@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { checkPage } from '../src/check-page.ts';
 import type { DesignNode } from '../src/node.ts';
 import { pageScript } from '../src/page-script.ts';
-import { parsePage, type Item, type Page, type Rect } from '../src/page.ts';
+import { MAX_TEXT, parsePage, type Item, type Page, type Rect } from '../src/page.ts';
 import { leavesOf } from '../src/pair-page.ts';
 
 const WHITE = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }];
@@ -40,6 +40,20 @@ test('a page as the design has no difference, and a gap that changed has one lin
 
 test('other texts still find their layer, by the place and the box around them', () => {
   assert.deepEqual(lines(card(), built(12, ['Ana', 'A longer text', 'Save'])).lines, ['title > body: 8 12']);
+});
+
+test('a long text is found by its start, which is all that the tree of a screen keeps', () => {
+  const long = 'We use cookies for your experience. '.repeat(9);
+  const note = (gap: number, said: string): string[] => {
+    const root = node('note', 'FRAME', [0, 0, 200, 292], { layoutMode: 'VERTICAL', itemSpacing: 12, children: [label('title', 'Title', [0, 0, 40, 20]),
+      node('body', 'TEXT', [0, 32, 200, 220], { characters: long, fills: WHITE, style: { lineHeightPx: 22 } }), label('end', 'End', [0, 264, 30, 20])] });
+    const screen = page([0, 0, 200, 292], [text('Title', [0, 0, 40, 20]), text(said, [0, 20 + gap, 200, 220]), text('End', [0, 252 + gap, 30, 20])]);
+    return [...lines(root, screen).lines, ...checkPage(root, screen).missing.map(({ id }) => `no ${id}`)];
+  };
+  const cut = long.slice(0, MAX_TEXT);
+  assert.deepEqual([note(12, cut), note(20, cut)], [[], ['title > body: 12 20']]);
+  // A short text is never a cut one.
+  assert.deepEqual(note(12, 'We use cookies').slice(-1), ['no body']);
 });
 
 test('a text narrower than its box says nothing on the side that it is not aligned to', () => {
