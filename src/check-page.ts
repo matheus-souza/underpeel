@@ -33,7 +33,7 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   const known = new Map([...fits].flatMap(([leaf, fit]) => leaf.ids.map(id => [id, { leaf, fit }] as const)));
   const boxOf = (fit: Fit): Rect => around(fit.items.map(i => page.items[i]!.box));
   const place = (node: DesignNode, side: Side): number | undefined => {
-    if (node.id === root.id) return page.open?.some(one => one === side) ? undefined : sideOf(page.root, side);
+    if (node.id === root.id) return page.open?.includes(side) ? undefined : sideOf(page.root, side);
     const hit = known.get(node.id);
     if (!hit?.fit.sure) return undefined;
     const { leaf, fit } = hit, box = boxOf(fit), axis = AXIS[side];
@@ -104,6 +104,9 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
     const from = first.length ? reach(first, firstSide, spacing.kind === 'pair') : place(root, firstSide);
     const to = reach(second, secondSide, trailing);
     if (from === undefined || to === undefined) return undefined;
+    // A button with its text as one element does not say where the text is in it.
+    const [edge, content] = [first, second].map(nodes => nodes.length === 1 && known.get(nodes[0]!.id)?.fit);
+    if (page.native && spacing.kind === 'edge' && edge && content && boxOf(edge).every((value, i) => value === boxOf(content)[i])) return undefined;
     const [start, end] = trailing ? [to, from] : [from, to];
     if (!faces(AXIS[firstSide], first.length ? first : [root], second, start, end)) return undefined;
     return trailing ? from - to : to - from;

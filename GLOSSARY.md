@@ -28,7 +28,7 @@
 - **Sum**: declared space that joins two or more parts, such as `16 + 12`. In code: `sums`.
 - **Deviation**: visual spacing that differs from every value of the scale by more than 0.5 px. In code: `deviation`.
 - **Capture**: PNG image of the finished screen, which `review` compares with the node. In code: `capture`. _Avoid_: screenshot.
-- **Page tree**: JSON with the place of each text, image and painted element of a web page, or of an Android screen, which `review` compares with the node. In code: `Page`.
+- **Page tree**: JSON with the place of each text, image and painted element of a web page, or of an Android or iOS screen, which `review` compares with the node. In code: `Page`.
 - **Region**: area where the pixels of the capture differ from the node. In code: `region`.
 - **Anchor**: drawing of a painted layer that limits a space. `review` looks for the anchor in the capture. In code: `anchor`.
 - **Offset**: distance between the place of an anchor in the design and its place in the capture. In code: `fit`.

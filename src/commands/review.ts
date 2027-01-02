@@ -9,6 +9,7 @@ import { parseCompose } from '../compose.ts';
 import { checkPage, type PageCheck } from '../check-page.ts';
 import { assertLocal, compareImage, MAX_REGIONS, readNode, renderNode, type Comparison, type Region } from '../engine.ts';
 import { systemError } from '../failure.ts';
+import { isIos, parseIos } from '../ios.ts';
 import { locate, shrink, type Gray } from '../locate.ts';
 import { pageScript } from '../page-script.ts';
 import { parsePage } from '../page.ts';
@@ -204,7 +205,7 @@ export function formatPage(result: PageCheck, limit: number): string {
   const { missing, layers, compared, widths, checked, differences, native } = result;
   const found = layers - missing.length;
   const place = native ? 'screen' : 'page';
-  const lines = widths ? [`warning: the ${place} is ${num(widths.page)} ${native ? 'dp' : 'px'} wide and the node is ${num(widths.design)}: open it at the width of the node, or a flexible space differs too`] : [];
+  const lines = widths ? [`warning: the ${place} is ${num(widths.page)}${native ? '' : ' px'} wide and the node is ${num(widths.design)}: open it at the width of the node, or a flexible space differs too`] : [];
   if (!compared) {
     lines.push(`not compared: only ${found} of the ${layers} layers of the node were found on the ${place}. Check the node, the ${place} and ${native ? '--root' : 'the selector of the script'}`);
   } else lines.push(...formatSpacings(result, limit));
@@ -236,7 +237,8 @@ const FOR_IMAGES = ['diff', 'crop-top', 'crop-bottom', 'full-page', 'strict', 's
 export const reviewCommand: Command<string> = {
   usage: ['review <file.fig> <node> <capture.png> [--diff out.png] [--ignore <id>] [--crop-top N] [--crop-bottom N] [--full-page] [--strict] [--scale N] [--limit N] [--json] [--spacing (experimental)]   screen against design',
     'review <file.fig> <node> <page.json> [--ignore <id>] [--limit N] [--json]   spacings of a web page',
-    'review <file.fig> <node> <screen.xml|tree.txt> --density N [--root <resource-id>] [--ignore <id>] [--limit N] [--json]   spacings of an Android screen',
+    'review <file.fig> <node> <screen.xml|tree.txt> --density N [--root <id>] [--ignore <id>] [--limit N] [--json]   spacings of an Android screen',
+    'review <file.fig> <node> <tree.txt> [--root <id>] [--ignore <id>] [--limit N] [--json]   spacings of an iOS screen',
     'review --page-script [selector]   the script that gives page.json, to run in the page'],
   async run(args) {
     const { values, positionals } = parseArgs({
@@ -257,20 +259,22 @@ export const reviewCommand: Command<string> = {
     if (!file || !node || !capture || extra !== undefined) throw new UsageError('review needs a file, a node and a capture');
     const limit = Number(values.limit ?? DEFAULT_LIMIT);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REGIONS) throw new UsageError(`--limit takes 1 to ${MAX_REGIONS}`);
-    const compose = /\.txt$/i.test(capture), android = compose || /\.xml$/i.test(capture);
+    const tree = /\.(xml|txt|json)$/i.exec(capture)?.[1]?.toLowerCase();
     for (const option of ['density', 'root'] as const) {
-      if (!android && values[option] !== undefined) throw new UsageError(`--${option} is for the .xml or .txt of an Android screen`);
+      if ((!tree || tree === 'json') && values[option] !== undefined) throw new UsageError(`--${option} is for the .xml or .txt of the screen of an app`);
     }
-    if (android || /\.json$/i.test(capture)) {
+    if (tree) {
       const wrong = FOR_IMAGES.find(option => values[option] !== undefined);
       if (wrong) throw new UsageError(`--${wrong} is for a PNG capture`);
-      const density = android ? parseDensity(values.density) : 0;
       assertLocal(capture);
       await assertCapture(capture);
-      const text = await readFile(capture, 'utf8');
-      const page = android ? (compose ? parseCompose : parseScreen)(text, capture, density, values.root) : parsePage(text, capture);
+      const text = await readFile(capture, 'utf8'), ios = tree === 'txt' && isIos(text);
+      if (ios && values.density !== undefined) throw new UsageError('the tree of an iOS screen is in points: leave --density out');
+      const density = ios || tree === 'json' ? 0 : parseDensity(values.density);
       const root = await readNode(file, node);
       if (!root.absoluteBoundingBox) throw new Error(`the node ${node} has no size, so it cannot be compared`);
+      const page = tree === 'json' ? parsePage(text, capture) : ios ? parseIos(text, capture, root.absoluteBoundingBox.width, values.root)
+        : (tree === 'txt' ? parseCompose : parseScreen)(text, capture, density, values.root);
       const result = checkPage(root, page, ignoredIds(values.ignore));
       return values.json ? JSON.stringify(result) : formatPage(result, limit);
     }

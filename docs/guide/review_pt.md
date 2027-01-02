@@ -125,6 +125,36 @@ not found on the screen: Figma [321:11075]
 - Uma lista horizontal que não está no início não diz nada sobre a esquerda e a direita dos itens.
 - Um botão do Material reserva 48 dp de altura para o toque. Quando ele é menor, o espaço em volta fica maior que o do código: `LocalMinimumInteractiveComponentSize` muda isso.
 
+## Espaços de uma tela iOS
+
+O XCUITest dá uma árvore com o lugar real de cada elemento, em SwiftUI e em UIKit. Grave a árvore em um arquivo, em um teste de UI, e use o nome `.txt`. Um teste no simulador pode gravar em uma pasta do Mac:
+
+```swift
+func testTree() throws {
+  let app = XCUIApplication()
+  app.launch()
+  try app.debugDescription.write(toFile: "/tmp/tree.txt", atomically: true, encoding: .utf8)
+}
+```
+
+```console
+$ underpeel review design.fig 321:11146 tree.txt --root footer
+Platform=Mobile [321:11146]
+  top → Title: 32 in the design, 24 on the screen (-8)
+  left → Title: 32 in the design, 24 on the screen (-8), or a padding in the view
+1 flexible spacing also differs, not listed while a fixed one differs
+30 of 32 spacings checked; 2 unknown
+```
+
+- A árvore está em pontos, e não precisa de densidade.
+- `--root` recebe o identificador de acessibilidade da view que é o nó. No SwiftUI, `.accessibilityElement(children: .contain).accessibilityIdentifier("footer")` cria um. Sem ele, o nó é a janela inteira, e os espaços do topo e do fim são desconhecidos.
+- O SwiftUI deixa o padding de uma view sem fundo fora da caixa dela. A esquerda e a direita vêm então da view em volta que tem a largura do nó, e os espaços do topo e do fim são desconhecidos. Sem essa view, os espaços em todas as bordas são.
+- Um botão do SwiftUI é um só elemento. O espaço entre a borda e o texto dele é desconhecido. A borda de um campo também não está na árvore.
+- Uma imagem que o app esconde da acessibilidade não está na árvore.
+- O espaço do fim de uma lista é desconhecido, e uma lista dentro do nó que não está no início é recusada.
+- `or a padding in the view`, o início da tela, a largura e as regras para outros textos são como no Android.
+- O arquivo tem os textos da tela. Não faça commit dele. O limite é de 5.000 elementos.
+
 ## Conferência de espaços (experimental)
 
 `--spacing` diz também quantos px cada espaço difere do design, antes das regiões:

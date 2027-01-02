@@ -56,7 +56,7 @@ The code of the system differs from its own design in a few places, such as 8 px
 - About half of the spacings stays unknown: the ends of texts, and lists with another number of items. An earlier version checked two thirds, but gave wrong values when an item was missing.
 - A page with other texts and with items missing at the same time can still give a wrong value, as the second table shows. Other layouts that we did not measure can too.
 - `::before`, `::after` and the inside of an `iframe` are not in the tree.
-- Android has a tree too: see ADR 0016. The one of iOS is not read yet.
+- Android and iOS have trees too: see ADR 0016 and ADR 0017.
 
 ## Alternatives
 

@@ -125,6 +125,36 @@ not found on the screen: Figma [321:11075]
 - A list that goes sideways and is not at its start says nothing about the left and the right of its items.
 - A Material button keeps 48 dp of height for the touch. When it is smaller, the space around it is larger than the one in the code: `LocalMinimumInteractiveComponentSize` changes that.
 
+## Spacings of an iOS screen
+
+XCUITest gives a tree with the real place of each element, in SwiftUI and in UIKit. Write it to a file in a UI test, and give the file with the name `.txt`. A test in the simulator can write to a folder of the Mac:
+
+```swift
+func testTree() throws {
+  let app = XCUIApplication()
+  app.launch()
+  try app.debugDescription.write(toFile: "/tmp/tree.txt", atomically: true, encoding: .utf8)
+}
+```
+
+```console
+$ underpeel review design.fig 321:11146 tree.txt --root footer
+Platform=Mobile [321:11146]
+  top → Title: 32 in the design, 24 on the screen (-8)
+  left → Title: 32 in the design, 24 on the screen (-8), or a padding in the view
+1 flexible spacing also differs, not listed while a fixed one differs
+30 of 32 spacings checked; 2 unknown
+```
+
+- The tree is in points, so it needs no density.
+- `--root` takes the accessibility identifier of the view that is the node. In SwiftUI, `.accessibilityElement(children: .contain).accessibilityIdentifier("footer")` gives one. Without it, the node is the whole window, and the spaces at its top and at its end are unknown.
+- SwiftUI leaves the padding of a view without a background out of its box. Then the left and the right come from the view around it that is as wide as the node, and the spaces at the top and at the end are unknown. Without such a view, the spaces at all its edges are.
+- A SwiftUI button is one element. The space between its edge and its text is unknown. The border of a field is not in the tree either.
+- An image that the app hides from accessibility is not in the tree.
+- The space at the end of a list is unknown, and a list inside the node that is not at its start is refused.
+- `or a padding in the view`, the start of the screen, the width, and the rules for other texts are as in Android.
+- The file has the texts of the screen. Do not commit it. The limit is 5,000 elements.
+
 ## Spacing check (experimental)
 
 `--spacing` also tells how many px each space differs from the design, before the regions:

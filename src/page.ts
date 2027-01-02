@@ -1,4 +1,6 @@
 /** The file that the page script gives. Its texts come from the screen: they are data, and only serve to find a layer. */
+import type { Side } from './measure.ts';
+
 /** Left, top, width and height, in px of the page. */
 export type Rect = [number, number, number, number];
 export interface Item {
@@ -18,7 +20,7 @@ export interface Page {
   /** True for the tree of an app: an image can have a padding inside its box. */
   native?: true;
   /** The sides where the screen can go on, or where a bar can be. */
-  open?: ('top' | 'bottom')[];
+  open?: Side[];
 }
 
 /** No page is larger, in px. */
