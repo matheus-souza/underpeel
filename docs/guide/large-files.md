@@ -64,7 +64,7 @@ These are the time and the peak of memory on one Linux computer. The first three
 - When there is no cut, or the engine fails on it, the engine reads the whole file. If that also fails, the error says both.
 - The cut is in the temporary folder of the system, and only you can read it. underpeel deletes it when the command ends, or after each MCP call. After a `kill -9`, the next run deletes it.
 - A small program in Rust makes the cut. Where it does not run, a slower one in Node makes it, with the same answer. `UNDERPEEL_CUT=node` always uses that one.
-- `UNDERPEEL_CUT=off` turns the cut off. `tokens` then also lists the deleted variables.
+- `UNDERPEEL_CUT=off` turns the cut off. `tokens` and `audit` then also show the deleted variables.
 
 ## Saved answers
 

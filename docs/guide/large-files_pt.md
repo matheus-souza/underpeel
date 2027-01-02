@@ -64,7 +64,7 @@ São o tempo e o pico de memória num computador com Linux. Os três primeiros s
 - Quando não há recorte, ou o motor falha nele, o motor lê o arquivo inteiro. Se isso também falha, o erro diz as duas coisas.
 - O recorte fica na pasta temporária do sistema, e só você pode lê-lo. O underpeel o apaga quando o comando termina, ou depois de cada chamada MCP. Depois de um `kill -9`, a próxima execução o apaga.
 - Um programa pequeno em Rust faz o recorte. Onde ele não roda, um mais lento em Node o faz, com a mesma resposta. `UNDERPEEL_CUT=node` usa sempre esse.
-- `UNDERPEEL_CUT=off` desliga o recorte. O `tokens` então também lista as variáveis apagadas.
+- `UNDERPEEL_CUT=off` desliga o recorte. O `tokens` e o `audit` então também mostram as variáveis apagadas.
 
 ## Respostas guardadas
 
