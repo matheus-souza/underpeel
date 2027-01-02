@@ -36,7 +36,7 @@ test('doctor says ok for each item, in a new computer', async () => {
   const { text, failed } = await doctor(system);
   assert.equal(failed, false);
   assert.match(text, /^ok underpeel \d+\.\d+\.\d+\nok Node 24\.1\.0\nok system linux x64 6\.6\.1\nok engine: ready\nok underpeel is in PATH\n/);
-  assert.match(text, /\nok claude: not found on this computer\nok copilot: not found on this computer\nok kiro: not found on this computer\nok mcp: no configuration/);
+  assert.match(text, /\nok claude: not found on this computer\nok copilot: not found on this computer\nok kiro: not found on this computer\nok codex: not found on this computer\nok antigravity: not found on this computer\nok mcp: no configuration/);
   assert.deepEqual(readdirSync(home), []);
   assert.deepEqual(readdirSync(cwd), []);
 });
@@ -60,6 +60,34 @@ test('doctor says which skill is absent, current, old or changed', async () => {
   assert.match(text, /\nclaude skill: old in ~\/\.claude: run underpeel init -g --agent claude\n/);
   assert.match(text, /\ncopilot skill: changed in ~\/\.copilot: move or delete that file/);
   assert.match(text, /\nkiro skill: current in ~\/\.kiro, not readable in \.kiro: /);
+});
+
+test('doctor reads the skill and the MCP configuration of codex and antigravity', async () => {
+  const { system, home, cwd, put } = setup();
+  put(home, '.codex/config.toml', 'model = "x"\n# [mcp_servers.underpeel]\n');
+  mkdirSync(join(home, '.gemini/antigravity-cli'), { recursive: true });
+  // The agent can leave this file empty.
+  put(home, '.gemini/config/mcp_config.json', '');
+  const absent = await doctor(system);
+  assert.match(absent.text, /\ncodex skill: absent: run underpeel init -g --agent codex\nantigravity skill: absent: run underpeel init -g --agent antigravity\nok mcp: no configuration names underpeel \(only an agent that runs no commands needs one\)$/);
+  await init({ global: true }, home, cwd);
+  put(home, '.codex/config.toml', 'model = "x"\n\n[mcp_servers.underpeel]\ncommand = "underpeel"\n');
+  put(cwd, '.agents/mcp_config.json', '{"mcpServers": {"underpeel": {"command": "underpeel", "args": ["mcp"]}}}');
+  assert.match((await doctor(system)).text, /\nok codex skill: current in ~\/\.agents\nok antigravity skill: current in ~\/\.agents\nok mcp: a configuration names underpeel for codex, antigravity$/);
+});
+
+test('the command for an old skill updates the folder that has it', async () => {
+  const { system, home, cwd, put } = setup();
+  for (const folder of ['.copilot', '.codex']) mkdirSync(join(home, folder));
+  const { createHash } = await import('node:crypto');
+  const old = `old\n<!-- underpeel:sha256=${createHash('sha256').update('old\n').digest('hex')} -->\n`;
+  put(home, '.agents/skills/underpeel/SKILL.md', old);
+  assert.match((await doctor(system)).text, /\ncopilot skill: old in ~\/\.agents: run underpeel init -g --agent codex\n/);
+  await init({ global: true, agents: ['codex'] }, home, cwd);
+  assert.match((await doctor(system)).text, /\nok copilot skill: current in ~\/\.agents\n/);
+  // In a project, Copilot also reads the folder of Claude.
+  put(cwd, '.claude/skills/underpeel/SKILL.md', old);
+  assert.match((await doctor(system)).text, /\ncopilot skill: .*old in \.claude: run underpeel init --agent claude\n/);
 });
 
 test('doctor shows no name, path or content of the person, and --names shows the agent names', async () => {

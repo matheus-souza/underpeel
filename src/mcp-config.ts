@@ -32,6 +32,8 @@ export async function mcpConfigs(home: string, cwd: string): Promise<{ agents: S
     ['copilot', join(home, '.copilot', 'mcp-config.json')], ['copilot', join(cwd, '.mcp.json')],
     ['copilot', join(cwd, '.github', 'mcp.json')], ['copilot', join(cwd, '.vscode', 'mcp.json')],
     ['kiro', join(home, '.kiro', 'settings', 'mcp.json')], ['kiro', join(cwd, '.kiro', 'settings', 'mcp.json')],
+    ['codex', join(home, '.codex', 'config.toml')], ['codex', join(cwd, '.codex', 'config.toml')],
+    ['antigravity', join(home, '.gemini', 'config', 'mcp_config.json')], ['antigravity', join(cwd, '.agents', 'mcp_config.json')],
   ];
   const agents = new Set<Agent>();
   // One file can serve two agents.
@@ -39,7 +41,12 @@ export async function mcpConfigs(home: string, cwd: string): Promise<{ agents: S
   for (const [agent, file] of files) {
     try {
       const content = await read(file);
-      if (content === null) continue;
+      if (!content?.trim()) continue;
+      if (agent === 'codex') {
+        // TOML: the name of the table is enough.
+        if (/^\s*\[mcp_servers\.["']?underpeel["']?\]/m.test(content)) agents.add(agent);
+        continue;
+      }
       const config = object(JSON.parse(content));
       // ~/.claude.json also has the servers of each project: only those of this one count.
       const lists = [config['mcpServers'], config['servers'], object(object(config['projects'])[resolve(cwd)])['mcpServers']];

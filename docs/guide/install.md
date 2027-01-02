@@ -33,7 +33,7 @@ The package has the engine, so underpeel works without a network. With npm, the 
 
 **Tell your agent**
 
-`underpeel init -g` installs the skill for Claude Code, GitHub Copilot and Kiro. It installs for each agent that has a folder in your home. `--agent claude`, `copilot` or `kiro` chooses the agent, and you can repeat it. Without `-g`, the skill goes into the current project. `--dry-run` only shows the changes. A skill file that you changed stays as it is.
+`underpeel init -g` installs the skill for Claude Code, GitHub Copilot, Kiro, Codex and Antigravity. It installs for each agent that has a folder in your home. `--agent claude`, `copilot`, `kiro`, `codex` or `antigravity` chooses the agent, and you can repeat it. Without `-g`, the skill goes into the current project. `--dry-run` only shows the changes. A skill file that you changed stays as it is.
 
 For another agent, add this to the instructions of your project:
 
