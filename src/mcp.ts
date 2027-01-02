@@ -64,7 +64,7 @@ const TOOLS: Record<string, Tool> = {
   },
   compare: {
     command: compareCommand,
-    description: 'What changes from a base screen to others.',
+    description: 'What changes from base to others.',
     positionals: ['file', 'base', 'others'],
     properties: { file: TARGET.file, base: STRING, others: { type: 'array', items: STRING }, from: FROM },
     required: ['base', 'others'],
@@ -77,7 +77,7 @@ const TOOLS: Record<string, Tool> = {
     properties: {
       ...TARGET,
       all: { type: 'boolean', description: 'set before coding' },
-      platform: { ...STRING, description: 'profile in underpeel.json' },
+      platform: { ...STRING, description: 'profile' },
       config: STRING,
       own: { type: 'boolean' }, part: { type: 'boolean' }, from: FROM,
     },
@@ -113,15 +113,15 @@ const TOOLS: Record<string, Tool> = {
   },
   review: {
     command: reviewCommand,
-    description: 'Compare a node with a PNG or page.json (CLI: review --page-script). '
+    description: 'Node against PNG, page.json (CLI: review --page-script) or uiautomator .xml. '
       + 'PNG misses 1 px shifts, light borders and small color differences.',
     positionals: ['file', 'node', 'capture'],
     properties: {
       ...TARGET, capture: STRING,
-      'crop-top': { type: 'integer', description: 'bar px' }, 'crop-bottom': { type: 'integer' },
+      'crop-top': { type: 'integer' }, 'crop-bottom': { type: 'integer' },
       spacing: { type: 'boolean', description: 'experimental' },
-      strict: { type: 'boolean' }, ignore: { ...STRING, description: 'ids, comma separated' },
-      'full-page': { type: 'boolean' }, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING, from: FROM,
+      strict: { type: 'boolean' }, ignore: { ...STRING, description: 'id,id' },
+      'full-page': { type: 'boolean' }, density: { type: 'integer' }, root: STRING, scale: { type: 'number' }, limit: { type: 'integer' }, diff: STRING, from: FROM,
     },
     required: ['capture'],
   },

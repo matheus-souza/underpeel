@@ -11,6 +11,8 @@ export interface PageCheck extends Check {
   /** False when the page has too few of the layers. */
   compared: boolean;
   layers: number;
+  /** Set for the tree of an app. */
+  native?: true;
   /** Set when the widths differ by more than 1 px: a flexible space then differs too. */
   widths?: { design: number; page: number };
 }
@@ -31,10 +33,13 @@ export function valuesOf(root: DesignNode, limits: Limits[], fits: Map<Leaf, Fit
   const known = new Map([...fits].flatMap(([leaf, fit]) => leaf.ids.map(id => [id, { leaf, fit }] as const)));
   const boxOf = (fit: Fit): Rect => around(fit.items.map(i => page.items[i]!.box));
   const place = (node: DesignNode, side: Side): number | undefined => {
-    if (node.id === root.id) return sideOf(page.root, side);
+    if (node.id === root.id) return page.open?.some(one => one === side) ? undefined : sideOf(page.root, side);
     const hit = known.get(node.id);
     if (!hit?.fit.sure) return undefined;
-    const { leaf, fit } = hit, box = boxOf(fit);
+    const { leaf, fit } = hit, box = boxOf(fit), axis = AXIS[side];
+    if (fit.items.some(i => page.items[i]!.loose?.includes(axis))) return undefined;
+    // An image larger than in the design can have a padding inside, as an icon with a place to touch.
+    if (page.native && leaf.kind === 'image' && Math.abs(box[axis === 'x' ? 2 : 3] - leaf.box[axis === 'x' ? 2 : 3]) > TOLERANCE) return undefined;
     if (leaf.kind === 'text' && AXIS[side] === 'x' && !fit.whole) {
       // Another text, or one in a wider box, says where it is only on the side that it is aligned to.
       const kept = { LEFT: 'left', JUSTIFIED: 'left', RIGHT: 'right' }[node.style?.textAlignHorizontal ?? 'LEFT'];
@@ -114,17 +119,19 @@ export function checkPage(root: DesignNode, page: Page, ignore: string[] = []): 
   const missing = wanted.filter(leaf => !fits.has(leaf)).map(({ node: { id, name } }) => ({ id, name }));
   const compared = wanted.length - missing.length >= ENOUGH * wanted.length;
   const values = compared ? valuesOf(root, limits, fits, page) : [];
-  const differences = limits.flatMap(({ spacing }, i): Difference[] => {
+  const insets = new Set([...fits].flatMap(([leaf, fit]) => fit.items.some(i => page.items[i]!.inset) ? leaf.ids : []));
+  const differences = limits.flatMap(({ spacing, sides }, i): Difference[] => {
     const value = values[i];
     if (value === undefined || Math.abs(value - spacing.visual) <= TOLERANCE + ROUNDING) return [];
     const change = Math.round((value - spacing.visual) * 10) / 10;
-    return [{ spacing, design: spacing.visual, screen: Math.round(value * 10) / 10, change }];
+    const inset = change < 0 && sides.some(([nodes]) => nodes.some(({ id }) => insets.has(id)));
+    return [{ spacing, design: spacing.visual, screen: Math.round(value * 10) / 10, change, ...(inset && { inset }) }];
   });
   const { width } = root.absoluteBoundingBox!;
   return {
     ...summary(root, differences),
     total: limits.length, checked: values.filter(value => value !== undefined).length, estimated: 0, notFound: 0,
-    missing, layers: wanted.length, compared,
+    missing, layers: wanted.length, compared, ...(page.native && { native: true as const }),
     ...(Math.abs(page.root[2] - width) > TOLERANCE && { widths: { design: width, page: page.root[2] } }),
   };
 }

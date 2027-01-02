@@ -17,7 +17,7 @@ export interface Plan {
   sides: number[][][];
 }
 
-export interface Difference { spacing: Spacing; design: number; screen: number; change: number; estimate?: true }
+export interface Difference { spacing: Spacing; design: number; screen: number; change: number; estimate?: true; /** A padding inside the view can make the space look smaller. */ inset?: true }
 export interface Check {
   total: number;
   checked: number;

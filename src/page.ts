@@ -7,8 +7,19 @@ export interface Item {
   /** What an icon draws, inside its box. */
   ink?: Rect;
   text?: string;
+  /** The axes where the box does not say where the element is. Only the tree of an app has it. */
+  loose?: ('x' | 'y')[];
+  /** True when the element can have a padding of its own inside the box. */
+  inset?: true;
 }
-export interface Page { root: Rect; items: Item[] }
+export interface Page {
+  root: Rect;
+  items: Item[];
+  /** True for the tree of an app: an image can have a padding inside its box. */
+  native?: true;
+  /** The sides where the screen can go on, or where a bar can be. */
+  open?: ('top' | 'bottom')[];
+}
 
 /** No page is larger, in px. */
 const MAX_PX = 1e6;
@@ -36,7 +47,8 @@ export function parsePage(json: string, path: string): Page {
   const items = data.items.map((item: Partial<Item> | null, i): Item => {
     if (!item || !KINDS.has(item.kind!) || !isRect(item.box) || (item.ink !== undefined && !isRect(item.ink))
       || (item.kind === 'text') !== (typeof item.text === 'string')) throw new Error(`${path}: element ${i + 1} is not valid.\n${HOW}`);
-    return item as Item;
+    const { kind, box, ink, text } = item as Item;
+    return { kind, box, ...(ink && { ink }), ...(text !== undefined && { text }) };
   });
   return { root: data.root, items };
 }

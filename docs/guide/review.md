@@ -65,6 +65,39 @@ Avatar Block [2236:16098]
 - It does not see what CSS draws with `::before` and `::after`, nor the inside of an `iframe`.
 - An icon is measured by what it draws, also with `<use>` of a symbol in the page. If the symbol is in another file, uses another symbol, or has an empty square around the drawing, it does not count: without another shape, the whole `svg` does.
 
+## Spacings of an Android screen
+
+`uiautomator`, which each device and emulator has, gives the place of each view. Save its tree, and give the density of the screen, because the tree is in pixels:
+
+```bash
+adb exec-out uiautomator dump /dev/tty > screen.xml
+adb shell wm density
+```
+
+```console
+$ underpeel review design.fig 321:11146 screen.xml --density 320 --root footer --limit 4
+Button List [321:11077]
+  x X Logo → Logo Instagram: 16 in the design, 12 on the screen (-4)
+  x Logo Instagram → Logo YouTube: 16 in the design, 12 on the screen (-4)
+  x Logo YouTube → LinkedIn: 16 in the design, 12 on the screen (-4)
+Text Link List [321:11082]
+  y Title → Text Link List Item: 12 in the design, 8 on the screen (-4), or a padding in the view
+2 more spacings differ: use --limit 16
+1 flexible spacing also differs, not listed while a fixed one differs
+30 of 32 spacings checked; 2 unknown
+```
+
+- `--density` takes the last number of `adb shell wm density`, such as 420.
+- `--root` takes the resource-id of the view that is the node. Without it, the node is the whole content of the app, and the space at its end is unknown. In Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` gives one.
+- `or a padding in the view`: the space is smaller on the screen, but the view can have the rest as its own padding, which the tree does not show. Look at the code before you change it.
+- Views: it checks most spaces. The padding inside a button or a field is unknown.
+- Compose: it checks few spaces. The tree gives an element that reacts to touch the size of its touch target, 48 dp, so its place is unknown. An image without `contentDescription` and a `Box` with a background are not in the tree. Use a PNG capture and `underpeel measure` too.
+- The space at the start of a view that begins at the top of the screen is unknown: the app can add the height of the status bar to it.
+- Scroll the screen to its start. What the end of the screen or of a list cuts is unknown.
+- Use the width of the node: `adb shell wm size` changes it on an emulator.
+- The rules of a web page for other texts, `unknown`, `not found` and `not compared` are the same.
+- The file has the texts of the screen. Do not commit it. The limit is 5,000 views.
+
 ## Spacing check (experimental)
 
 `--spacing` also tells how many px each space differs from the design, before the regions:
