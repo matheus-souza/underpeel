@@ -43,7 +43,8 @@ test('the skill is a short Agent Skills file that the package ships', () => {
 });
 
 test('each agent has its folder, in the project and with -g', async () => {
-  const cases: [string, string, string][] = [['claude', '.claude', '.claude'], ['copilot', '.github', '.copilot'], ['kiro', '.kiro', '.kiro']];
+  const cases: [string, string, string][] = [['claude', '.claude', '.claude'], ['copilot', '.github', '.copilot'], ['kiro', '.kiro', '.kiro'],
+    ['codex', '.agents', '.agents'], ['antigravity', '.agents', '.agents']];
   for (const [agent, project, user] of cases) {
     const at = setup();
     const local = await install(at, { agents: [agent] });
@@ -64,6 +65,15 @@ test('claude and copilot share one project folder, but not one global folder', a
   assert.deepEqual(files(at.cwd), [`.claude/${PATH}`]);
   await install(at, { agents: ['copilot', 'claude'], global: true });
   assert.deepEqual(files(at.home), [`.claude/${PATH}`, `.copilot/${PATH}`]);
+});
+
+test('codex and antigravity share one folder, and ~/.agents does not say that they are here', async () => {
+  const at = setup('codex');
+  mkdirSync(join(at.home, '.gemini', 'antigravity-cli'), { recursive: true });
+  assert.equal((await install(at)).text, `installed .agents/${PATH} (codex and antigravity)`);
+  await install(at, { global: true });
+  assert.deepEqual(files(at.home), [`.agents/${PATH}`]);
+  await assert.rejects(install(setup('agents', 'gemini')), /no agent found .*\.codex, \.gemini\/antigravity-cli/);
 });
 
 test('without --agent, the folders in the home say which agents to use', async () => {
@@ -163,7 +173,7 @@ test('the CLI installs, and exits with 1 on a skipped file and 2 on wrong argume
   assert.equal((await cli('--agent', 'claude', '--agent', 'kiro', '--dry-run')).stdout.split('\n').length, 4);
   writeFileSync(join(at.home, '.claude', PATH), 'mine\n');
   await assert.rejects(cli('--global'), (e: { code?: number; stdout?: string }) => e.code === 1 && /^skipped /.test(e.stdout ?? ''));
-  for (const args of [['--agent', 'codex'], ['extra'], ['--agent']]) {
+  for (const args of [['--agent', 'cursor'], ['extra'], ['--agent']]) {
     await assert.rejects(cli(...args), (e: { code?: number; stderr?: string }) => e.code === 2 && /underpeel init/.test(e.stderr ?? ''));
   }
 });

@@ -9,11 +9,13 @@ import { GUIDE, listAgents, loads, type KiroAgent } from '../kiro.ts';
 import { mcpConfigs } from '../mcp-config.ts';
 import { oneLine } from '../text.ts';
 
-/** The folder of each agent, in a project and in the home. The home one also says the agent is present. */
+/** The folder of each agent that has its skills, in a project and in the home. `home` is the one that says the agent is present. */
 export const AGENTS = {
-  claude: { project: '.claude', global: '.claude' },
-  copilot: { project: '.github', global: '.copilot' },
-  kiro: { project: '.kiro', global: '.kiro' },
+  claude: { project: '.claude', global: '.claude', home: '.claude' },
+  copilot: { project: '.github', global: '.copilot', home: '.copilot' },
+  kiro: { project: '.kiro', global: '.kiro', home: '.kiro' },
+  codex: { project: '.agents', global: '.agents', home: '.codex' },
+  antigravity: { project: '.agents', global: '.agents', home: '.gemini/antigravity-cli' },
 };
 export type Agent = keyof typeof AGENTS;
 export const NAMES = Object.keys(AGENTS) as Agent[];
@@ -86,9 +88,9 @@ async function replace(file: string, content: string, mode?: number): Promise<vo
 
 async function detect(home: string): Promise<Agent[]> {
   const found: Agent[] = [];
-  for (const agent of NAMES) if (await exists(join(home, AGENTS[agent].global))) found.push(agent);
+  for (const agent of NAMES) if (await exists(join(home, AGENTS[agent].home))) found.push(agent);
   if (!found.length) {
-    const folders = NAMES.map(agent => AGENTS[agent].global).join(', ');
+    const folders = NAMES.map(agent => AGENTS[agent].home).join(', ');
     throw new UsageError(`no agent found in ${home} (${folders}). Use --agent ${NAMES.join('|')}`);
   }
   return found;

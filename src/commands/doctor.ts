@@ -26,6 +26,8 @@ const OTHER_SKILLS: Record<Agent, [string[], string[]]> = {
   copilot: [['.agents'], ['.claude', '.agents']],
   // Kiro CLI 3.7.1 and later.
   kiro: [['.agents'], ['.agents']],
+  codex: [[], []],
+  antigravity: [[], []],
 };
 
 interface System { home: string; cwd: string; node: string; platform: string; arch: string; release: string; path: string; wsl: boolean;
@@ -77,7 +79,7 @@ async function skillLine(agent: Agent, { home, cwd }: System, wanted: string): P
   if (old) return `${agent} skill: ${list}: run underpeel init${old.global ? ' -g' : ''} --agent ${agent}`;
   if (found.some(one => one.state !== 'current')) return `${agent} skill: ${list}: move or delete that file, then run underpeel init`;
   if (found.length) return `ok ${agent} skill: ${list}`;
-  if (!await exists(join(home, AGENTS[agent].global)).catch(() => null)) return `ok ${agent}: not found on this computer`;
+  if (!await exists(join(home, AGENTS[agent].home)).catch(() => null)) return `ok ${agent}: not found on this computer`;
   return `${agent} skill: absent: run underpeel init -g --agent ${agent}`;
 }
 
