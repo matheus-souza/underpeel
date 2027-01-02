@@ -21,6 +21,8 @@ export const NODE_ID = /^I?\d+[:-]\d+(;\d+[:-]\d+)*$/;
  * their collections and the styles.
  */
 export const PAGES = '@pages', VARIABLES = '@variables';
+/** In place of an id: the variables without the ones that a person deleted in Figma, as its panel lists them. The engine does not tell them. */
+export const LISTED = '@listed';
 
 const guidKey = (session: number, local: number): string => `${session}:${local}`;
 
@@ -119,7 +121,7 @@ function indexNodes(reader: Reader, { node, walker }: Types): Nodes {
         nodes.canvas[i] = top.has(value) ? 1 : 0;
         nodes.types[i] = types.byValue.get(value)?.name;
       } else if (field.name === 'isSoftDeleted' && field.type === BOOL && !field.array) {
-        nodes.deleted[i] = reader.byte();
+        nodes.deleted[i] = reader.byte() ? 1 : 0;
       } else if (field.name === 'styleType') {
         nodes.styles[i] = 1;
         walker.field(reader, field);
@@ -213,14 +215,18 @@ function choose(message: Buffer, { node, walker }: Types, nodes: Nodes, ids: str
   /** Of a destination, only its blobs: what it refers to does not show. */
   const onlyBlobs: Sink = { guid: () => {}, key: () => {}, blob: index => { blobs.add(index); } };
 
+  const isVariable = (i: number): boolean => nodes.types[i] === 'VARIABLE' || nodes.types[i] === 'VARIABLE_SET';
+
   for (let i = 0; i < count; i++) if (nodes.canvas[i]) keep(i, n => toRead.push(n));
   for (const id of ids) {
+    if (id === LISTED) {
+      const gone = new Set(nodes.guids.filter((_, i) => nodes.deleted[i]));
+      // A variable of a deleted collection has no mark of its own. One that another still points at comes with it.
+      for (let i = 0; i < count; i++) if (isVariable(i) && !nodes.deleted[i] && !gone.has(nodes.sets[i] ?? '')) subtree(i);
+      continue;
+    }
     if (id === VARIABLES) {
-      // Figma does not show a deleted variable or style, and the engine does not tell them. What uses one still brings it.
-      const isGone = (i: number): boolean => nodes.deleted[i] === 1 || !!nodes.byGuid.get(nodes.sets[i] ?? '')?.some(set => nodes.deleted[set]);
-      for (let i = 0; i < count; i++) {
-        if ((nodes.styles[i] || nodes.types[i] === 'VARIABLE' || nodes.types[i] === 'VARIABLE_SET') && !isGone(i)) subtree(i);
-      }
+      for (let i = 0; i < count; i++) if (nodes.styles[i] || isVariable(i)) subtree(i);
       continue;
     }
     // The pages are always kept.
@@ -261,7 +267,7 @@ function indexBlobs(reader: Reader, { message, walker }: Types): Uint32Array {
  * place, because the nodes give blobs by position.
  */
 export function cutMessage(message: Buffer, schema: Schema, ids: string[]): Cut {
-  const wrong = ids.find(id => !NODE_ID.test(id) && id !== VARIABLES && id !== PAGES);
+  const wrong = ids.find(id => !NODE_ID.test(id) && id !== VARIABLES && id !== LISTED && id !== PAGES);
   if (wrong !== undefined) return { cut: false, reason: 'not a node id' };
   const types = typesOf(schema);
   if (typeof types === 'string') return { cut: false, reason: types };

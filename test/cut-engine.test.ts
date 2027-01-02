@@ -9,7 +9,7 @@ import { treeCommand } from '../src/commands/tree.ts';
 import { findCommand } from '../src/commands/find.ts';
 import { removeCuts, sweepCuts } from '../src/cuts.ts';
 import { NATIVE, nativeCut } from '../src/fig/entry.ts';
-import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readNodesAndNames, readOutline, readVariables, renderNode, stopEngines } from '../src/engine.ts';
+import { Cancelled, compareImage, findNodes, listPages, readGapVariables, readNode, readNodesAndNames, readOutline, readTokens, readVariables, renderNode, stopEngines } from '../src/engine.ts';
 import { acquire, orphanIn } from '../src/lock.ts';
 import { canvasBytes, encode, entry, node, writeFig } from './fig-fixture.ts';
 
@@ -110,7 +110,7 @@ test('the reads of the whole file that need little of it take a cut, and a searc
 test('a cut with the variables serves for the read of the variables, and a cut of two nodes does not serve for one', async () => {
   engine(`case $1 in\n  variables) echo '{"variables":[]}' ;;\n  *) echo ${REPLY} ;;\nesac`);
   await readNode(file, '1:1', true);
-  await readGapVariables(file);
+  await readVariables(file);
   assert.equal(new Set(read()).size, 1);
   assert.equal(left().length, 1);
   await readNodesAndNames(file, ['1:1', '2:1']);
@@ -121,7 +121,7 @@ test('a cut with the variables serves for the read of the variables, and a cut o
 test('when a cut with the variables fails, the variables have a cut of their own', async () => {
   engine(`case "$1 $2" in\n  variables*) echo '{"variables":[]}' ;;\n  "nodes ${file}") echo ${REPLY} ;;\n  *) exit 1 ;;\nesac`);
   await readNode(file, '1:1', true);
-  await readGapVariables(file);
+  await readVariables(file);
   const [cut, whole, variables] = read();
   assert.ok(isCut(cut!) && isCut(variables!));
   assert.equal(whole, file);
@@ -139,7 +139,7 @@ case $1 in variables) echo '{"variables":[]}' ;; *) echo ${REPLY} ;; esac`);
   rmSync(log);
   only('variables');
   await readNode(file, '1:1', true);
-  await readGapVariables(file);
+  await readVariables(file);
   const [first, shared, own] = read();
   assert.equal(shared, first);
   assert.ok(isCut(own!) && own !== first);
@@ -323,11 +323,37 @@ test('a small file, and UNDERPEEL_CUT=off, give the engine the whole file', asyn
   assert.equal(read().length, 2);
 });
 
-test('all the variables of a small file come from a cut too: it leaves out the deleted ones', async () => {
+test('the list of the variables of a small file comes from a cut too, which leaves out the deleted ones, and the names do not', async () => {
   const small = fig('small.fig', encode({ nodeChanges: nodes }), Buffer.alloc(0));
   engine(`echo '{"variables":[],"collections":[]}'`);
+  await readTokens(small);
   await readVariables(small);
-  assert.deepEqual(read().map(path => isCut(path, small)), [true]);
+  assert.deepEqual(read().map(path => isCut(path, small)), [true, false]);
+});
+
+test('a cut with the names of the variables does not serve for their list', async () => {
+  engine(`echo '{"document":{"id":"1:1","name":"A","type":"FRAME"},"variables":[],"collections":[]}'`);
+  await readNode(file, '1:1', true);
+  await readVariables(file);
+  await readTokens(file);
+  const cuts = read();
+  assert.ok(cuts.every(path => isCut(path)));
+  assert.equal(new Set(cuts).size, 2);
+});
+
+test('the list of the variables from the whole file is not saved, and a warning says that the deleted ones can be there', async t => {
+  delete process.env['UNDERPEEL_CACHE'];
+  const warning = t.mock.method(console, 'error', () => {});
+  engine(`echo '{"variables":[],"collections":[]}'`);
+  process.env['TMPDIR'] = join(dir, 'missing');
+  await readTokens(file);
+  assert.match(String(warning.mock.calls[0]?.arguments[0]), /^warning: the list of variables can have some that were deleted/);
+  // The next command tries the cut again, and the one after it has the saved answer.
+  removeCuts();
+  process.env['TMPDIR'] = temp;
+  await readTokens(file);
+  await readTokens(file);
+  assert.deepEqual(read().map(path => isCut(path)), [false, true]);
 });
 
 test('an output that is the .fig itself has no cut', async () => {

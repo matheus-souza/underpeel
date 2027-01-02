@@ -1,6 +1,6 @@
 //! Cuts the message of a .fig to some nodes and what they use. The records that stay are copies of bytes.
 use crate::{Res, kiwi::*};
-use std::ops::Range;
+use std::{collections::HashSet, ops::Range};
 
 pub struct Cut { pub parts: Vec<Part>, pub nodes: (usize, usize), pub blobs: (usize, usize) }
 /// A part of the new message: bytes of the old one, or new ones.
@@ -69,7 +69,7 @@ impl<K: Ord + Copy> Index<K> {
     }
 }
 
-struct Node { start: u32, end: u32, guid: Guid, parent: Option<Guid>, top: bool, listed: bool, deleted: bool, set: Option<Guid> }
+struct Node { start: u32, end: u32, guid: Guid, parent: Option<Guid>, top: bool, style: bool, variable: bool, deleted: bool, set: Option<Guid> }
 struct Nodes<'a> { all: Vec<Node>, keys: Vec<(&'a [u8], u32)> }
 
 fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
@@ -77,7 +77,7 @@ fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
     let (mut all, mut keys, mut found) = (Vec::with_capacity(count), Vec::new(), Found::default());
     for i in 0..count {
         let start = r.at as u32;
-        let (mut guid, mut parent, mut top, mut listed, mut deleted, mut set) = (None, None, false, false, false, None);
+        let (mut guid, mut parent, mut top, mut style, mut variable, mut deleted, mut set) = (None, None, false, false, false, false, None);
         loop {
             let id = r.uint()?;
             if id == 0 { break }
@@ -93,18 +93,18 @@ fn index_nodes<'a>(r: &mut Reader<'a>, t: &Types) -> Res<Nodes<'a>> {
                     let value = r.uint()?;
                     let name = t.kinds.field(value).map_or("", |f| f.name.as_str());
                     top = name == "DOCUMENT" || name == "CANVAS";
-                    listed |= name == "VARIABLE" || name == "VARIABLE_SET";
+                    variable = name == "VARIABLE" || name == "VARIABLE_SET";
                 }
                 Role::Deleted if f.ty == BOOL && !f.array => deleted = r.byte()? != 0,
                 Role::Key => keys.push((r.string()?, i as u32)),
                 role => {
-                    listed |= role == Role::StyleType;
+                    style |= role == Role::StyleType;
                     t.schema.field(r, f, Mode::Skip, &mut found, 0)?;
                 }
             }
         }
         let Some(guid) = guid else { return crate::bad("a node has no guid") };
-        all.push(Node { start, end: r.at as u32, guid, parent, top, listed, deleted, set });
+        all.push(Node { start, end: r.at as u32, guid, parent, top, style, variable, deleted, set });
     }
     Ok(Nodes { all, keys })
 }
@@ -138,11 +138,6 @@ impl<'a> Choice<'a, '_> {
         self.expanded[i as usize] = true;
         self.to_expand.push(i);
     }
-    /// Figma does not show a deleted variable or style, and the engine does not tell them. What uses one still brings it.
-    fn is_gone(&self, node: &Node) -> bool {
-        let of_set = |set| self.guids.range(set).any(|at| self.nodes[self.guids.all[at].1 as usize].deleted);
-        node.deleted || node.set.is_some_and(of_set)
-    }
     fn refer(&mut self, guid: Guid) {
         for at in self.guids.once(guid) { self.subtree(self.guids.all[at].1, false) }
     }
@@ -164,7 +159,16 @@ impl<'a> Choice<'a, '_> {
         for i in 0..self.nodes.len() { if self.nodes[i].top { self.keep(i as u32) } }
         for id in ids {
             match id.as_str() {
-                "@variables" => for i in 0..self.nodes.len() { if self.nodes[i].listed && !self.is_gone(&self.nodes[i]) { self.subtree(i as u32, false) } },
+                "@variables" => for i in 0..self.nodes.len() { if self.nodes[i].style || self.nodes[i].variable { self.subtree(i as u32, false) } },
+                // Without the ones that a person deleted in Figma, as its panel lists them. The engine does not tell them.
+                "@listed" => {
+                    let gone: HashSet<Guid> = self.nodes.iter().filter(|n| n.deleted).map(|n| n.guid).collect();
+                    // A variable of a deleted collection has no mark of its own. One that another still points at comes with it.
+                    for i in 0..self.nodes.len() {
+                        let n = &self.nodes[i];
+                        if n.variable && !n.deleted && !n.set.is_some_and(|set| gone.contains(&set)) { self.subtree(i as u32, false) }
+                    }
+                }
                 // The pages are always kept.
                 "@pages" => {}
                 _ => {
@@ -213,7 +217,7 @@ enum Piece { Old(Range<usize>), Nodes(u32), Blobs(u32) }
 /// The parts of the message with the nodes of `ids`, their descendants and ancestors, and all that they refer to, or why
 /// there is none. A blob that nothing uses stays empty in its place, because the nodes give blobs by position.
 pub fn cut(message: &[u8], schema: &Schema, ids: &[String]) -> Res<Result<Cut, &'static str>> {
-    if ids.iter().any(|id| !is_id(id) && id != "@variables" && id != "@pages") { return Ok(Err("not a node id")) }
+    if ids.iter().any(|id| !is_id(id) && id != "@variables" && id != "@listed" && id != "@pages") { return Ok(Err("not a node id")) }
     let t = match types_of(schema) { Ok(t) => t, Err(reason) => return Ok(Err(reason)) };
     let (mut r, mut pieces, mut skipped) = (Reader::new(message, 0), Vec::new(), Found::default());
     let (mut nodes, mut blob_at): (Option<Nodes>, Option<Vec<u32>>) = (None, None);
