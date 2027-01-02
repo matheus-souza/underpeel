@@ -82,7 +82,7 @@ After an update:
 To go back, or to install one version:
 
 ```bash
-UNDERPEEL_VERSION=0.5.0 underpeel update
+UNDERPEEL_VERSION=0.6.0 underpeel update
 ```
 
 The installer keeps the version before the new one and removes the older ones. If `update` fails, run the [install command](#install) again. For a copy from the code, run `git pull`, then the [steps of that installation](#other-ways-to-install) from `npm ci`.

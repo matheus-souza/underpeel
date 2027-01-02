@@ -2,6 +2,19 @@
 
 Each version has the notes of its release. `npm run release` writes a new section from the merged pull requests: the `Release note:` of each one, or the title of a feature or a fix. Edit it in the pull request of the version.
 
+## 0.6.0 (2027-01-02)
+
+**New**
+- `underpeel init` installs the skill for Codex CLI and Antigravity CLI too (#86)
+
+**Fixed**
+- The skill asks the agent to check the spaces with the tree of the built screen before it compares an image, and not to search for a missing font (#88)
+- `review` of a page, an Android screen or an iOS screen finds texts with more than 200 characters, and checks the spaces around them (#87)
+- The skill gives the link alone in its first examples, so agents with an `underpeel.json` no longer waste a call (#85)
+- `review` of a Compose screen no longer reports the end of a list as a difference (#83)
+- `render --icons` no longer writes an empty file for a line, such as a divider (#81)
+- `review` reads an iOS screen with a SwiftUI `List` (#84)
+
 ## 0.5.0 (2027-01-02)
 
 **New**
