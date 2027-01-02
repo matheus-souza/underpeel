@@ -116,13 +116,13 @@ The test kit of Compose prints a tree with the real place of each element. Write
 $ underpeel review design.fig 321:11146 tree.txt --density 320 --root footer
 Links [321:11145]
   y Text Link List → Text Link List: 24 in the design, 32 on the screen (+8) ×2
-1 flexible spacing also differs, not listed while a fixed one differs
-27 of 32 spacings checked; 5 unknown
+26 of 32 spacings checked; 6 unknown
 not found on the screen: Figma [321:11075]
 ```
 
 - `--density` is the density of the device of the test, and `--root` takes a `testTag`.
-- An image without `contentDescription`, and a `Box` or a `Row` with a background, are not in the tree. The spaces next to them are unknown. A `testTag` shows a group, and not an image.
+- An image without `contentDescription`, and a `Box` or a `Row` with a background, are not in the tree. The spaces next to them are unknown.
+- A list that goes sideways and is not at its start says nothing about the left and the right of its items.
 - A Material button keeps 48 dp of height for the touch. When it is smaller, the space around it is larger than the one in the code: `LocalMinimumInteractiveComponentSize` changes that.
 
 ## Spacing check (experimental)

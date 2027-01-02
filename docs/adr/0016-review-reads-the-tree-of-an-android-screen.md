@@ -4,7 +4,7 @@
 
 `src/android.ts` reads the file. underpeel does not run `adb`.
 
-For Compose, `review` also takes the text that `printToString` of its test kit gives, and `src/compose.ts` reads it. Its boxes do not have the touch target. It needs a test in the app, and no library that a Compose project does not have for its tests.
+For Compose, `review` also takes the text that `printToString` of its test kit gives, and `src/compose.ts` reads it. Its boxes do not have the touch target. A group with only a tag gives no box, because the tag can come before a margin. It needs a test in the app, and no library that a Compose project does not have for its tests.
 
 ## Decisions
 

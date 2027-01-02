@@ -50,3 +50,33 @@ test('a screen that is not at its start, another file and too many nodes are ref
   assert.throws(() => read('<hierarchy/>'), /is not the tree of a Compose screen\.\nSave what/);
   assert.throws(() => read(HEAD + node('0 0 1 1').repeat(5000)), /more than 5000 nodes/);
 });
+
+const range = (axis: string, value: string, most = '90.0'): string => `${axis}ScrollAxisRange = 'ScrollAxisRange(value=${value}, maxValue=${most}, reverseScrolling=false)'`;
+
+test('a list that can go on makes the end of the screen unknown, also when only a padding is left', () => {
+  const tree = (most: string): string => HEAD + node('0 40 400 300', [range('Vertical', '0.0', most)], 'list') + node('32 72 132 112', ["Text = '[a]'"], '', 2);
+  assert.deepEqual(read(tree('12.0'), 'list').open, ['bottom']);
+  assert.equal(read(tree('0.0'), 'list').open, undefined);
+});
+
+test('a list moved to a side says nothing about the sides of its items, and only of them', () => {
+  const tree = HEAD + node('0 40 400 300', [range('Horizontal', '60.0')]) + node('32 72 132 112', ["Text = '[a]'"], '', 2)
+    + node('150 72 200 112', ["ContentDescription = '[b]'"], '', 2) + node('32 320 132 360', ["Text = '[c]'"]);
+  assert.deepEqual(read(tree).items.map(item => item.loose), [['x'], ['x'], undefined]);
+});
+
+test('a tag can be around a margin, so its group is a box only when it reacts to touch', () => {
+  const kinds = (...about: string[]): string[] => read(HEAD + node('32 72 232 172', about, 'card') + node('50 100 132 140', ["Text = '[a]'"], '', 2)).items.map(item => item.kind);
+  assert.deepEqual(kinds(), ['text']);
+  assert.deepEqual(kinds("MergeDescendants = 'true'"), ['box', 'text']);
+});
+
+test('a number with an exponent is read, and a place that is not a number is refused', () => {
+  const at = (left: string): string => `${HEAD} |-Node #2 at (l=${left}, t=72.0, r=132.0, b=112.0)px\n | Text = '[a]'\n`;
+  assert.deepEqual(read(at('3.2E1')).items[0]!.box, [16, 36, 50, 20]);
+  assert.throws(() => read(at('NaN')), /is not the tree/);
+});
+
+test('the merged tree is refused', () => {
+  assert.throws(() => read(HEAD.replace('true', 'false')), /has the texts of each button as one with it\.\nSave what/);
+});

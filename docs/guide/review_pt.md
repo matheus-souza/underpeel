@@ -116,13 +116,13 @@ O kit de testes do Compose imprime uma árvore com o lugar real de cada elemento
 $ underpeel review design.fig 321:11146 tree.txt --density 320 --root footer
 Links [321:11145]
   y Text Link List → Text Link List: 24 in the design, 32 on the screen (+8) ×2
-1 flexible spacing also differs, not listed while a fixed one differs
-27 of 32 spacings checked; 5 unknown
+26 of 32 spacings checked; 6 unknown
 not found on the screen: Figma [321:11075]
 ```
 
 - `--density` é a densidade do aparelho do teste, e `--root` recebe uma `testTag`.
-- Uma imagem sem `contentDescription`, e um `Box` ou uma `Row` com fundo, não estão na árvore. Os espaços ao lado deles são desconhecidos. Uma `testTag` mostra um grupo, e não uma imagem.
+- Uma imagem sem `contentDescription`, e um `Box` ou uma `Row` com fundo, não estão na árvore. Os espaços ao lado deles são desconhecidos.
+- Uma lista horizontal que não está no início não diz nada sobre a esquerda e a direita dos itens.
 - Um botão do Material reserva 48 dp de altura para o toque. Quando ele é menor, o espaço em volta fica maior que o do código: `LocalMinimumInteractiveComponentSize` muda isso.
 
 ## Conferência de espaços (experimental)
