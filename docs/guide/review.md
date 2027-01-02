@@ -148,9 +148,10 @@ Platform=Mobile [321:11146]
 
 - The tree is in points, so it needs no density.
 - `--root` takes the accessibility identifier of the view that is the node. In SwiftUI, `.accessibilityElement(children: .contain).accessibilityIdentifier("footer")` gives one. Without it, the node is the whole window, and the spaces at its top and at its end are unknown.
-- SwiftUI leaves the padding of a view without a background out of its box. Then underpeel takes the view around it that is as wide as the node. Without one, the spaces at the edges of the node are unknown.
+- SwiftUI leaves the padding of a view without a background out of its box. Then the left and the right come from the view around it that is as wide as the node, and the spaces at the top and at the end are unknown. Without such a view, the spaces at all its edges are.
 - A SwiftUI button is one element. The space between its edge and its text is unknown. The border of a field is not in the tree either.
 - An image that the app hides from accessibility is not in the tree.
+- The space at the end of a list is unknown, and a screen that is not at its start is refused.
 - `or a padding in the view`, the start of the screen, the width, and the rules for other texts are as in Android.
 - The file has the texts of the screen. Do not commit it. The limit is 5,000 elements.
 

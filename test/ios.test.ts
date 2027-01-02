@@ -50,13 +50,14 @@ test('--root gives an element, and the one around it when its box leaves the pad
   const named = (box: Rect, around: Rect = [0, 20, 200, 200]): string => screen(view(2, 'Other', around), view(3, 'Other', box, "identifier: 'card'"), view(4, 'StaticText', [16, 36, 168, 20], "label: 'a'"));
   const place = (text: string, width = 200): unknown[] => { const { root, open } = read(text, 'card', width); return [root, open]; };
   assert.deepEqual(place(named([0, 20, 200, 200])), [[0, 20, 200, 200], undefined]);
-  assert.deepEqual(place(named([16, 36, 168, 20])), [[0, 20, 200, 200], undefined]);
+  // Only the two sides come from the view around, because it can have other things above and below.
+  assert.deepEqual(place(named([16, 36, 168, 20])), [[0, 36, 200, 20], ['top', 'bottom']]);
   assert.equal(read(named([16, 36, 168, 20]), 'card').items.length, 1);
   // The node can be as wide as its content, and no view can be as wide as the node.
   assert.deepEqual(place(named([16, 36, 168, 20]), 168), [[16, 36, 168, 20], undefined]);
   assert.deepEqual(place(named([16, 36, 168, 20]), 190), [[16, 36, 168, 20], ['top', 'right', 'bottom', 'left']]);
   // A view as large as the screen has the bar on top, and goes on to the end.
-  assert.deepEqual(place(named([16, 36, 168, 20], [0, 0, 200, 400])), [[0, 0, 200, 400], ['top', 'bottom']]);
+  assert.deepEqual(place(named([0, 0, 200, 400])), [[0, 0, 200, 400], ['top', 'bottom']]);
   assert.throws(() => read(screen(), 'none'), /has no element with the identifier "none"/);
 });
 
@@ -73,4 +74,28 @@ test('a button that is one element does not say where its text is in it', () => 
     children: [node('name', 'TEXT', [32, 52, 58, 20], { characters: 'Close', fills: paint, style: { lineHeightPx: 20 } })] })] });
   const { checked, differences } = checkPage(root, read(screen(view(2, 'Button', [16, 40, 90, 44], "label: 'Close'"))));
   assert.deepEqual([checked, differences], [1, []]);
+});
+
+test('a list without a bar, or with one in another language, still says that it moved', () => {
+  const list = (x: number, y: number, bar = ''): string => screen(view(2, 'ScrollView', [0, 20, 200, 300]), view(3, 'StaticText', [x, y, 50, 20], "label: 'a'"), bar);
+  assert.throws(() => read(list(9, 4)), /is not at its start/);
+  assert.deepEqual(read(list(-20, 30)).items[0]!.loose, ['x']);
+  assert.equal(read(list(0, 20)).items[0]!.loose, undefined);
+  const bar = (value: string): string => view(3, 'Other', [170, 20, 30, 300], `label: 'Dikey', value: ${value}`);
+  assert.throws(() => read(list(9, 30, bar('%40'))), /is not at its start/);
+  assert.equal(read(list(9, 30, bar('%0'))).items.length, 1);
+  // Only a list has a bar.
+  assert.deepEqual(kinds(view(2, 'Other', [0, 20, 20, 60], "label: 'Battery', value: 40%"), view(3, 'Image', [5, 25, 9, 9])), ['box', 'image']);
+});
+
+test('the end of a list, or of a view with more content than its place, is unknown', () => {
+  const table = (kind: string, y: number): unknown => read(screen(view(2, kind, [0, 20, 200, 200], "identifier: 'list'"), view(3, 'StaticText', [9, y, 50, 20], "label: 'a'")), 'list').open;
+  assert.deepEqual([table('Table', 40), table('Other', 40), table('Other', 210)], [['bottom'], undefined, ['bottom']]);
+});
+
+test('a state after a name or a value is not a part of it, and the main window is the screen', () => {
+  const text = screen(view(2, 'TextField', [9, 40, 50, 20], "identifier: 'field', value: Ana, Keyboard Focused"), view(2, 'StaticText', [9, 70, 50, 20], "label: 'a', Keyboard Focused"));
+  assert.deepEqual(read(text).items.map(item => item.text), ['Ana', 'a']);
+  assert.equal(read(text, 'field', 50).root[1], 40);
+  assert.deepEqual(read(text.replace('    Window (Main)', `${view(1, 'Window', [0, 0, 9, 9])}    Window (Main)`)).root, [0, 0, 200, 400]);
 });

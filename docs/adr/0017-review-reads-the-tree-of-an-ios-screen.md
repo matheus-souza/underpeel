@@ -9,10 +9,11 @@
 As in ADR 0016, what the tree hides is unknown, and not a guess.
 
 - **The places are in points and have no touch target**, so no density and no rule for the touch are needed.
-- **SwiftUI leaves the padding of a view without a background out of its box.** When the given view ends where its content does and is not as wide as the node, the first view around it as wide as the node takes its place. Without one, the edges are unknown.
+- **SwiftUI leaves the padding of a view without a background out of its box.** When the given view ends where its content does and is not as wide as the node, its left and its right come from the first view around it as wide as the node. That view can have other things above and below, so the top and the end are unknown. Without such a view, all the edges are.
 - **A SwiftUI button is one element.** It is a box and a text with the same place, and the space between the two is unknown. When it is almost a square, it can be an icon too.
 - **A text, a field or a button can have a padding inside its box**, so a smaller space next to it gets the mark `or a padding in the view`.
-- **A vertical list that is not at its start is refused.** In a horizontal one, the left and the right of the items are unknown.
+- **A vertical list that is not at its start is refused.** In a horizontal one, the left and the right of the items are unknown. A list moved when its content starts before it, or when its bar says so: an app can hide the bar.
+- **The end of a list is unknown**: it is the end of its place, and not of its content.
 
 ## Measures
 
@@ -20,7 +21,7 @@ The two public screens of ADR 0016, in SwiftUI and in UIKit, in the simulator of
 
 | Screen | Checked | Changes seen |
 |---|---|---|
-| Footer, SwiftUI | 30 of 32 | 6 of 6 |
+| Footer, SwiftUI | 29 of 32 | 6 of 6 |
 | Footer, UIKit | 30 of 32 | 6 of 6 |
 | Form, SwiftUI | 2 of 21 | 2 of 6 |
 | Form, UIKit | 18 of 21 | 4 of 6 |

@@ -148,9 +148,10 @@ Platform=Mobile [321:11146]
 
 - A árvore está em pontos, e não precisa de densidade.
 - `--root` recebe o identificador de acessibilidade da view que é o nó. No SwiftUI, `.accessibilityElement(children: .contain).accessibilityIdentifier("footer")` cria um. Sem ele, o nó é a janela inteira, e os espaços do topo e do fim são desconhecidos.
-- O SwiftUI deixa o padding de uma view sem fundo fora da caixa dela. O underpeel usa então a view em volta que tem a largura do nó. Sem ela, os espaços nas bordas do nó são desconhecidos.
+- O SwiftUI deixa o padding de uma view sem fundo fora da caixa dela. A esquerda e a direita vêm então da view em volta que tem a largura do nó, e os espaços do topo e do fim são desconhecidos. Sem essa view, os espaços em todas as bordas são.
 - Um botão do SwiftUI é um só elemento. O espaço entre a borda e o texto dele é desconhecido. A borda de um campo também não está na árvore.
 - Uma imagem que o app esconde da acessibilidade não está na árvore.
+- O espaço do fim de uma lista é desconhecido, e uma tela fora do início é recusada.
 - `or a padding in the view`, o início da tela, a largura e as regras para outros textos são como no Android.
 - O arquivo tem os textos da tela. Não faça commit dele. O limite é de 5.000 elementos.
 
