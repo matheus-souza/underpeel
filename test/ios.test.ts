@@ -88,6 +88,13 @@ test('a list without a bar, or with one in another language, still says that it 
   assert.deepEqual(kinds(view(2, 'Other', [0, 20, 20, 60], "label: 'Battery', value: 40%"), view(3, 'Image', [5, 25, 9, 9])), ['box', 'image']);
 });
 
+test('the empty view behind a SwiftUI list starts before it, and the list did not move', () => {
+  const list = (y: number, inside: string): string => screen(view(2, 'CollectionView', [0, 0, 200, 300], "identifier: 'list'"), view(3, 'Other', [-16, -900, 232, 2000]), view(3, 'Cell', [16, y, 168, 60]), inside);
+  const text = (y: number): string => view(4, 'StaticText', [32, y, 50, 20], "label: 'a'");
+  assert.deepEqual(read(list(62, text(72)), 'list').items.map(item => [item.text, item.loose]), [[undefined, undefined], ['a', undefined]]);
+  assert.throws(() => read(list(-10, text(0)), 'list'), /is not at its start/);
+});
+
 test('the end of a list, or of a view with more content than its place, is unknown', () => {
   const table = (kind: string, y: number): unknown => read(screen(view(2, kind, [0, 20, 200, 200], "identifier: 'list'"), view(3, 'StaticText', [9, y, 50, 20], "label: 'a'")), 'list').open;
   assert.deepEqual([table('Table', 40), table('Other', 40), table('Other', 210)], [['bottom'], undefined, ['bottom']]);

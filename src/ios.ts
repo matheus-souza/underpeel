@@ -54,12 +54,14 @@ function viewsOf(text: string, path: string): View[] {
 /** A bar that shows how far a list went. It is over the content, and not a part of it. */
 const isBar = ({ kind, about, above }: View): boolean => kind === 'Other' && SCROLLS.has(above?.kind ?? '') && /, value: (?=.*%)[\d\s%]+$/.test(about);
 const SIDE = { x: 0, y: 1 } as const;
+/** A SwiftUI list has an empty view behind its rows, much larger than the list. */
+const isEmpty = ({ kind, children }: View): boolean => kind === 'Other' && !children.length;
 /** True when a list is not at its start: its bar says so, or its content starts before it. The bar can be hidden. */
 function moved({ kind, box, children }: View, axis: 'x' | 'y'): boolean {
   const at = SIDE[axis], across = axis === 'x' ? 1 : 0;
   return SCROLLS.has(kind) && children.some(child => isBar(child)
     ? child.box[at + 2]! > child.box[across + 2]! && !/ %?0\s?%?$/.test(child.about)
-    : child.box[2] > 0 && child.box[3] > 0 && child.box[at] < box[at] - ROUNDING);
+    : !isEmpty(child) && child.box[2] > 0 && child.box[3] > 0 && child.box[at] < box[at] - ROUNDING);
 }
 
 /** The screen, in points. `width` is the one of the node. */
