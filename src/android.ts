@@ -106,7 +106,7 @@ export function parseScreen(xml: string, path: string, density: number, asked?: 
   const screen = above[1]?.box ?? root.box;
   visit(root, [screen], above.some(isCompose));
   // The app can draw under the bar on top, and then it adds the height of the bar to the first space.
-  const open = [...(asked === undefined && root.box[1] <= screen[1] ? ['top' as const] : []),
+  const open = [...(root.box[1] <= screen[1] ? ['top' as const] : []),
     ...(asked === undefined || end(root.box, 1) >= end(screen, 1) ? ['bottom' as const] : [])];
   return { root: dp(root.box), items, native: true, ...(open.length && { open }) };
 }

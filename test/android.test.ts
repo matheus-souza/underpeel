@@ -85,10 +85,10 @@ test('a smaller space next to a text can be a padding of the view, and a larger 
   assert.deepEqual(lines(title, icon(116, 72), text), []);
 });
 
-test('the app can draw under the bar on top, so the first space is unknown without --root', () => {
+test('the app can draw under the bar on top, so the first space is unknown', () => {
   const edge = `<hierarchy>${view('a', [0, 0, 400, 800], {}, view('a', [0, 0, 400, 800], { 'resource-id': 'android:id/content' }, view('a', [0, 0, 400, 500], { 'resource-id': 'all' })))}</hierarchy>`;
   assert.deepEqual(read(edge).open, ['top', 'bottom']);
-  assert.equal(read(edge, 'all').open, undefined);
+  assert.deepEqual(read(edge, 'all').open, ['top']);
 });
 
 test('a card of a list that goes sideways can be cut, and a row as wide as the list is not', () => {
@@ -112,7 +112,8 @@ test('a group that is not the painted layer gives no value', () => {
   // The card itself, with another space below its texts.
   assert.deepEqual(found([32, 72, 368, 232]), []);
   assert.deepEqual(found([32, 72, 368, 248]), [24]);
-  // A group around it, and the list.
+  // A group around it, a taller one that starts with it, and the list.
+  assert.deepEqual(found([32, 72, 368, 400]), []);
   assert.deepEqual(found([0, 40, 400, 790]), []);
   assert.deepEqual(found([32, 72, 368, 248], { scrollable: 'true' }), []);
 });

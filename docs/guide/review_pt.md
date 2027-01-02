@@ -88,10 +88,11 @@ Text Link List [321:11082]
 ```
 
 - `--density` recebe o último número de `adb shell wm density`, como 420.
-- `--root` recebe o resource-id da view que é o nó. Sem ele, o nó é todo o conteúdo do app, e o espaço do fim fica desconhecido. O do início também, quando o app desenha embaixo da barra de status. No Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` cria um.
+- `--root` recebe o resource-id da view que é o nó. Sem ele, o nó é todo o conteúdo do app, e o espaço do fim fica desconhecido. No Compose, `Modifier.semantics { testTagsAsResourceId = true }.testTag("footer")` cria um.
 - `or a padding in the view`: o espaço é menor na tela, mas a view pode ter o resto como padding próprio, que a árvore não mostra. Olhe o código antes de mudar.
 - Views: confere a maior parte dos espaços. O padding dentro de um botão ou de um campo é desconhecido.
 - Compose: confere poucos espaços. A árvore dá ao elemento que reage ao toque o tamanho da área de toque, 48 dp, e o lugar dele fica desconhecido. Uma imagem sem `contentDescription` e um `Box` com fundo não estão na árvore. Use também uma captura PNG e o `underpeel measure`.
+- O espaço do início de uma view que começa no topo da tela é desconhecido: o app pode somar a ele a altura da barra de status.
 - Role a tela até o início. O que o fim da tela ou de uma lista corta é desconhecido.
 - Use a largura do nó: `adb shell wm size` muda a largura em um emulador.
 - As regras da página web para outros textos, `unknown`, `not found` e `not compared` são as mesmas.

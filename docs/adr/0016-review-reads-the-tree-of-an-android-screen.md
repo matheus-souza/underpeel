@@ -12,10 +12,10 @@ The tree was made for accessibility and not for measures. What it hides is unkno
 - **In Compose, an element that reacts to touch has the size of its touch target.** On a side of 48 dp or less, its place is unknown.
 - **A view can have a padding inside its box.** A space next to a text or a button that is smaller than in the design gets the mark `or a padding in the view`. A larger one is certain. An image of another size than in the design is unknown.
 - **The text of a button or of a field is somewhere inside it**, so its place is unknown.
-- **A group is a painted layer only when its spaces inside agree with the design**, in two of the left, the top and the bottom. The tree does not say what a group paints, and can miss the one that does. So a padding that is wrong on each side is unknown. A list and a group as large as its content are never one.
+- **A group is a painted layer only when its spaces inside agree with the design**, in two of the left, the top and the bottom, and the third is at most 32 dp off. The tree does not say what a group paints, and can miss the one that does. So a padding that is wrong on each side is unknown. A list and a group as large as its content are never one.
 - **Compose is found by its structure**, a plain `View` with views inside, because a dialog has no `ComposeView` around it.
 - **What reaches an end of the screen or of a list is unknown there**: it can be cut. A row as wide as the list is not cut on its sides.
-- **Without `--root`, the start of an app that draws under the status bar is unknown**: the app adds the height of the bar.
+- **The start of a view at the top of the screen is unknown**: an app that draws under the status bar adds the height of the bar.
 
 ## Measures
 

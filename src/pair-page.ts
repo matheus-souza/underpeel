@@ -88,6 +88,8 @@ const SAME_WIDTH = 0.5;
 const SAME_HEIGHT = 2;
 /** Px that a text can reach out of its box. */
 const SLACK = 1.5;
+/** The most dp that one space of a painted box of an app can be off. With more, it is another group. */
+const MOST_OFF = 32;
 
 /** Case, spaces and marks between pieces do not tell two texts apart. */
 const plain = (text: string): string => text.toLowerCase().replace(/\s+/g, '');
@@ -214,9 +216,12 @@ export function pairPage(root: DesignNode, leaves: Leaf[], { root: page, items, 
      * The tree of an app has groups that paint nothing, and can miss the one that does. So two of the spaces inside
      * must be the ones of the design, or the group is the view of the text itself.
      */
-    const fits = (box: Rect): boolean => !native || inside.some(([, one]) => one.every((value, i) => value === box[i]))
-      || [[content[0] - box[0], own[0] - leaf.box[0]], [content[1] - box[1], own[1] - leaf.box[1]], [bottom(box) - bottom(content), bottom(leaf.box) - bottom(own)]]
-        .filter(([built, drawn]) => Math.abs(built! - drawn!) <= SLACK).length > 1;
+    const fits = (box: Rect): boolean => {
+      if (!native || inside.some(([, one]) => one.every((value, i) => value === box[i]))) return true;
+      const off = [content[0] - box[0] - (own[0] - leaf.box[0]), content[1] - box[1] - (own[1] - leaf.box[1]),
+        bottom(box) - bottom(content) - (bottom(leaf.box) - bottom(own))].map(Math.abs);
+      return off.filter(value => value <= SLACK).length > 1 && Math.max(...off) <= MOST_OFF;
+    };
     const near = items.flatMap((item, i) => item.kind === 'box' && !used.has(i) && fits(item.box)
       && holds(item.box, content, SLACK) && !outside.some(box => holds(item.box, box, 0)) ? [i] : []);
     const off = (i: number): number => Math.abs(area(items[i]!.box) - area(leaf.box));
