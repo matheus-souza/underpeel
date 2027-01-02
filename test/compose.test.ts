@@ -59,6 +59,19 @@ test('a list that can go on makes the end of the screen unknown, also when only 
   assert.equal(read(tree('0.0'), 'list').open, undefined);
 });
 
+test('a node ends where its place does, and not where its content does', () => {
+  const inside = (bottom: number, depth: number, ...about: string[]): string => node(`0 80 400 ${bottom}`, about, 'list', depth) + node('32 112 132 152', ["Text = '[a]'"], '', depth + 1);
+  const open = (bottom: number, ...about: string[]) => read(HEAD + inside(bottom, 1, ...about), 'list').open;
+  const still = range('Vertical', '0.0', '0.0');
+  assert.deepEqual(open(600, still, 'Actions = [ScrollBy, IndexForKey, ScrollToIndex]'), ['bottom']);
+  // A column that scrolls can be as high as its content, if it does not go to the end of the screen.
+  assert.equal(open(600, still, 'Actions = [ScrollBy]'), undefined);
+  assert.equal(open(600, "ContentDescription = '[ScrollToIndex]'"), undefined);
+  assert.deepEqual([open(800, still), open(800)], [['bottom'], ['bottom']]);
+  // The window of a dialog is as high as what it has.
+  assert.equal(read(HEAD + node('0 40 400 800', ['[IsDialog]']) + inside(800, 2), 'list').open, undefined);
+});
+
 test('a list moved to a side says nothing about the sides of its items, and only of them', () => {
   const tree = HEAD + node('0 40 400 300', [range('Horizontal', '60.0')]) + node('32 72 132 112', ["Text = '[a]'"], '', 2)
     + node('150 72 200 112', ["ContentDescription = '[b]'"], '', 2) + node('32 320 132 360', ["Text = '[c]'"]);
